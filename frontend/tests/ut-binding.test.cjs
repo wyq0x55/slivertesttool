@@ -382,6 +382,48 @@ test("new checkbox policies save explicit booleans without requiring every optio
   });
 });
 
+test("choosing a workbook template fills the draft and leaves the requirements editable", async () => {
+  const options = catalog();
+  const testPolicy = { ...policy(), arithmetic: true, combination_group: true };
+  options.test_requirement_templates = [{
+    id: "ocs", label: "OCS", test_policy: testPolicy, boundary_note: "Uses workbook examples.",
+  }];
+  const imported = { ...manifest(), build: { abi: { pointer_size: 4 } }, custom: { retained: true } };
+  const h = harness(true, { manifest_document: imported }, { catalog: options });
+  await settle();
+  const select = h.get("ut-policy-template");
+  assert.equal(h.get("ut-policy-template-field").hidden, false);
+  assert.equal(select.disabled, false);
+  assert.deepEqual(select.children.map(item => item.textContent), ["手动选择", "OCS"]);
+  assert.equal(h.get("ut-m-test_policy-arithmetic").checked, false);
+  h.input("ut-policy-template", "ocs", "change");
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(JSON.parse(h.get("ut-manifest-json").value), { ...imported, test_policy: testPolicy });
+  assert.equal(h.get("ut-m-test_policy-arithmetic").checked, true);
+  assert.equal(h.get("ut-m-test_policy-combination_group").checked, true);
+  assert.equal(h.get("ut-m-test_policy-combination_group").disabled, false);
+  assert.equal(h.get("ut-policy-template-note").textContent, "Uses workbook examples.");
+  h.input("ut-m-test_policy-arithmetic", false, "change");
+  assert.equal(select.value, "");
+  assert.equal(h.get("ut-policy-template-note").hidden, true);
+  await h.save();
+  assert.deepEqual(h.writes[0].manifest_document, {
+    ...imported, test_policy: { ...testPolicy, arithmetic: false },
+  });
+});
+
+test("template selector respects read-only access and permits older catalogs", async () => {
+  const oldCatalog = harness();
+  const options = catalog();
+  options.test_requirement_templates = [{ id: "ocs", label: "OCS", test_policy: policy() }];
+  const readOnly = harness(false, { manifest_document: manifest() }, { catalog: options });
+  await settle();
+  assert.equal(oldCatalog.get("ut-policy-template-field").hidden, true);
+  assert.equal(oldCatalog.get("ut-m-test_policy-c1").disabled, false);
+  assert.equal(readOnly.get("ut-policy-template-field").hidden, false);
+  assert.equal(readOnly.get("ut-policy-template").disabled, true);
+});
+
 test("turning MC/DC off clears and disables its presentation option without restoring it on reenable", async () => {
   const h = harness(true, { manifest_document: { ...manifest(), test_policy: { ...policy(), combination_group: true } } });
   await settle();

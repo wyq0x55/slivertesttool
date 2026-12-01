@@ -46,6 +46,12 @@
     <section id="ut-policy-section" class="panel ut-settings-section" aria-labelledby="ut-policy-heading">
       <div class="ut-section-head"><div class="ut-section-title"><span class="ut-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><div><h2 id="ut-policy-heading">测试要求</h2><p>勾选需要生成的测试观点。</p></div></div></div>
       <p class="ut-policy-fixed">固定包含：最小值、最大值与边界值本身。</p>
+      <div class="field" id="ut-policy-template-field" hidden>
+        <label for="ut-policy-template">测试要求模板</label>
+        <select id="ut-policy-template" name="test_requirement_template" aria-describedby="ut-policy-template-hint ut-policy-template-note" disabled></select>
+        <p class="ut-hint" id="ut-policy-template-hint">选择测试基准会预填下方要求。可逐项修改，保存后生效。</p>
+        <p class="ut-hint" id="ut-policy-template-note" hidden></p>
+      </div>
       <div class="ut-policy-list">
         <label class="ut-check-option"><input id="ut-m-test_policy-boundary_adjacent" type="checkbox" aria-describedby="ut-policy-boundary-hint"><span><span class="ut-check-title">边界值 ±1</span><span class="ut-hint" id="ut-policy-boundary-hint">增加边界值 −1 和 +1 的用例。</span></span></label>
         <label class="ut-check-option"><input id="ut-m-test_policy-c1" type="checkbox" aria-describedby="ut-policy-c1-hint"><span><span class="ut-check-title">C1 分支覆盖</span><span class="ut-hint" id="ut-policy-c1-hint">覆盖分支的各个结果。</span></span></label>

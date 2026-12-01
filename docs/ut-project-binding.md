@@ -87,6 +87,12 @@ valid only when `mcdc` is true. Turning MC/DC off clears and disables its group
 checkbox; re-enabling MC/DC does not silently restore that choice. Fixed minimum,
 maximum and boundary values are always required and are not selectable.
 
+The optional test requirements selector lists the workbook templates exposed by
+the installed ut-agent under `test_requirement_templates`. Applying a template
+fills the editable policy checkboxes in the draft. Any manual adjustment
+returns the selector to manual mode. Save persists the explicit `test_policy`
+values, so later catalog updates do not alter the saved policy.
+
 Imported documents that contain `baseline`, `profile.mcdc_enabled` or a non-null
 `rules.project_pack` cannot be saved until those removed fields are explicitly
 cleared. Users must review the original requirements before creating a new batch.

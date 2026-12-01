@@ -34,6 +34,19 @@ def test_options_use_the_installed_bridge_without_a_manifest(monkeypatch):
     assert calls == [(["configuration-options"], 7)]
 
 
+def test_manifest_options_forward_test_requirement_templates(monkeypatch):
+    result = options()
+    result["test_requirement_templates"] = [{
+        "id": "ocs", "label": "OCS",
+        "test_policy": {
+            "version": "1", "boundary_adjacent": True, "c1": True, "mcdc": True,
+            "arithmetic": True, "combination_group": False,
+        },
+    }]
+    monkeypatch.setattr(pipeline, "get_bridge", lambda: SimpleNamespace(configuration_options=lambda: result))
+    assert pipeline.manifest_options() == result
+
+
 @pytest.mark.parametrize("result", [None, {}, {"contract": "other"},
                                    {**options(), "build_profiles": None},
                                    {**options(), "pointer_sizes": []}])

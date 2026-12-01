@@ -22,6 +22,7 @@
   var busy = true, loaded = false;
   var choices = null;
   var suggestion = null;
+  var policyTemplates = [];
   function $(id) { return document.getElementById(id); }
   function field(path) { return $("ut-m-" + path.replace(".", "-")); }
   function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -101,6 +102,25 @@
       });
     });
     choices = value;
+    var templates = value.test_requirement_templates;
+    var ids = new Set();
+    if (Array.isArray(templates)) policyTemplates = templates.filter(function (item) {
+      if (!object(item) || typeof item.id !== "string" || !item.id.trim() || ids.has(item.id) ||
+          typeof item.label !== "string" || !item.label.trim() || !object(item.test_policy) ||
+          item.test_policy.version !== "1" ||
+          !POLICY.every(function (key) { return typeof item.test_policy[key] === "boolean"; }) ||
+          (item.test_policy.combination_group && !item.test_policy.mcdc)) return false;
+      ids.add(item.id);
+      return true;
+    });
+    var select = $("ut-policy-template");
+    [{ id: "", label: "手动选择" }].concat(policyTemplates).forEach(function (item) {
+      var option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.label;
+      select.appendChild(option);
+    });
+    $("ut-policy-template-field").hidden = !policyTemplates.length;
   }
   function pointerItem(id) {
     return choices && choices.pointer_sizes.find(function (item) { return item.id === id; });
@@ -221,6 +241,16 @@
     combination.disabled = busy || !LMUt.can("configure") || (!mcdc && !combination.indeterminate);
     $("ut-policy-combination-hint").textContent = combination.indeterminate && !mcdc ?
       "此项尚未明确；点击确认不启用，或先启用 MC/DC。" : "仅改变同组用例的呈现方式；需启用 MC/DC。";
+    var select = $("ut-policy-template");
+    var template = policyTemplates.find(function (item) { return item.id === select.value; });
+    if (template && !POLICY.every(function (key) { return get("test_policy." + key) === template.test_policy[key]; })) {
+      select.value = "";
+      template = null;
+    }
+    select.disabled = busy || !LMUt.can("configure") || !policyTemplates.length;
+    var note = $("ut-policy-template-note");
+    note.textContent = template && typeof template.boundary_note === "string" ? template.boundary_note : "";
+    note.hidden = !note.textContent;
   }
   function renderRaw() {
     rawSnapshot = JSON.stringify(draft, null, 2);
@@ -463,6 +493,29 @@
   }
   FIELDS.map(field).concat([$("ut-m-build-abi")]).forEach(function (node) {
     ["input", "change"].forEach(function (event) { node.addEventListener(event, edited); });
+  });
+  $("ut-policy-template").addEventListener("change", function () {
+    if (!editable()) return;
+    var select = this;
+    var template = policyTemplates.find(function (item) { return item.id === select.value; });
+    if (!template) { policyView(); return; }
+    clearError();
+    try {
+      parseRaw();
+      if (own(draft, "test_policy") && !object(draft.test_policy))
+        throw error("test_policy 必须是对象。请先在完整 JSON 中修正。", $("ut-manifest-json"));
+      var policy = ensure(draft, "test_policy");
+      policy.version = template.test_policy.version;
+      POLICY.forEach(function (key) { policy[key] = template.test_policy[key]; });
+      renderFields();
+      renderRaw();
+      LMUt.say("已应用测试要求模板：" + template.label);
+    } catch (e) {
+      select.value = "";
+      policyView();
+      fail(e.message, e.node);
+    }
+    changed();
   });
   $("ut-legacy-remove").addEventListener("click", function () {
     if (!editable()) return;
