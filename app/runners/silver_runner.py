@@ -20,11 +20,14 @@ from __future__ import annotations
 
 import contextvars
 import heapq
+import locale
 import logging
 import multiprocessing
 import os
+import shlex
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -420,6 +423,13 @@ class RunnerError(Exception):
     """Raised when a test execution fails irrecoverably."""
 
 
+class SilGenerationError(RunnerError):
+    def __init__(self, stage: str, message: str, console: str = "") -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.console = console
+
+
 class SilverLaunchCleanupError(RunnerError):
     """A failed launch whose owned process still needs cleanup."""
 
@@ -614,7 +624,7 @@ class SilverRunner(SilverRunnerBase):
         """
         silver_home = os.environ.get("SILVER_HOME")
         if not silver_home:
-            raise RunnerError("SILVER_HOME environment variable is not set.")
+            raise SilGenerationError("silver_launch", "SILVER_HOME environment variable is not set.")
 
         sil_path = Path(sil_path)
         sil_path.parent.mkdir(parents=True, exist_ok=True)
@@ -622,29 +632,52 @@ class SilverRunner(SilverRunnerBase):
         sil_line = f"{dll_ref} -S {sbs_ref}"
         logger.info("Generating .sil '%s' with module '%s'", sil_path, sil_line)
         bound = self._call_timeout(None)
-        silver = _SilverSession(silver_home, dict(
-            sil=None,
-            timeout=bound,
-            stopped=True,
-            speedup=False,
-            gui=False,
-            silent=True,
-            backend="native",
-        ), time.monotonic() + bound)
-        try:
-            moduleuuid = silver.add_module(index=index, sil_line=sil_line)
-            silver.set_module_property(moduleuuid, "remote_cluster", "host32")
-            # macroStep (macro time step) + speedup (real-time factor) are
-            # GLOBAL config properties -> emitted as top-level <property .../>.
-            silver.set_silver_property("macroStep", "0.001")
-            silver.set_silver_property("speedup", "0.0")
-            silver.save(str(sil_path))
-        finally:
-            self._safe_dispose(silver)
-
-        if not sil_path.is_file():
-            raise RunnerError(f"Silver did not write the model: {sil_path}")
+        with tempfile.TemporaryDirectory(prefix="silver-build-", ignore_cleanup_errors=True) as log_dir:
+            console_log = Path(log_dir) / "Console.log"
+            log_argument = f'"{console_log}"' if os.name == "nt" else shlex.quote(str(console_log))
+            stage = "silver_launch"
+            try:
+                silver = _SilverSession(silver_home, dict(
+                    sil=None,
+                    timeout=bound,
+                    stopped=True,
+                    speedup=False,
+                    gui=False,
+                    args=[f"-l {log_argument}"],
+                    silent=True,
+                    backend="native",
+                ), time.monotonic() + bound)
+                try:
+                    stage = "silver_add_module"
+                    moduleuuid = silver.add_module(index=index, sil_line=sil_line)
+                    stage = "silver_configure"
+                    silver.set_module_property(moduleuuid, "remote_cluster", "host32")
+                    silver.set_silver_property("macroStep", "0.001")
+                    silver.set_silver_property("speedup", "0.0")
+                    stage = "silver_save"
+                    silver.save(str(sil_path))
+                finally:
+                    self._safe_dispose(silver)
+                if not sil_path.is_file():
+                    raise RunnerError(f"Silver did not write the model: {sil_path}")
+            except Exception as exc:
+                message = str(exc) if isinstance(exc, RunnerError) else f"{type(exc).__name__}: {exc}"
+                raise SilGenerationError(stage, message, self._build_console_tail(console_log)) from exc
         return sil_path
+
+    @staticmethod
+    def _build_console_tail(path: Path) -> str:
+        limit = 8192
+        try:
+            with path.open("rb") as stream:
+                stream.seek(max(0, os.fstat(stream.fileno()).st_size - limit))
+                data = stream.read(limit)
+        except OSError:
+            return ""
+        try:
+            return data.decode("utf-8-sig").strip()
+        except UnicodeDecodeError:
+            return data.decode(locale.getpreferredencoding(False), errors="replace").strip()
 
     def run(self, ctx: RunContext) -> None:
         """Dedicated-instance path: launch, run, dispose."""

@@ -13,6 +13,7 @@
   const toggleBtn = document.getElementById("lm-model-toggle");
   const $ = (id) => document.getElementById(id);
   let canManage = false;
+  let uploadFailures = [];
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, (c) =>
@@ -26,17 +27,55 @@
     t.hidden = false;
     setTimeout(() => { t.hidden = true; }, 3000);
   }
-  function showError(msg) {
+  function showError(msg, focus = true) {
     const e = $("lm-model-error");
     if (!e) return;
     e.textContent = msg || "";
-    e.hidden = !msg;
+    if (msg && focus) e.focus();
   }
 
   const KIND_LABEL = { path: "服务器路径", bundle: "dll + sbs" };
+  const UPLOAD_STAGE = {
+    bundle_validate: "校验上传信息",
+    bundle_store: "保存上传文件",
+    bundle_dependencies: "检查模型依赖",
+    bundle_bind: "解析上传的 .sil",
+    bundle_generate: "生成 .sil",
+    silver_launch: "启动 Silver",
+    silver_add_module: "在 Silver 中加载 DLL 和 SBS",
+    silver_configure: "设置 Silver 模型属性",
+    silver_save: "保存 .sil",
+  };
   const CUBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg>';
 
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  function renderUploadFailures() {
+    $("lm-model-failures").hidden = !uploadFailures.length;
+    $("lm-model-failure-rows").innerHTML = uploadFailures.map((failure) => {
+      const date = new Date(failure.created_at).toLocaleString();
+      const stage = UPLOAD_STAGE[failure.stage] || "处理上传";
+      const log = failure.console
+        ? `<p>Silver 控制台日志（末尾）</p><pre class="mpath" tabindex="0">${esc(failure.console)}</pre>`
+        : "";
+      const technical = failure.detail || log
+        ? `<details><summary>查看技术详情</summary>
+             <div class="mnote">${esc(failure.detail)}</div>${log}
+           </details>`
+        : "";
+      return `<article class="mcard" id="lm-model-failure-${Number(failure.id)}" tabindex="-1">
+        <div class="top">
+          <div class="who"><b>${esc(failure.name)}</b>${failure.version ? ` <span class="tag tag-ver">${esc(failure.version)}</span>` : ""}</div>
+          <span class="tag tag-bad">上传失败</span>
+        </div>
+        <div class="mnote">${esc(stage)} · ${esc(date)}</div>
+        <div class="mnote"><strong>${esc(failure.message)}</strong></div>
+        ${failure.hint ? `<div class="mnote">${esc(failure.hint)}</div>` : ""}
+        <div class="mnote">${esc(failure.files.join("、"))}</div>
+        ${technical}
+      </article>`;
+    }).join("");
+  }
 
   function modelCard(m) {
     const uploaded = m.test_config && m.test_config.source === "uploaded-sil";
@@ -145,10 +184,12 @@
 
   async function load() {
     try {
-      const data = await LMApi.listProjectModels(pid);
+      const data = await LMApi.listProjectModels(pid, { include_upload_failures: "1" });
       canManage = !!data.can_manage;
       if (toggleBtn) { toggleBtn.hidden = !canManage; }
       if (!canManage && addBox) { addBox.hidden = true; }
+      uploadFailures = data.upload_failures || [];
+      renderUploadFailures();
       render(data.models || []);
     } catch (ex) {
       rowsEl.innerHTML = '<div class="state err" style="grid-column:1/-1">' +
@@ -195,6 +236,8 @@
     }
     const btn = $("lm-bundle-add");
     btn.disabled = true;
+    const originalLabel = btn.textContent;
+    btn.textContent = "上传并处理模型中…";
     try {
       const data = await LMApi.uploadProjectModel(pid, fd);
       $("lm-bundle-name").value = "";
@@ -205,8 +248,19 @@
       render(data.models || []);
       toast(sil ? "已按 .sil 形成可测试配置" : "已上传并生成 .sil", true);
     } catch (ex) {
-      showError(ex.message);
+      const failure = ex.details && ex.details.upload_failure;
+      if (failure) {
+        uploadFailures = [failure, ...uploadFailures.filter((entry) => entry.id !== failure.id)].slice(0, 20);
+        renderUploadFailures();
+        showError("模型上传失败，详情已保存。", false);
+        $(`lm-model-failure-${failure.id}`)?.focus();
+      } else {
+        showError(ex instanceof LMApi.ApiError
+          ? ex.message
+          : "未收到服务器的上传结果，请确认网络连接并刷新模型管理页面。");
+      }
     } finally {
+      btn.textContent = originalLabel;
       btn.disabled = false;
     }
   }
@@ -340,5 +394,8 @@
     });
   }
 
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) load();
+  });
   load();
 })();

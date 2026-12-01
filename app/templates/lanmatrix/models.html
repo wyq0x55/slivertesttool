@@ -43,9 +43,14 @@
           <button type="button" class="btn btn-primary btn-sm" id="lm-bundle-add">上传模型</button>
         </div>
       </div>
-      <div class="mform-err" id="lm-model-error" hidden></div>
+      <div class="mform-err" id="lm-model-error" role="alert" tabindex="-1"></div>
     </div>
   </div>
+
+  <section class="lm-model-failures" id="lm-model-failures" aria-labelledby="lm-model-failures-title" hidden>
+    <h2 id="lm-model-failures-title">最近的模型上传失败</h2>
+    <div class="mgrid" id="lm-model-failure-rows"></div>
+  </section>
 
   <div class="mgrid" id="lm-model-rows">
     <div class="muted">加载中…</div>

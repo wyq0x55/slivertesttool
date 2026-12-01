@@ -47,9 +47,11 @@ def list_project_models(project_id):
     _, role = _project_and_role(project_id, "project.view")
     can_manage = permissions.can("model.manage", role,
                                  is_system_admin=g.user.is_system_admin)
-    return ok({"models": project_model_service.list_models(
-                   project_id, include_path=can_manage),
-               "can_manage": can_manage})
+    data = {"models": project_model_service.list_models(project_id, include_path=can_manage),
+            "can_manage": can_manage}
+    if can_manage and request.args.get("include_upload_failures") == "1":
+        data["upload_failures"] = project_model_service.recent_bundle_failures(project_id)
+    return ok(data)
 
 @bp.post("/projects/<int:project_id>/models")
 @login_required
@@ -76,16 +78,21 @@ def upload_project_model(project_id):
     pdb = request.files.get("pdb")
     if dll is None or sbs is None or pdb is None:
         return err("VALIDATION_ERROR", "请同时上传 dll、sbs 与 pdb 文件", status=400)
+    name = request.form.get("name", "")
+    version = request.form.get("version", "")
+    extra = request.files.getlist("extra")
+    sil = request.files.get("sil")
     try:
         entry = project_model_service.add_bundle_model(
-            project_id, request.form.get("name", ""), dll, sbs,
-            current_app.config_obj, pdb=pdb, extra=request.files.getlist("extra"),
-            created_by=g.user.id,
-            version=request.form.get("version"),
-            version_note=request.form.get("version_note"),
-            sil=request.files.get("sil"))
+            project_id, name, dll, sbs, current_app.config_obj,
+            pdb=pdb, extra=extra, created_by=g.user.id, version=version,
+            version_note=request.form.get("version_note"), sil=sil)
     except project_model_service.ModelError as exc:
-        return err("VALIDATION_ERROR", str(exc), status=400)
+        failure = project_model_service.record_bundle_failure(
+            project_id, g.user.id, name, version,
+            [file.filename for file in (dll, sbs, pdb, sil, *extra) if file is not None],
+            exc)
+        return err("VALIDATION_ERROR", str(exc), details={"upload_failure": failure}, status=400)
     return ok({"model": entry,
                "models": project_model_service.list_models(
                    project_id, include_path=True)}, status=201)

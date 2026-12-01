@@ -357,7 +357,7 @@
     removeMember(id, mid) { return request("DELETE", `/projects/${id}/members/${mid}`); },
 
     // --- Per-project plant models ---------------------------------------- //
-    listProjectModels(id) { return request("GET", `/projects/${id}/models`); },
+    listProjectModels(id, query) { return request("GET", `/projects/${id}/models`, { query }); },
     addProjectModel(id, name, path, version, versionNote) {
         return request("POST", `/projects/${id}/models`,
             { body: { name, path, version: version || "", version_note: versionNote || "" } });

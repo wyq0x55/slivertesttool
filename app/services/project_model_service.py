@@ -42,11 +42,58 @@ from werkzeug.datastructures import FileStorage
 
 from ..config import BASE_DIR
 from ..extensions import db
-from ..models import Project, ProjectModel, TestBook
+from ..models import AuditLog, Project, ProjectModel, TestBook
 
 
 class ModelError(Exception):
     """Raised for invalid model registrations."""
+
+
+class ModelBuildError(ModelError):
+    def __init__(self, stage: str, message: str, *, detail: str = "",
+                 console: str = "", hint: str = "") -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.detail = detail
+        self.console = console
+        self.hint = hint
+
+
+_UPLOAD_FAILURE = "model.upload.failed"
+
+
+def record_bundle_failure(project_id: int, actor_id: int, name: str, version: str,
+                          filenames: list[str], error: ModelError) -> dict:
+    from .lanmatrix import audit
+
+    files = [_safe_filename(filename, "")[:255] for filename in filenames if filename]
+    model_name = name.strip() or (Path(files[0]).stem if files else "model")
+    outcome = {
+        "name": model_name.replace("\x00", "")[:120],
+        "version": version.strip().replace("\x00", "")[:64],
+        "files": files[:20],
+        "stage": getattr(error, "stage", "bundle_validate"),
+        "message": str(error).replace("\x00", "")[:1000],
+        "detail": getattr(error, "detail", "").replace("\x00", "")[:2000],
+        "hint": getattr(error, "hint", ""),
+        "console": getattr(error, "console", "").replace("\x00", "")[:8192],
+    }
+    entry = audit.record(
+        _UPLOAD_FAILURE, actor_id=actor_id, project_id=project_id,
+        object_type="project_model", result="failure",
+        new_value=outcome, error_summary=outcome["message"], commit=True)
+    return _upload_failure(entry)
+
+
+def _upload_failure(entry: AuditLog) -> dict:
+    data = entry.to_dict()
+    return {**data["new_value"], "id": data["id"], "created_at": data["created_at"]}
+
+
+def recent_bundle_failures(project_id: int) -> list[dict]:
+    entries = (AuditLog.query.filter_by(project_id=project_id, action=_UPLOAD_FAILURE)
+               .order_by(AuditLog.id.desc()).limit(20).all())
+    return [_upload_failure(entry) for entry in entries]
 
 
 # Characters unsafe as a single path segment / filename (mirrors run_layout).
@@ -152,14 +199,27 @@ def _generate_sil(config, sil_path: Path, dll_ref: str, sbs_ref: str) -> None:
     """
     backend = getattr(config, "RUNNER_BACKEND", "mock")
     if backend == "silver":
-        from ..runners.silver_runner import RunnerError, SilverRunner
+        from ..runners.silver_runner import SilGenerationError, SilverRunner
         try:
             SilverRunner().generate_sil(sil_path, dll_ref, sbs_ref, index=3)
-        except RunnerError as exc:
-            raise ModelError(f"生成 .sil 失败：{exc}") from exc
-        except Exception as exc:  # noqa: BLE001 - surface a clean 400 to the UI
-            raise ModelError(
-                f"生成 .sil 失败：{type(exc).__name__}: {exc}") from exc
+        except SilGenerationError as exc:
+            detail = str(exc)
+            message = "Silver 无法完成 .sil 构建。"
+            hint = ""
+            if "ConnectionClosedError" in detail or detail == "Silver API process exited":
+                message = "Silver 连接中断，构建未完成。"
+                if exc.stage == "silver_launch":
+                    hint = "请查看 Silver 日志，并请管理员检查 Silver 安装、许可证和服务进程。"
+                elif exc.stage == "silver_add_module":
+                    hint = "请查看 Silver 日志，并核对 DLL、PDB、SBS 是否来自同一次构建，以及依赖 DLL 是否齐全。"
+            elif detail == "timeout":
+                message = "Silver 在当前阶段处理超时。"
+                hint = "请查看 Silver 日志，确认该阶段是否卡住。"
+            elif "SILVER_HOME" in detail:
+                message = "服务器未配置 Silver 安装路径。"
+                hint = "请管理员设置 SILVER_HOME 并重启平台服务。"
+            raise ModelBuildError(exc.stage, message, detail=detail,
+                                  console=exc.console, hint=hint) from exc
     else:
         _write_text_sil(sil_path, dll_ref, sbs_ref)
 
@@ -930,14 +990,16 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
             raise ModelError(f"上传文件名重复：{sil_name}")
 
     seg = _version_dir_name(name, version)
-    model_dir = _new_model_dir(config, project_id, name, version)
-
+    model_dir = None
+    stage = "bundle_store"
     try:
+        model_dir = _new_model_dir(config, project_id, name, version)
         dll.save(str(model_dir / dll_name))
         sbs.save(str(model_dir / sbs_name))
         pdb.save(str(model_dir / pdb_name))
         for upload, filename in extra_files:
             upload.save(str(model_dir / filename))
+        stage = "bundle_dependencies"
         destinations = {}
         for raw in submodule_refs(model_dir / sbs_name):
             destination = _submodule_path(model_dir, raw)
@@ -968,15 +1030,25 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
         if alongside.name.lower() != pdb_name.lower() and not alongside.exists():
             shutil.copy2(model_dir / pdb_name, alongside)
         if sil_name:
+            stage = "bundle_bind"
             sil.save(str(model_dir / sil_name))
             sil_path = model_dir / sil_name
             _bind_uploaded_sil(
                 sil_path, model_dir, dll_ref, sbs_ref, dll_name, sbs_name, pdb_name)
         else:
+            stage = "bundle_generate"
             sil_path = model_dir / f"{seg}.sil"
             _generate_sil(config, sil_path, dll_ref, sbs_ref)
-    except Exception:  # noqa: BLE001 - clean up a half-written bundle
-        shutil.rmtree(model_dir, ignore_errors=True)
+    except Exception as exc:
+        if model_dir is not None:
+            shutil.rmtree(model_dir, ignore_errors=True)
+        if isinstance(exc, ModelBuildError):
+            raise
+        if isinstance(exc, ModelError):
+            raise ModelBuildError(stage, str(exc)) from exc
+        if isinstance(exc, OSError):
+            raise ModelBuildError(stage, "服务器读写模型文件失败。",
+                                  detail=f"{type(exc).__name__}: {exc}") from exc
         raise
 
     for previous in _query(project_id).all():
