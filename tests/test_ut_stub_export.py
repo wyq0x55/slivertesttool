@@ -1,0 +1,363 @@
+"""WinAMS STUB archives are bound to finalized receipts and explicit jobs."""
+
+import hashlib
+import io
+import json
+import stat
+import sys
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from test_ut_pipeline import _configure, _enqueue, _job
+from test_ut_pipeline import env as pipeline_env  # noqa: F401
+
+from app.extensions import db
+from app.models import AuditLog, LMUser
+from app.services.lanmatrix import projects_service
+from app.services.ut_pipeline import pipeline
+from app.services.ut_pipeline.bridge import BridgeError, BridgeSettings, UtAgentBridge
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _write_json(path, value):
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+
+@pytest.fixture()
+def generated(request, app_ctx, monkeypatch):
+    env = request.getfixturevalue("pipeline_env")
+    generate = env.bridge.generate
+    receipt_paths = {}
+
+    def generate_with_receipts(manifest, index_csv, product_root, out, functions, **options):
+        document = generate(manifest, index_csv, product_root, out, functions, **options)
+        document["provenance"]["project_id"] = "manifest-project"
+        ready = out / "unit-ready"
+        ready.mkdir()
+        for unit in document["units"]:
+            name = unit["function"]
+            row = 1 if name == "f" else 2
+            unit_dir = (out / name).resolve()
+            unit_dir.mkdir()
+            unit.update(row=row, output_dir=str(unit_dir))
+            artifacts = {}
+            for key in ("testcsv", "ir_json", "intent_manifest"):
+                old = Path(unit[key])
+                filename = {"ir_json": "function-ir.json", "intent_manifest": "test-intents.json"}
+                path = old.rename(unit_dir / filename.get(key, old.name))
+                unit[key] = str(path)
+                artifacts[key] = {"path": str(path), "sha256": _sha(path.read_bytes())}
+            stub = unit_dir / "AMSTB_SrcFile.c"
+            stub.write_bytes(f"/* {name} */\r\nint shared_dependency(void) {{ return {row}; }}\r\n".encode())
+            unit["stub"] = str(stub)
+            artifacts["stub"] = {"path": str(stub), "sha256": _sha(stub.read_bytes())}
+            summary = unit_dir / "test-intents-summary.json"
+            _write_json(summary, {"status": unit["status"], "artifact_identity": {
+                "stub": artifacts["stub"]["sha256"], "function_ir": artifacts["ir_json"]["sha256"],
+            }})
+            artifacts["intent_summary"] = {"path": str(summary), "sha256": _sha(summary.read_bytes())}
+            path = ready / f"row-{row}.json"
+            _write_json(path, {"contract": "ut-agent.generated-unit/1", "unit": unit,
+                               "provenance": document["provenance"], "artifacts": artifacts})
+            receipt_paths[out.parent.name, row] = path
+        return document
+
+    monkeypatch.setattr(env.bridge, "generate", generate_with_receipts)
+    env.targets = _configure(env)
+    env.receipts = receipt_paths
+    env.bridge_calls = []
+    env.workspace = Path(app_ctx.config["WORKSPACE_DIR"])
+    env.damage_export = None
+
+    def fake_export(receipts, out):
+        assert not out.exists()
+        env.bridge_calls.append((receipts, out))
+        out.mkdir()
+        units = []
+        for number, path in enumerate(receipts, 1):
+            receipt = json.loads(path.read_bytes())
+            artifact = receipt["artifacts"]["stub"]
+            stub_path = f"unit-{number:04d}/AMSTB_SrcFile.c"
+            destination = out / stub_path
+            destination.parent.mkdir()
+            destination.write_bytes(Path(artifact["path"]).read_bytes())
+            unit = receipt["unit"]
+            units.append({
+                "project_id": receipt["provenance"]["project_id"], "provenance": receipt["provenance"],
+                "function": unit["function"], "source_rel": unit["source_rel"], "row": unit["row"],
+                "generation_status": unit["status"], "stub_sha256": artifact["sha256"],
+                "function_ir_sha256": receipt["artifacts"]["ir_json"]["sha256"], "stub_path": stub_path,
+            })
+        if env.damage_export:
+            env.damage_export(out, units)
+        manifest = {"contract": "ut-agent.stub-export/1", "format": "winams-c",
+                    "link_scope": "single-function", "units": units}
+        path = out / "stub-export.json"
+        _write_json(path, manifest)
+        return {**manifest, "output_root": str(out), "manifest_path": str(path)}
+
+    monkeypatch.setattr(env.bridge, "export_stubs", fake_export, raising=False)
+    return env
+
+
+def _download(env, *ids, client=None):
+    return (client or env.client).get(env.base + "/stubs/export",
+                                     query_string={"job_ids": ",".join(map(str, ids))})
+
+
+def _assert_failure(env, response, status, message):
+    assert response.status_code == status
+    assert response.mimetype == "application/json"
+    assert "Content-Disposition" not in response.headers
+    assert message in response.get_json()["error"]["message"]
+    assert not list(env.workspace.rglob(".stub-export-*"))
+
+
+def _assert_archive(env, response, job_ids):
+    assert response.status_code == 200 and response.mimetype == "application/zip", response.data
+    assert "attachment" in response.headers["Content-Disposition"]
+    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+        files = [f"unit-{number:04d}/AMSTB_SrcFile.c" for number in range(1, len(job_ids) + 1)]
+        assert archive.namelist() == ["stub-export.json", *files, "silver-manifest.json", "README.txt"]
+        assert "独立链接单元" in archive.read("README.txt").decode()
+        silver = archive.read("silver-manifest.json")
+        assert all(field not in silver for field in (b"output_root", b"manifest_path", b"output_dir"))
+        assert str(env.workspace).encode() not in silver
+        entries = json.loads(silver)["units"]
+        manifest = json.loads(archive.read("stub-export.json"))
+        assert manifest["link_scope"] == "single-function"
+        assert [entry["job_id"] for entry in entries] == job_ids
+        for entry, unit, path in zip(entries, manifest["units"], files):
+            job = _job(env, entry["job_id"])
+            receipt = json.loads(env.receipts[f"b{job['batch_id']}", entry["row"]].read_bytes())
+            stub = receipt["artifacts"]["stub"]
+            assert archive.read(path) == Path(stub["path"]).read_bytes()
+            assert b"int shared_dependency(void)" in archive.read(path)
+            assert _sha(archive.read(path)) == entry["stub_sha256"] == unit["stub_sha256"] == stub["sha256"]
+            current = next(attempt for attempt in job["attempts"] if attempt["id"] == job["current_attempt_id"])
+            assert entry == {
+                "project_id": env.pid, "batch_id": job["batch_id"], "job_id": job["id"],
+                "function": receipt["unit"]["function"], "source_rel": receipt["unit"]["source_rel"],
+                "row": receipt["unit"]["row"], "generation_status": job["generation_status"],
+                "job_state": job["state"], "machine_verdict": job["last_verdict"],
+                "generator_testcsv_sha256": receipt["artifacts"]["testcsv"]["sha256"],
+                "current_attempt_id": current["id"], "current_attempt_origin": current["origin"],
+                "current_attempt_csv_sha256": current["csv_sha256"], "stub_sha256": stub["sha256"],
+            }
+    assert not list(env.workspace.rglob(".stub-export-*"))
+    return entries
+
+
+def test_single_export_uses_historical_job_and_keeps_state(generated, app_ctx):
+    env = generated
+    [old_id] = _enqueue(env, env.targets["f"])
+    [latest_id] = _enqueue(env, env.targets["f"])
+    before = _job(env, old_id)
+    assert before["superseded_by"] == latest_id
+    [entry] = _assert_archive(env, _download(env, old_id, old_id), [old_id])
+    after = _job(env, old_id)
+    assert {key: value for key, value in after.items() if key != "timing"} == {
+        key: value for key, value in before.items() if key != "timing"
+    }
+    with app_ctx.app_context():
+        audit = AuditLog.query.filter_by(action="ut.stubs.export").one()
+        assert audit.project_id == env.pid and audit.batch_id == str(before["batch_id"])
+        assert audit.new_value == {
+            "project_id": env.pid, "batch_id": before["batch_id"], "batch_ids": [before["batch_id"]],
+            "job_ids": [old_id], "count": 1, "stub_sha256": {str(old_id): entry["stub_sha256"]},
+        }
+
+
+def test_batch_export_keeps_shared_dependencies_in_separate_units(generated):
+    env = generated
+    ids = _enqueue(env, env.targets["f"], env.targets["g"])
+    batch_id = _job(env, ids[0])["batch_id"]
+    status, body = env.call("get", "/jobs", query_string={"batch_id": batch_id, "stub_candidates": 1})
+    assert status == 200 and body["data"] == [
+        {"id": job_id, "batch_id": batch_id, "generation": {"row": row, "testcsv": True, "stub": True}}
+        for row, job_id in enumerate(reversed(ids), 1)
+    ]
+    entries = _assert_archive(env, _download(env, *ids), ids)
+    assert entries[0]["stub_sha256"] != entries[1]["stub_sha256"]
+
+
+def test_export_requires_login_and_project_view(generated, app_ctx):
+    env = generated
+    [job_id] = _enqueue(env, env.targets["f"])
+    anonymous = app_ctx.test_client()
+    _assert_failure(env, _download(env, job_id, client=anonymous), 401, "")
+    with app_ctx.app_context():
+        viewer = LMUser(username="outside-ut-project", display_name="Outside UT project")
+        viewer.set_password("outside-ut-project")
+        db.session.add(viewer)
+        db.session.commit()
+        viewer_id = viewer.id
+    with anonymous.session_transaction() as session:
+        session["lm_user_id"] = viewer_id
+    _assert_failure(env, _download(env, job_id, client=anonymous), 403, "")
+    assert not env.bridge_calls
+
+
+def test_unknown_and_cross_project_job_fail_the_whole_request(generated, app_ctx):
+    env = generated
+    ids = _enqueue(env, env.targets["f"], env.targets["g"])
+    with app_ctx.app_context():
+        admin = LMUser.query.filter_by(is_system_admin=True).first()
+        project = projects_service.create_project(admin, code="OUT", name="Other UT", project_type="unit_test")
+        db.session.commit()
+        outside_id = project.id
+    response = env.client.get(f"/api/v1/projects/{outside_id}/ut/stubs/export", query_string={"job_ids": ids[0]})
+    _assert_failure(env, response, 404, f"#{ids[0]}")
+    _assert_failure(env, _download(env, ids[0], max(ids) + 1), 404, "不存在")
+    assert not env.bridge_calls
+
+
+@pytest.mark.parametrize(("damage", "message"), [
+    ("missing", "缺少生成回执"),
+    ("identity", "身份不一致"),
+    ("stub", "stub SHA-256"),
+    ("testcsv", "testcsv SHA-256"),
+    ("forged_testcsv", "与登记的生成版本不一致"),
+    ("outside", "escapes"),
+])
+def test_damaged_receipt_aborts_batch_before_bridge(generated, damage, message):
+    env = generated
+    first, second = _enqueue(env, env.targets["f"], env.targets["g"])
+    path = env.receipts[f"b{_job(env, second)['batch_id']}", 1]
+    receipt = json.loads(path.read_bytes())
+    if damage == "missing":
+        path.unlink()
+    elif damage == "identity":
+        receipt["unit"]["row"] += 1
+        _write_json(path, receipt)
+    elif damage == "outside":
+        receipt["unit"]["output_dir"] = str(env.workspace)
+        _write_json(path, receipt)
+    else:
+        key = "testcsv" if damage == "forged_testcsv" else damage
+        artifact = receipt["artifacts"][key]
+        data = b"changed"
+        Path(artifact["path"]).write_bytes(data)
+        if damage == "forged_testcsv":
+            artifact["sha256"] = _sha(data)
+            _write_json(path, receipt)
+    _assert_failure(env, _download(env, first, second), 400, message)
+    assert not env.bridge_calls
+
+
+@pytest.mark.parametrize(("damage", "message"), [
+    ("failure", "bridge rejected the stub"),
+    ("traversal", "ZIP 路径"),
+    ("backslash", "ZIP 路径"),
+    ("absolute", "ZIP 路径"),
+    ("duplicate", "重复"),
+    ("missing", "AMSTB_SrcFile.c"),
+    ("hash", "STUB SHA-256 不一致"),
+])
+def test_export_output_failure_cleans_temporary_directory(generated, damage, message):
+    env = generated
+    ids = _enqueue(env, env.targets["f"], env.targets["g"])
+
+    def corrupt(out, units):
+        path = out / units[1]["stub_path"]
+        if damage == "failure":
+            raise BridgeError("bridge rejected the stub")
+        if damage == "missing":
+            path.unlink()
+        elif damage == "hash":
+            path.write_bytes(b"wrong bytes")
+        else:
+            units[1]["stub_path"] = {
+                "traversal": "../AMSTB_SrcFile.c", "backslash": "unit-0002\\AMSTB_SrcFile.c",
+                "absolute": "/AMSTB_SrcFile.c", "duplicate": units[0]["stub_path"],
+            }[damage]
+
+    env.damage_export = corrupt
+    _assert_failure(env, _download(env, *ids), 400, message)
+    assert len(env.bridge_calls) == 1
+
+
+def test_zip_write_failure_is_atomic(generated, monkeypatch):
+    env = generated
+    [job_id] = _enqueue(env, env.targets["f"])
+    original = zipfile.ZipFile.writestr
+
+    def fail_on_stub(archive, path, *args, **kwargs):
+        if path.endswith(".c"):
+            raise OSError("ZIP write fault")
+        return original(archive, path, *args, **kwargs)
+
+    monkeypatch.setattr(zipfile.ZipFile, "writestr", fail_on_stub)
+    _assert_failure(env, _download(env, job_id), 400, "ZIP write fault")
+
+
+@pytest.mark.parametrize("linked", ["receipt", "output"])
+def test_export_rejects_links_even_when_their_contents_match(generated, monkeypatch, linked):
+    env = generated
+    [job_id] = _enqueue(env, env.targets["f"])
+    original = Path.lstat
+
+    def linked_stat(path):
+        if (linked == "receipt" and path.name == "row-1.json"
+                or linked == "output" and path.name == "unit-0001"):
+            return SimpleNamespace(st_mode=stat.S_IFLNK)
+        return original(path)
+
+    monkeypatch.setattr(Path, "lstat", linked_stat)
+    _assert_failure(env, _download(env, job_id), 400, "不允许符号链接")
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_old_or_misconfigured_agent_explains_how_to_fix_it(generated, tmp_path, monkeypatch, configured):
+    env = generated
+    [job_id] = _enqueue(env, env.targets["f"])
+    root = tmp_path / "old-agent"
+    if configured:
+        package = root / "src" / "ut_agent"
+        package.mkdir(parents=True)
+        (package / "__init__.py").touch()
+        (package / "__main__.py").write_text(
+            "import argparse, sys\n"
+            "parser = argparse.ArgumentParser()\n"
+            "parser.add_argument('command', choices=['generate'])\n"
+            "parser.parse_args(sys.argv[2:])\n", encoding="utf-8")
+    bridge = UtAgentBridge(BridgeSettings(str(root), sys.executable, "", 10, 10, 10))
+    monkeypatch.setattr(pipeline, "get_bridge", lambda: bridge)
+    _assert_failure(env, _download(env, job_id), 400, "升级至 1303989" if configured else "UT_AGENT_ROOT")
+
+
+def test_bridge_contract_and_argument_order(tmp_path, monkeypatch):
+    package = tmp_path / "src" / "ut_agent"
+    package.mkdir(parents=True)
+    (package / "__main__.py").touch()
+    bridge = UtAgentBridge(BridgeSettings(str(tmp_path), sys.executable, "", 10, 10, 10))
+    first, second, out = [tmp_path / name for name in ("row-1.json", "row-2.json", "out")]
+    result = {"contract": "ut-agent.stub-export/1", "format": "winams-c", "link_scope": "single-function"}
+    envelope = {"contract": "ut-agent.bridge/1", "ok": True, "export": result}
+
+    def run(args, *, timeout):
+        assert args == ["export-stubs", "--unit-ready", str(first), "--unit-ready", str(second), "--out", str(out)]
+        assert timeout == 10
+        return envelope
+
+    monkeypatch.setattr(bridge, "_run", run)
+    assert bridge.export_stubs([first, second], out) == result
+    for document, key, value in (
+            (envelope, "ok", 1), (envelope, "contract", "other"),
+            (result, "contract", "other"), (result, "format", "other"),
+            (result, "link_scope", "multi-function")):
+        with monkeypatch.context() as patch:
+            patch.setitem(document, key, value)
+            with pytest.raises(BridgeError, match="不兼容"):
+                bridge.export_stubs([first, second], out)
+
+
+def test_rejects_invalid_or_oversized_job_id_lists(generated):
+    env = generated
+    for ids, message in [([], "正整数"), (["../row-1.json"], "正整数"), ([1] * 101, "最多导出 100")]:
+        _assert_failure(env, _download(env, *ids), 400, message)

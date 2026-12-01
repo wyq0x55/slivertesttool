@@ -7,6 +7,26 @@ LLVM PASS is the primary workflow machine result. Frozen test requirements
 are enforced by the checker; measured coverage remains actual LLVM evidence.
 Human approval does not rewrite verdicts or create target-hardware evidence.
 
+## Export generated WinAMS STUBs
+
+In **Tasks / Runs**, use **导出 STUB** in a job's details or select a
+batch and use **导出批次 STUB**. The export uses the exact job IDs and their
+generation receipts, including jobs from historical batches. A download
+accepts at most 100 job IDs. A batch above that limit can be exported from
+individual job details.
+
+The platform calls `bridge export-stubs` through `UT_AGENT_ROOT` and
+`UT_AGENT_PYTHON`. Point these settings to a ut-agent checkout at
+commit `1303989` or later and its Python interpreter. The job must retain
+its generated TestCsv, Typed FunctionIR, STUB, and finalized receipt.
+Missing or changed files cause the whole request to fail.
+
+The ZIP contains the agent's `stub-export.json`, the platform's
+`silver-manifest.json`, and a separate `unit-NNNN/AMSTB_SrcFile.c` for each
+job. Link only the `AMSTB_SrcFile.c` for the function under test.
+The export leaves job and review state unchanged. It does not establish
+WinAMS build success or target acceptance.
+
 ## Diagnostic guidance
 
 Task details render checker guidance as a processing entry point, ordered next

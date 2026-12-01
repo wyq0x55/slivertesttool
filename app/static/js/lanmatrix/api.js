@@ -7,6 +7,10 @@
   const BASE = "/api/v1";
   let csrfToken = null;
 
+  function utStubExportPath(pid, jobIds) {
+    return `/projects/${pid}/ut/stubs/export?job_ids=${encodeURIComponent(jobIds.join(","))}`;
+  }
+
   class ApiError extends Error {
     constructor(code, message, details, status) {
       super(message || code);
@@ -554,6 +558,10 @@
     },
     utExportUrl(pid, batchId) {
       return `/api/v1/projects/${pid}/ut/approved/export` + (batchId ? `?batch_id=${batchId}` : "");
+    },
+    utStubExportUrl(pid, jobIds) { return BASE + utStubExportPath(pid, jobIds); },
+    utStubExport(pid, jobIds) {
+      return request("GET", utStubExportPath(pid, jobIds), { raw: true, jsonErrors: true });
     },
     utRepairStats(pid) {
       return request("GET", `/projects/${pid}/ut/repair-stats`);

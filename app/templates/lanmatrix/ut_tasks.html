@@ -47,6 +47,10 @@
       <input type="search" id="ut-q" placeholder="搜索函数 / 源文件…" aria-label="搜索函数 / 源文件…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
     </div>
     <select id="ut-batch" class="selbox" title="按批次筛选" aria-label="按批次筛选"><option value="">全部批次</option></select>
+    <span id="ut-batch-stub-export-wrap" hidden>
+      <button class="btn" id="ut-batch-stub-export" type="button" aria-describedby="ut-batch-stub-note">导出批次 STUB</button>
+      <small class="muted" id="ut-batch-stub-note">STUB 仅用于对应函数单独链接；不得把多个 unit 的 AMSTB_SrcFile.c 同时链接。导出不代表 WinAMS 编译成功或目标机验收通过。</small>
+    </span>
     <button class="btn" id="ut-batch-derive" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/></svg>
       重生成已确认的函数
@@ -127,6 +131,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
         下载当前版本
       </a>
+      <span id="ut-d-stub-export-wrap" hidden>
+        <button class="btn small" id="ut-d-stub-export" type="button" aria-describedby="ut-d-stub-note">导出 STUB</button>
+        <small class="muted" id="ut-d-stub-note">STUB 仅用于对应函数单独链接；不得把多个 unit 的 AMSTB_SrcFile.c 同时链接。导出不代表 WinAMS 编译成功或目标机验收通过。</small>
+      </span>
     </div>
   </div>
   <p id="ut-detail-status" role="status" aria-live="polite"></p>

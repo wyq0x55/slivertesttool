@@ -33,7 +33,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
   root.dataset.project = "4";
   get("ut-detail").hidden = true;
   const details = [], previews = [], reviews = [], revisions = [], batches = [], sheets = [], downloads = [];
-  const stops = [], diagnostics = [], coverages = [], witnessCalls = [], derived = [];
+  const stops = [], diagnostics = [], coverages = [], witnessCalls = [], derived = [], stubExports = [];
   let failList = false, onPop;
   // Browsers always provide visibility events; timers are recorded so a test
   // can fire the next poll itself.
@@ -62,7 +62,8 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
     window, document, Event,
     setTimeout: (callback) => timers.push(callback), clearTimeout() {},
     LMApi: {
-      utJobs: () => {
+      utJobs: (pid, query) => {
+        if (query?.stub_candidates) return Promise.resolve(lists.stubCandidates || []);
         calls.jobs += 1;
         return failList ? Promise.reject(new Error("list offline")) : Promise.resolve(lists.jobs || []);
       },
@@ -90,6 +91,9 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
       utAttemptUrl: (pid, job, attempt) => `/csv/${job}/${attempt}`,
       utArtifactUrl: (pid, job, attempt, artifact) => `/artifact/${job}/${attempt}/${artifact}`,
       utExportUrl: (pid, batch) => `/export/${batch || "all"}`,
+      utStubExport(pid, ids) {
+        const d = deferred(); stubExports.push({ ...d, pid, ids: Array.from(ids) }); return d.promise;
+      },
       utReview(...args) { const d = deferred(); reviews.push({ ...d, args }); return d.promise; },
       utRevise(...args) { const d = deferred(); revisions.push({ ...d, args }); return d.promise; },
       utStop(pid, id) { const d = deferred(); stops.push({ ...d, id }); return d.promise; },
@@ -133,7 +137,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
   }
   return { get, root, details, previews, reviews, revisions, batches, sheets, stops, open, pin, click,
     pop: (q) => onPop(q), failList: () => { failList = true; }, common: window.LMUt,
-    document, docListeners, timers, calls, downloads, diagnostics, coverages, witnessCalls, derived };
+    document, docListeners, timers, calls, downloads, diagnostics, coverages, witnessCalls, derived, stubExports };
 }
 
 function candidate(id, seq) {
@@ -1313,6 +1317,59 @@ test("bulk requeue selects eligible functions only and deduplicates targets", as
   h.batches[0].resolve({ id: 22 });
   await settle();
   assert.equal(h.get("ut-requeue").disabled, true);
+});
+
+test("batch STUB export requires a selected batch and includes its hidden historical jobs", async () => {
+  const generation = { row: 1, testcsv: true, stub: true };
+  const h = harness({ edit: false, review: false }, "ut_tasks.js", { stubCandidates: [
+    { id: 11, batch_id: 1, generation, superseded_by: 31 },
+    { id: 12, batch_id: 1, generation },
+    { id: 13, batch_id: 2, generation },
+    { id: 14, batch_id: 1, generation: { ...generation, stub: false } },
+  ] });
+  await settle();
+  assert.equal(h.get("ut-batch-stub-export-wrap").hidden, true);
+  h.click("ut-batch-stub-export");
+  assert.equal(h.stubExports.length, 0);
+  h.pop({ batch: "1" });
+  await settle();
+  assert.equal(h.get("ut-batch-stub-export-wrap").hidden, false);
+  const button = h.get("ut-batch-stub-export");
+  assert.equal(button.textContent, "导出批次 STUB（2）");
+  h.click("ut-batch-stub-export");
+  h.click("ut-batch-stub-export");
+  assert.equal(h.stubExports.length, 1);
+  assert.deepEqual(h.stubExports[0].ids, [11, 12]);
+  assert.equal(button.disabled, true);
+  assert.equal(button.textContent, "正在导出…");
+  h.stubExports[0].reject(new Error("作业 #12 缺少生成回执"));
+  await settle();
+  assert.match(h.get("ut-status").textContent, /#12 缺少生成回执/);
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, "导出批次 STUB（2）");
+  h.pop({});
+  assert.equal(h.get("ut-batch-stub-export-wrap").hidden, true);
+});
+
+test("detail STUB export requires typed generation and starts a browser download", async () => {
+  const h = harness();
+  const generation = { row: 1, testcsv: "/server/f.csv", stub: "/server/AMSTB_SrcFile.c" };
+  await ready(h, { ...job(), generation });
+  assert.equal(h.get("ut-d-stub-export-wrap").hidden, true);
+  h.open();
+  h.details.at(-1).resolve({ ...job(), generation: { ...generation, ir_json: "/server/function-ir.json" } });
+  await settle();
+  assert.equal(h.get("ut-d-stub-export-wrap").hidden, false);
+  h.click("ut-d-stub-export");
+  assert.deepEqual(h.stubExports[0].ids, [1]);
+  const blob = new Blob(["ZIP"], { type: "application/zip" });
+  h.stubExports[0].resolve({ blob: async () => blob, headers: new Headers({
+    "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="ut-stubs-p4-b1.zip"',
+  }) });
+  await settle();
+  assert.equal(h.downloads[0].type, "application/zip");
+  assert.equal(h.downloads[1].download, "ut-stubs-p4-b1.zip");
+  assert.equal(h.get("ut-d-stub-export").disabled, false);
 });
 
 test("cancelled or concurrent confirmations never submit duplicate batches", async () => {

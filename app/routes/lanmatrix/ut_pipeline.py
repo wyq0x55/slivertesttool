@@ -14,6 +14,7 @@
     GET  /jobs                           ?state&batch_id; host C0/C1/MC/DC digest per job
     GET  /repair-stats                   model-round outcomes per model
     GET  /approved/export                ?batch_id; zip of approved CSVs + manifest
+    GET  /stubs/export                   ?job_ids; zip of isolated WinAMS STUBs
     GET  /jobs/<id>                      job + every attempt (origin, verdict, evidence)
     GET  /jobs/<id>/attempts/<aid>/csv   CP932 download; ?format=text for preview
     GET  /jobs/<id>/attempts/<aid>/coverage  per-line host llvm-cov C0/C1/MC/DC report
@@ -35,10 +36,26 @@ from flask import Blueprint, Response, g, request
 
 from ...jobqueue import ut_tasks
 from ...services.lanmatrix.errors import RequestParamError, ServiceError
+from ...services.ut_pipeline import (
+    budget,
+    pipeline,
+    server_paths,
+    source_upload,
+    stub_export,
+    toolchains,
+    witness,
+)
 from ...services.ut_pipeline import export as ut_export
-from ...services.ut_pipeline import budget, pipeline, server_paths, source_upload, toolchains, witness
 from ...services.ut_pipeline.repair import normalize_csv
-from ._base import _project_and_role, arg_int, arg_str, err, login_required, ok, register_common
+from ._base import (
+    _project_and_role,
+    arg_int,
+    arg_str,
+    err,
+    login_required,
+    ok,
+    register_common,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -218,9 +235,14 @@ def list_batches(project_id: int):
 @login_required
 def list_jobs(project_id: int):
     _project_and_role(project_id, "project.view")
+    batch_id = arg_int("batch_id", minimum=1)
+    if arg_str("stub_candidates", "", allowed=("", "1")) == "1":
+        if batch_id is None:
+            raise RequestParamError("查询 STUB 作业时必须指定批次", param="batch_id")
+        return ok(stub_export.list_candidates(project_id, batch_id))
     return ok(pipeline.list_jobs(
         project_id, state=arg_str("state", allowed=_STATES),
-        batch_id=arg_int("batch_id", minimum=1)))
+        batch_id=batch_id))
 
 
 @bp.get("/jobs/<int:job_id>")
@@ -366,3 +388,21 @@ def export_approved(project_id: int):
     data, name = ut_export.build_archive(project_id, g.user.id, arg_int("batch_id", None))
     return Response(data, mimetype="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@bp.get("/stubs/export")
+@login_required
+def export_stubs(project_id: int):
+    _project_and_role(project_id, "project.view")
+    values = request.args.getlist("job_ids")
+    if len(values) != 1:
+        raise RequestParamError("请提供一组要导出的 job_ids", param="job_ids")
+    parts = values[0].split(",", stub_export.MAX_JOBS)
+    if len(parts) > stub_export.MAX_JOBS:
+        raise RequestParamError(f"一次最多导出 {stub_export.MAX_JOBS} 个作业", param="job_ids")
+    if any(not part.isascii() or not part.isdecimal() or len(part) > 10
+           or not 1 <= int(part) <= 2_147_483_647 for part in parts):
+        raise RequestParamError("job_ids 必须是逗号分隔的正整数", param="job_ids")
+    data, name = stub_export.build_archive(project_id, list(dict.fromkeys(map(int, parts))), g.user.id)
+    return Response(data, mimetype="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

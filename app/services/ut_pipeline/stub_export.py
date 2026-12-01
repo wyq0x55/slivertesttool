@@ -1,0 +1,231 @@
+"""Archive verified WinAMS link units for explicitly registered jobs."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import stat
+import tempfile
+import zipfile
+from pathlib import Path
+
+from flask import current_app
+from sqlalchemy.orm import load_only
+
+from ...extensions import db
+from ...models import UtAttempt, UtBatch, UtJob
+from ..lanmatrix import audit
+from ..lanmatrix.errors import ServiceError
+from . import pipeline
+from .bridge import BridgeError
+from .generated_unit import read_receipt
+
+MAX_JOBS = 100
+_MANIFEST = "stub-export.json"
+_README = (
+    "每个 unit 是独立链接单元，只能链接当前被测函数对应的 AMSTB_SrcFile.c。\n"
+    "不要把整个导出目录一次性加入同一链接。\n"
+    "导出不代表 WinAMS 编译成功或目标机验收通过。\n"
+)
+
+
+def _generation_flags(generation: dict | None) -> dict:
+    if not isinstance(generation, dict):
+        return {}
+    row = generation.get("row")
+    return {
+        "row": row if type(row) is int and row > 0 else None,
+        "testcsv": bool(generation.get("testcsv")),
+        "stub": bool(generation.get("stub") and generation.get("ir_json")),
+    }
+
+
+def list_candidates(project_id: int, batch_id: int) -> list[dict]:
+    """Return only availability metadata for the entire selected batch."""
+    rows = (db.session.query(UtJob.id, UtJob.generation)
+            .filter_by(project_id=project_id, batch_id=batch_id).order_by(UtJob.id))
+    candidates = []
+    for job_id, generation in rows:
+        flags = _generation_flags(generation)
+        if flags and all(flags.values()):
+            candidates.append({"id": job_id, "batch_id": batch_id, "generation": flags})
+    return candidates
+
+
+def _checked_path(root: Path, path: Path, *, directory: bool = False) -> Path:
+    if not path.is_relative_to(root) or ".." in path.parts:
+        raise ValueError(f"路径越界：{path.name}")
+    current = root
+    parts = path.relative_to(root).parts
+    for index, part in enumerate(parts):
+        current /= part
+        info = current.lstat()
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError(f"不允许符号链接或重解析点：{current.name}")
+        is_directory = directory or index < len(parts) - 1
+        if not (stat.S_ISDIR(info.st_mode) if is_directory else stat.S_ISREG(info.st_mode)):
+            raise ValueError(f"文件类型不正确：{current.name}")
+    return path
+
+
+def _archive_path(name: str) -> str:
+    if ("\\" in name or ":" in name or "\0" in name
+            or any(part in ("", ".", "..") for part in name.split("/"))):
+        raise ValueError(f"ZIP 路径越界或格式无效：{name!r}")
+    return name
+
+
+def _job_receipt(workspace: Path, batch_dir: Path, job: UtJob, batch: UtBatch) -> tuple[Path, dict]:
+    generation = job.generation or {}
+    flags = _generation_flags(generation)
+    if not flags or not all(flags.values()):
+        raise ServiceError(f"作业 #{job.id} 缺少生成行号、TestCsv、Typed IR 或 STUB",
+                           code="STUB_NOT_READY")
+    row = flags["row"]
+    root = batch_dir / "generation"
+    path = root / "unit-ready" / f"row-{row}.json"
+    try:
+        _checked_path(workspace, path)
+    except FileNotFoundError as exc:
+        raise ServiceError(f"作业 #{job.id} 缺少生成回执 {path.name}", code="STUB_NOT_READY") from exc
+    receipt = read_receipt(path, root)
+    unit, artifacts = receipt["unit"], receipt["artifacts"]
+    provenance = receipt["provenance"]
+    if (not job.target or job.target.project_id != job.project_id
+            or not isinstance(provenance.get("project_id"), str) or not provenance["project_id"]
+            or provenance != batch.provenance
+            or type(unit.get("row")) is not int or unit["row"] != row
+            or unit.get("source_rel") != job.target.source_rel
+            or unit.get("function") != job.target.function
+            or unit.get("status") != job.generation_status
+            or unit.get("error") is not None
+            or any(unit.get(key) != generation.get(key)
+                   for key in ("output_dir", "testcsv", "stub", "ir_json"))):
+        raise ValueError(f"作业 #{job.id} 的生成回执与作业或批次身份不一致")
+    _archive_path(unit["source_rel"])
+    if not {"testcsv", "stub", "ir_json", "intent_summary"} <= artifacts.keys():
+        raise ValueError(f"作业 #{job.id} 的生成回执缺少 TestCsv、Typed IR 或 STUB 哈希")
+    _checked_path(root, Path(unit["output_dir"]), directory=True)
+    for artifact in artifacts.values():
+        _checked_path(root, Path(artifact["path"]))
+    return path, receipt
+
+
+def _silver_entry(job: UtJob, receipt: dict, attempt: UtAttempt | None,
+                  baseline_sha: str | None) -> dict:
+    artifact_sha = receipt["artifacts"]["testcsv"]["sha256"]
+    if baseline_sha != artifact_sha:
+        raise ValueError(f"作业 #{job.id} 的 TestCsv SHA-256 与登记的生成版本不一致")
+    if job.current_attempt_id is not None and attempt is None:
+        raise ValueError(f"作业 #{job.id} 缺少登记的当前版本")
+    machine = ((job.generation.get("review_trace") or {}).get("machine") or {})
+    verdict = job.last_verdict or None
+    if (attempt and machine.get("attempt_id") == attempt.id
+            and machine.get("csv_sha256") == attempt.csv_sha256):
+        verdict = machine.get("machine_verdict") or None
+    unit = receipt["unit"]
+    return {
+        "project_id": job.project_id, "batch_id": job.batch_id, "job_id": job.id,
+        "function": unit["function"], "source_rel": unit["source_rel"], "row": unit["row"],
+        "generation_status": job.generation_status, "job_state": job.state,
+        "machine_verdict": verdict, "generator_testcsv_sha256": artifact_sha,
+        "current_attempt_id": job.current_attempt_id,
+        "current_attempt_origin": attempt.origin if attempt else None,
+        "current_attempt_csv_sha256": (attempt.csv_sha256 or None) if attempt else None,
+        "stub_sha256": receipt["artifacts"]["stub"]["sha256"],
+    }
+
+
+def _write_archive(archive: zipfile.ZipFile, workspace: Path, out: Path, result: dict,
+                   receipts: list[dict], entries: list[dict]) -> None:
+    manifest_path = out / _MANIFEST
+    if result.get("output_root") != str(out) or result.get("manifest_path") != str(manifest_path):
+        raise ValueError("ut-agent 导出清单路径与指定目录不一致")
+    manifest_bytes = _checked_path(workspace, manifest_path).read_bytes()
+    manifest = json.loads(manifest_bytes)
+    units = result.get("units")
+    if (manifest != {key: value for key, value in result.items()
+                     if key not in ("output_root", "manifest_path")}
+            or not isinstance(units, list) or len(units) != len(receipts)):
+        raise ValueError("ut-agent 导出清单与返回的链接单元不一致")
+    archive.writestr(_MANIFEST, manifest_bytes)
+    for number, (unit, receipt, entry) in enumerate(zip(units, receipts, entries), 1):
+        expected = f"unit-{number:04d}/AMSTB_SrcFile.c"
+        path = unit.get("stub_path") if isinstance(unit, dict) else None
+        if not isinstance(path, str) or _archive_path(path) != expected:
+            raise ValueError(f"链接单元 {number} 的 STUB 路径无效、重复或越界")
+        identity = {key: entry[key] for key in (
+            "function", "source_rel", "row", "generation_status", "stub_sha256")}
+        identity.update(project_id=receipt["provenance"]["project_id"],
+                        provenance=receipt["provenance"],
+                        function_ir_sha256=receipt["artifacts"]["ir_json"]["sha256"])
+        if any(unit.get(key) != value for key, value in identity.items()):
+            raise ValueError(f"作业 #{entry['job_id']} 的导出回执身份或 STUB 哈希不一致")
+        data = _checked_path(workspace, out / path).read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry["stub_sha256"]:
+            raise ValueError(f"作业 #{entry['job_id']} 的导出 STUB SHA-256 不一致")
+        archive.writestr(path, data)
+    archive.writestr("silver-manifest.json", json.dumps(
+        {"units": entries}, ensure_ascii=False, indent=2) + "\n")
+    archive.writestr("README.txt", _README)
+
+
+def build_archive(project_id: int, job_ids: list[int], actor_id: int) -> tuple[bytes, str]:
+    indexed = {job.id: job for job in UtJob.query.filter(
+        UtJob.project_id == project_id, UtJob.id.in_(job_ids))}
+    for job_id in job_ids:
+        if job_id not in indexed:
+            raise ServiceError(f"项目中不存在作业 #{job_id}", code="NOT_FOUND")
+    jobs = [indexed[job_id] for job_id in job_ids]
+    batch_ids = list(dict.fromkeys(job.batch_id for job in jobs))
+    batches = {batch.id: batch for batch in UtBatch.query.filter(
+        UtBatch.project_id == project_id, UtBatch.id.in_(batch_ids))}
+    if len(batches) != len(batch_ids):
+        raise ServiceError("作业所属批次与项目不一致", code="INTEGRITY_ERROR")
+    attempts, baseline_shas = {}, {}
+    current_ids = [job.current_attempt_id for job in jobs if job.current_attempt_id is not None]
+    attempt_rows = (UtAttempt.query.options(load_only(
+        UtAttempt.job_id, UtAttempt.origin, UtAttempt.csv_path, UtAttempt.csv_sha256))
+        .filter(UtAttempt.job_id.in_(job_ids),
+                (UtAttempt.id.in_(current_ids)) | (UtAttempt.origin == UtAttempt.ORIGIN_GENERATOR)))
+    for attempt in attempt_rows:
+        attempts[attempt.job_id, attempt.id] = attempt
+        if attempt.origin == UtAttempt.ORIGIN_GENERATOR:
+            baseline_shas[attempt.job_id, attempt.csv_path] = attempt.csv_sha256
+    workspace = Path(current_app.config["WORKSPACE_DIR"]).resolve()
+    paths, receipts, entries = [], [], []
+    try:
+        for job in jobs:
+            batch_dir = workspace / "ut" / f"p{project_id}" / f"b{job.batch_id}"
+            try:
+                path, receipt = _job_receipt(workspace, batch_dir, job, batches[job.batch_id])
+                entries.append(_silver_entry(
+                    job, receipt, attempts.get((job.id, job.current_attempt_id)),
+                    baseline_shas.get((job.id, job.reference_csv))))
+            except (OSError, TypeError, ValueError, RuntimeError) as exc:
+                raise ServiceError(f"作业 #{job.id} 的生成回执校验失败：{exc}",
+                                   code="INTEGRITY_ERROR") from exc
+            paths.append(path)
+            receipts.append(receipt)
+        with tempfile.TemporaryDirectory(prefix=".stub-export-", dir=paths[0].parents[2]) as temporary:
+            out = Path(temporary) / "export"
+            result = pipeline.get_bridge().export_stubs(paths, out)
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                _write_archive(archive, workspace, out, result, receipts, entries)
+            data = buffer.getvalue()
+    except BridgeError as exc:
+        raise ServiceError(f"ut-agent 导出 STUB 失败：{exc}", code="STUB_BRIDGE_ERROR") from exc
+    except (OSError, TypeError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise ServiceError(f"生成 STUB ZIP 失败：{exc}", code="STUB_EXPORT_ERROR") from exc
+    batch_id = batch_ids[0] if len(batch_ids) == 1 else None
+    audit.record("ut.stubs.export", actor_id=actor_id, project_id=project_id,
+                 object_type="ut_batch", object_id=batch_id,
+                 batch_id=str(batch_id) if batch_id is not None else None, commit=True,
+                 new_value={"project_id": project_id, "batch_id": batch_id, "batch_ids": batch_ids,
+                            "job_ids": job_ids, "count": len(entries),
+                            "stub_sha256": {str(entry["job_id"]): entry["stub_sha256"]
+                                            for entry in entries}})
+    return data, f"ut-stubs-p{project_id}" + (f"-b{batch_id}" if batch_id is not None else "") + ".zip"

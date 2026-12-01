@@ -21,6 +21,7 @@ from app.runners.process_guard import (
 )
 
 CONTRACT = "ut-agent.bridge/1"
+STUB_EXPORT_CONTRACT = "ut-agent.stub-export/1"
 # Seconds between budget-forecast observations of a running generation.  The
 # observation is read-only: it never feeds back into generation, and a failed
 # or slow poll is dropped silently.
@@ -236,6 +237,30 @@ class UtAgentBridge:
     def configuration_options(self) -> dict[str, Any]:
         return self._run(["configuration-options"],
                          timeout=self.settings.timeout)["configuration_options"]
+
+    def export_stubs(self, receipts: list[Path], out: Path) -> dict[str, Any]:
+        root = self.settings.root
+        if not root or not (Path(root) / "src" / "ut_agent" / "__main__.py").is_file():
+            raise BridgeError("找不到 ut-agent 源码，请检查 UT_AGENT_ROOT 配置")
+        args = ["export-stubs"]
+        for receipt in receipts:
+            args += ["--unit-ready", str(receipt)]
+        try:
+            document = self._run([*args, "--out", str(out)], timeout=self.settings.timeout)
+        except BridgeError as exc:
+            if "invalid choice: 'export-stubs'" in str(exc):
+                raise BridgeError(
+                    "ut-agent 版本过旧，请升级至 1303989 或更新版本，并检查 UT_AGENT_ROOT 配置"
+                ) from exc
+            if "无法启动 ut-agent" in str(exc) or "No module named ut_agent" in str(exc):
+                raise BridgeError("请检查 UT_AGENT_ROOT 和 UT_AGENT_PYTHON 配置：" + str(exc)) from exc
+            raise
+        export = document.get("export")
+        if (document.get("contract") != CONTRACT or document.get("ok") is not True
+                or not isinstance(export, dict) or export.get("contract") != STUB_EXPORT_CONTRACT
+                or export.get("format") != "winams-c" or export.get("link_scope") != "single-function"):
+            raise BridgeError("ut-agent 返回了不兼容的 STUB 导出契约，请检查 UT_AGENT_ROOT 和版本")
+        return export
 
     def forecast(self, snapshots_dir: Path, history_dir: Path | None = None) -> dict[str, Any]:
         """Read-only budget forecast of every function currently in ``snapshots_dir``."""

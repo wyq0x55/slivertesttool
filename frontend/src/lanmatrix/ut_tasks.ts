@@ -147,6 +147,8 @@ export interface UtJobItem {
   var filter = (window.LMUrl && LMUrl.get("filter")) || "";
   var query = (window.LMUrl && LMUrl.get("q")) || "";
   var batchId = (window.LMUrl && LMUrl.get("batch")) || "";
+  var stubCandidates: { id: number; batch_id: number; generation: any }[] = [];
+  var exportingStubs = false;
   var showOld = false;
   var selected = new Set<number>();
   var requeueing = false;
@@ -201,6 +203,60 @@ export interface UtJobItem {
   function requeueable(j) {
     var t = j.target || {};
     return U.can("edit") && t.in_index === true && !!t.id && !j.superseded_by && !U.ACTIVE[j.state];
+  }
+
+  function hasStub(item: { generation?: any } | null): boolean {
+    var generation = item?.generation;
+    return !!(generation?.row && generation.testcsv && generation.stub);
+  }
+
+  function batchStubIds(): number[] {
+    if (!batchId) return [];
+    return stubCandidates.filter(candidate =>
+      String(candidate.batch_id) === String(batchId) && hasStub(candidate)
+    ).map(candidate => candidate.id);
+  }
+
+  function renderStubExport() {
+    var count = batchStubIds().length;
+    $("ut-batch-stub-export-wrap").hidden = !count;
+    $("ut-batch-stub-export").disabled = exportingStubs;
+    $("ut-batch-stub-export").textContent = exportingStubs ? "正在导出…" : "导出批次 STUB（" + count + "）";
+    $("ut-d-stub-export-wrap").hidden = !(hasStub(job) && job.generation.ir_json);
+    $("ut-d-stub-export").disabled = exportingStubs;
+    $("ut-d-stub-export").textContent = exportingStubs ? "正在导出…" : "导出 STUB";
+  }
+
+  async function downloadStubs(jobIds: number[]) {
+    if (exportingStubs || !jobIds.length) return;
+    if (jobIds.length > 100) {
+      say("一次最多导出 100 个作业。此批次共有 " + jobIds.length + " 个可导出作业，可从作业详情单独导出。", true);
+      return;
+    }
+    exportingStubs = true;
+    renderStubExport();
+    say("");
+    try {
+      var response: Response = await LMApi.utStubExport(pid, jobIds);
+      if (response.headers.get("Content-Type") !== "application/zip") {
+        throw new Error("服务器没有返回 STUB ZIP，请检查登录状态后重试");
+      }
+      var filename = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
+      var url = window.URL.createObjectURL(await response.blob());
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = filename ? filename[1] : "ut-stubs-p" + pid + ".zip";
+      document.body.appendChild(link);
+      try { link.click(); } finally {
+        link.remove();
+        window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 1000);
+      }
+    } catch (e: any) {
+      say(e.message, true);
+    } finally {
+      exportingStubs = false;
+      renderStubExport();
+    }
   }
 
   function renderRows() {
@@ -449,10 +505,16 @@ export interface UtJobItem {
 
   async function loadJobs() {
     var epoch = ++listEpoch;
-    var rows = await LMApi.utJobs(pid, batchId ? { batch_id: batchId } : {});
+    var selectedBatch = batchId;
+    var [rows, candidates] = await Promise.all([
+      LMApi.utJobs(pid, selectedBatch ? { batch_id: selectedBatch } : {}),
+      selectedBatch ? LMApi.utJobs(pid, { batch_id: selectedBatch, stub_candidates: "1" }) : [],
+    ]);
     if (epoch !== listEpoch) return;
     jobs = rows;
+    stubCandidates = candidates;
     renderRows();
+    renderStubExport();
   }
 
   function busy() {
@@ -1017,6 +1079,7 @@ export interface UtJobItem {
   }
 
   function renderJob() {
+    renderStubExport();
     renderProgress();
     renderWitness();
     renderDerive();
@@ -2015,6 +2078,7 @@ export interface UtJobItem {
     $("ut-d-retry").hidden = true;
     $("ut-d-requeue").hidden = true;
     $("ut-d-download").hidden = true;
+    renderStubExport();
     $("ut-d-sub").textContent = "";
     U.applyState($("ut-d-hstate"), null);
     U.applyState($("ut-d-state"), null);
@@ -2111,7 +2175,16 @@ export interface UtJobItem {
     renderRows();
   });
   $("ut-q").addEventListener("input", function (this: any) { query = this.value.trim(); syncUrl(); renderRows(); });
-  $("ut-batch").addEventListener("change", function (this: any) { batchId = this.value; syncUrl(); refresh(); });
+  $("ut-batch").addEventListener("change", function (this: any) {
+    batchId = this.value;
+    renderStubExport();
+    syncUrl();
+    refresh();
+  });
+  $("ut-batch-stub-export").addEventListener("click", function () { void downloadStubs(batchStubIds()); });
+  $("ut-d-stub-export").addEventListener("click", function () {
+    if (hasStub(job) && job.generation.ir_json) void downloadStubs([job.id]);
+  });
   $("ut-rows").addEventListener("change", function (e) {
     var id = Number(e.target.dataset.requeueTarget);
     if (!jobs.some(function (j) { return (j.target || {}).id === id && requeueable(j); })) return;
@@ -2552,6 +2625,7 @@ export interface UtJobItem {
       filter = q.filter || "";
       query = q.q || "";
       batchId = q.batch || "";
+      renderStubExport();
       $("ut-q").value = query;
       U.selectFilter($("ut-filter"), filter);
       if (q.job) openJob(Number(q.job), { push: false });
