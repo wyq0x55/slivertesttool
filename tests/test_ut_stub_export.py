@@ -33,12 +33,18 @@ def generated(request, app_ctx, monkeypatch):
     env = request.getfixturevalue("pipeline_env")
     generate = env.bridge.generate
     receipt_paths = {}
+    env.shared_stub = None
 
     def generate_with_receipts(manifest, index_csv, product_root, out, functions, **options):
         document = generate(manifest, index_csv, product_root, out, functions, **options)
         document["provenance"]["project_id"] = "manifest-project"
         ready = out / "unit-ready"
         ready.mkdir()
+        if env.shared_stub:
+            group_id = _sha(b"shared group")
+            group_path = out / ".winams-stub-groups" / group_id / "AMSTB_SrcFile.c"
+            group_path.parent.mkdir(parents=True)
+            group_path.write_bytes(env.shared_stub)
         for unit in document["units"]:
             name = unit["function"]
             row = 1 if name == "f" else 2
@@ -57,9 +63,15 @@ def generated(request, app_ctx, monkeypatch):
             unit["stub"] = str(stub)
             artifacts["stub"] = {"path": str(stub), "sha256": _sha(stub.read_bytes())}
             summary = unit_dir / "test-intents-summary.json"
-            _write_json(summary, {"status": unit["status"], "artifact_identity": {
+            summary_data = {"status": unit["status"], "artifact_identity": {
                 "stub": artifacts["stub"]["sha256"], "function_ir": artifacts["ir_json"]["sha256"],
-            }})
+                "testcsv": artifacts["testcsv"]["sha256"],
+            }}
+            if env.shared_stub:
+                summary_data["stub_group"] = {
+                    "id": group_id, "sha256": _sha(env.shared_stub), "unit_rel": name,
+                }
+            _write_json(summary, summary_data)
             artifacts["intent_summary"] = {"path": str(summary), "sha256": _sha(summary.read_bytes())}
             path = ready / f"row-{row}.json"
             _write_json(path, {"contract": "ut-agent.generated-unit/1", "unit": unit,
@@ -78,29 +90,52 @@ def generated(request, app_ctx, monkeypatch):
         assert not out.exists()
         env.bridge_calls.append((receipts, out))
         out.mkdir()
-        units = []
-        for number, path in enumerate(receipts, 1):
+        units, indexed = [], {}
+        for path in receipts:
             receipt = json.loads(path.read_bytes())
-            artifact = receipt["artifacts"]["stub"]
-            stub_path = f"unit-{number:04d}/AMSTB_SrcFile.c"
-            destination = out / stub_path
-            destination.parent.mkdir()
-            destination.write_bytes(Path(artifact["path"]).read_bytes())
+            artifacts = receipt["artifacts"]
+            artifact = artifacts["stub"]
+            summary = json.loads(Path(artifacts["intent_summary"]["path"]).read_bytes())
+            group = summary.get("stub_group")
+            root = path.parents[1]
+            if group:
+                binding = "generated-group"
+                source = root / ".winams-stub-groups" / group["id"] / "AMSTB_SrcFile.c"
+                stub_sha = group["sha256"]
+            else:
+                binding = "legacy-unit"
+                source = Path(artifact["path"])
+                stub_sha = artifact["sha256"]
+            group_id = env.override_group_id or _sha(str(source).encode())
+            indexed[group_id] = {"group_id": group_id, "binding": binding,
+                                 "stub_sha256": stub_sha, "source": source}
             unit = receipt["unit"]
             units.append({
                 "project_id": receipt["provenance"]["project_id"], "provenance": receipt["provenance"],
                 "function": unit["function"], "source_rel": unit["source_rel"], "row": unit["row"],
-                "generation_status": unit["status"], "stub_sha256": artifact["sha256"],
-                "function_ir_sha256": receipt["artifacts"]["ir_json"]["sha256"], "stub_path": stub_path,
+                "generation_status": unit["status"], "stub_sha256": stub_sha,
+                "function_ir_sha256": artifacts["ir_json"]["sha256"],
+                "generated_stub_sha256": artifact["sha256"], "testcsv_sha256": artifacts["testcsv"]["sha256"],
+                "group_id": group_id, "group_binding": binding,
             })
+        for group_id, group in indexed.items():
+            stub_path = "AMSTB_SrcFile.c" if len(indexed) == 1 else f"groups/{group_id}/AMSTB_SrcFile.c"
+            destination = out / stub_path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(group.pop("source").read_bytes())
+            group["stub_path"] = stub_path
+        for unit in units:
+            unit["stub_path"] = indexed[unit["group_id"]]["stub_path"]
+        groups = list(indexed.values())
         if env.damage_export:
-            env.damage_export(out, units)
-        manifest = {"contract": "ut-agent.stub-export/1", "format": "winams-c",
-                    "link_scope": "single-function", "units": units}
+            env.damage_export(out, units, groups)
+        manifest = {"contract": "ut-agent.stub-export/2", "format": "winams-c",
+                    "link_scope": "stub-group", "units": units, "groups": groups}
         path = out / "stub-export.json"
         _write_json(path, manifest)
         return {**manifest, "output_root": str(out), "manifest_path": str(path)}
 
+    env.override_group_id = None
     monkeypatch.setattr(env.bridge, "export_stubs", fake_export, raising=False)
     return env
 
@@ -126,23 +161,30 @@ def _assert_archive(env, response, job_ids):
     assert response.status_code == 200 and response.mimetype == "application/zip", response.data
     assert "attachment" in response.headers["Content-Disposition"]
     with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
-        files = [f"unit-{number:04d}/AMSTB_SrcFile.c" for number in range(1, len(job_ids) + 1)]
-        assert archive.namelist() == ["stub-export.json", *files, "silver-manifest.json", "README.txt"]
-        assert "独立链接单元" in archive.read("README.txt").decode()
+        assert "同一次链接" in archive.read("README.txt").decode()
         silver = archive.read("silver-manifest.json")
         assert all(field not in silver for field in (b"output_root", b"manifest_path", b"output_dir"))
         assert str(env.workspace).encode() not in silver
-        entries = json.loads(silver)["units"]
+        silver = json.loads(silver)
+        entries = silver["units"]
         manifest = json.loads(archive.read("stub-export.json"))
-        assert manifest["link_scope"] == "single-function"
+        groups = {group["group_id"]: group for group in manifest["groups"]}
+        files = [group["stub_path"] for group in groups.values()]
+        assert archive.namelist() == ["stub-export.json", *files, "silver-manifest.json", "README.txt"]
+        assert manifest["link_scope"] == "stub-group"
+        assert [group["stub_path"] for group in silver["groups"]] == files
         assert [entry["job_id"] for entry in entries] == job_ids
-        for entry, unit, path in zip(entries, manifest["units"], files):
+        for entry, unit in zip(entries, manifest["units"]):
             job = _job(env, entry["job_id"])
             receipt = json.loads(env.receipts[f"b{job['batch_id']}", entry["row"]].read_bytes())
             stub = receipt["artifacts"]["stub"]
-            assert archive.read(path) == Path(stub["path"]).read_bytes()
+            group = groups[unit["group_id"]]
+            path = group["stub_path"]
+            expected_bytes = env.shared_stub or Path(stub["path"]).read_bytes()
+            assert archive.read(path) == expected_bytes
             assert b"int shared_dependency(void)" in archive.read(path)
-            assert _sha(archive.read(path)) == entry["stub_sha256"] == unit["stub_sha256"] == stub["sha256"]
+            assert _sha(archive.read(path)) == entry["stub_sha256"] == unit["stub_sha256"] == group["stub_sha256"]
+            assert unit["generated_stub_sha256"] == stub["sha256"]
             current = next(attempt for attempt in job["attempts"] if attempt["id"] == job["current_attempt_id"])
             assert entry == {
                 "project_id": env.pid, "batch_id": job["batch_id"], "job_id": job["id"],
@@ -151,7 +193,9 @@ def _assert_archive(env, response, job_ids):
                 "job_state": job["state"], "machine_verdict": job["last_verdict"],
                 "generator_testcsv_sha256": receipt["artifacts"]["testcsv"]["sha256"],
                 "current_attempt_id": current["id"], "current_attempt_origin": current["origin"],
-                "current_attempt_csv_sha256": current["csv_sha256"], "stub_sha256": stub["sha256"],
+                "current_attempt_csv_sha256": current["csv_sha256"], "stub_sha256": _sha(expected_bytes),
+                "generated_stub_sha256": stub["sha256"], "group_id": unit["group_id"],
+                "group_binding": "generated-group" if env.shared_stub else "legacy-unit", "stub_path": path,
             }
     assert not list(env.workspace.rglob(".stub-export-*"))
     return entries
@@ -177,7 +221,7 @@ def test_single_export_uses_historical_job_and_keeps_state(generated, app_ctx):
         }
 
 
-def test_batch_export_keeps_shared_dependencies_in_separate_units(generated):
+def test_batch_export_keeps_legacy_dependencies_in_separate_groups(generated):
     env = generated
     ids = _enqueue(env, env.targets["f"], env.targets["g"])
     batch_id = _job(env, ids[0])["batch_id"]
@@ -188,6 +232,35 @@ def test_batch_export_keeps_shared_dependencies_in_separate_units(generated):
     ]
     entries = _assert_archive(env, _download(env, *ids), ids)
     assert entries[0]["stub_sha256"] != entries[1]["stub_sha256"]
+    assert [entry["stub_path"] for entry in entries] == [
+        f"groups/{entry['group_id']}/AMSTB_SrcFile.c" for entry in entries
+    ]
+
+
+def test_export_reuses_frozen_stub_for_single_batch_and_split_requests(generated, monkeypatch):
+    env = generated
+    env.shared_stub = b"int shared_dependency(void) { return 42; }\r\n"
+    ids = _enqueue(env, env.targets["f"], env.targets["g"])
+    [single] = _assert_archive(env, _download(env, ids[0]), ids[:1])
+    batch = _assert_archive(env, _download(env, *ids), ids)
+    assert batch[0] == single
+    assert batch[0]["group_id"] == batch[1]["group_id"]
+    assert batch[0]["stub_path"] == batch[1]["stub_path"] == "AMSTB_SrcFile.c"
+    assert batch[0]["generated_stub_sha256"] != batch[1]["generated_stub_sha256"]
+
+    monkeypatch.setattr(stub_export, "MAX_JOBS", 1)
+    response = _bulk_download(env, job_ids=ids)
+    assert response.status_code == 200, response.get_json()
+    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+        silver = json.loads(archive.read("silver-manifest.json"))
+        assert silver["units"] == batch
+        assert [name for name in archive.namelist() if name.endswith(".c")] == ["AMSTB_SrcFile.c"]
+        assert archive.read("AMSTB_SrcFile.c") == env.shared_stub
+        assert len(silver["groups"]) == 1
+        assert len(silver["parts"]) == 2
+        assert {json.loads(archive.read(part["manifest"]))["groups"][0]["group_id"]
+                for part in silver["parts"]} == {single["group_id"]}
+    assert not list(env.workspace.rglob(".stub-export-*"))
 
 
 def test_project_export_picks_latest_generated_job_for_each_indexed_function(generated, app_ctx):
@@ -228,7 +301,9 @@ def test_multiselect_preserves_both_historical_versions_of_one_function(generate
         for number, entry in enumerate(silver["units"], 1):
             root = f"part-{number:04d}/"
             [unit] = json.loads(archive.read(root + "stub-export.json"))["units"]
-            assert _sha(archive.read(root + unit["stub_path"])) == entry["stub_sha256"]
+            assert unit["stub_path"] == "AMSTB_SrcFile.c"
+            assert unit["group_id"] == entry["group_id"]
+            assert _sha(archive.read(entry["stub_path"])) == entry["stub_sha256"]
 
 
 def test_multi_part_failure_never_sends_a_partial_zip(generated, monkeypatch, app_ctx):
@@ -236,7 +311,7 @@ def test_multi_part_failure_never_sends_a_partial_zip(generated, monkeypatch, ap
     ids = _enqueue(env, env.targets["f"], env.targets["g"])
     monkeypatch.setattr(stub_export, "MAX_JOBS", 1)
 
-    def fail_second(_out, _units):
+    def fail_second(_out, _units, _groups):
         if len(env.bridge_calls) == 2:
             raise BridgeError("second part failed")
 
@@ -245,6 +320,15 @@ def test_multi_part_failure_never_sends_a_partial_zip(generated, monkeypatch, ap
     assert len(env.bridge_calls) == 2
     with app_ctx.app_context():
         assert AuditLog.query.filter_by(action="ut.stubs.export").count() == 0
+
+
+def test_split_export_rejects_conflicting_sha_for_the_same_group(generated, monkeypatch):
+    env = generated
+    ids = _enqueue(env, env.targets["f"], env.targets["g"])
+    env.override_group_id = _sha(b"same group id")
+    monkeypatch.setattr(stub_export, "MAX_JOBS", 1)
+    _assert_failure(env, _bulk_download(env, job_ids=ids), 400, "绑定或 SHA-256 不一致")
+    assert len(env.bridge_calls) == 2
 
 
 def test_bridge_groups_bound_argument_count_and_size(monkeypatch):
@@ -329,23 +413,35 @@ def test_damaged_receipt_aborts_batch_before_bridge(generated, damage, message):
     ("duplicate", "重复"),
     ("missing", "AMSTB_SrcFile.c"),
     ("hash", "STUB SHA-256 不一致"),
+    ("testcsv_hash", "哈希不一致"),
+    ("generated_stub_hash", "哈希不一致"),
+    ("unknown_group", "缺少有效的 STUB 组"),
+    ("binding", "STUB 组绑定"),
 ])
 def test_export_output_failure_cleans_temporary_directory(generated, damage, message):
     env = generated
     ids = _enqueue(env, env.targets["f"], env.targets["g"])
 
-    def corrupt(out, units):
-        path = out / units[1]["stub_path"]
+    def corrupt(out, units, groups):
+        path = out / groups[1]["stub_path"]
         if damage == "failure":
             raise BridgeError("bridge rejected the stub")
         if damage == "missing":
             path.unlink()
         elif damage == "hash":
             path.write_bytes(b"wrong bytes")
+        elif damage == "testcsv_hash":
+            units[1]["testcsv_sha256"] = _sha(b"wrong TestCsv")
+        elif damage == "generated_stub_hash":
+            units[1]["generated_stub_sha256"] = _sha(b"wrong generated STUB")
+        elif damage == "unknown_group":
+            units[1]["group_id"] = _sha(b"unknown group")
+        elif damage == "binding":
+            groups[1]["binding"] = "generated-group"
         else:
-            units[1]["stub_path"] = {
-                "traversal": "../AMSTB_SrcFile.c", "backslash": "unit-0002\\AMSTB_SrcFile.c",
-                "absolute": "/AMSTB_SrcFile.c", "duplicate": units[0]["stub_path"],
+            groups[1]["stub_path"] = {
+                "traversal": "../AMSTB_SrcFile.c", "backslash": "groups\\AMSTB_SrcFile.c",
+                "absolute": "/AMSTB_SrcFile.c", "duplicate": groups[0]["stub_path"],
             }[damage]
 
     env.damage_export = corrupt
@@ -367,15 +463,18 @@ def test_zip_write_failure_is_atomic(generated, monkeypatch):
     _assert_failure(env, _download(env, job_id), 400, "ZIP write fault")
 
 
-@pytest.mark.parametrize("linked", ["receipt", "output"])
+@pytest.mark.parametrize("linked", ["receipt", "output", "frozen"])
 def test_export_rejects_links_even_when_their_contents_match(generated, monkeypatch, linked):
     env = generated
+    if linked == "frozen":
+        env.shared_stub = b"frozen stub"
     [job_id] = _enqueue(env, env.targets["f"])
     original = Path.lstat
 
     def linked_stat(path):
         if (linked == "receipt" and path.name == "row-1.json"
-                or linked == "output" and path.name == "unit-0001"):
+                or linked == "output" and path.parent.name == "export" and path.name == "AMSTB_SrcFile.c"
+                or linked == "frozen" and path.name == ".winams-stub-groups"):
             return SimpleNamespace(st_mode=stat.S_IFLNK)
         return original(path)
 
@@ -383,23 +482,25 @@ def test_export_rejects_links_even_when_their_contents_match(generated, monkeypa
     _assert_failure(env, _download(env, job_id), 400, "不允许符号链接")
 
 
-@pytest.mark.parametrize("configured", [True, False])
-def test_old_or_misconfigured_agent_explains_how_to_fix_it(generated, tmp_path, monkeypatch, configured):
+@pytest.mark.parametrize("commands", [None, ["generate"], ["generate", "export-stubs"]])
+def test_old_or_misconfigured_agent_explains_how_to_fix_it(generated, tmp_path, monkeypatch, commands):
     env = generated
     [job_id] = _enqueue(env, env.targets["f"])
     root = tmp_path / "old-agent"
-    if configured:
+    if commands:
         package = root / "src" / "ut_agent"
         package.mkdir(parents=True)
         (package / "__init__.py").touch()
         (package / "__main__.py").write_text(
             "import argparse, sys\n"
             "parser = argparse.ArgumentParser()\n"
-            "parser.add_argument('command', choices=['generate'])\n"
+            f"parser.add_argument('command', choices={commands!r})\n"
+            "parser.add_argument('--unit-ready', action='append')\n"
+            "parser.add_argument('--out')\n"
             "parser.parse_args(sys.argv[2:])\n", encoding="utf-8")
     bridge = UtAgentBridge(BridgeSettings(str(root), sys.executable, "", 10, 10, 10))
     monkeypatch.setattr(pipeline, "get_bridge", lambda: bridge)
-    _assert_failure(env, _download(env, job_id), 400, "升级至 1303989" if configured else "UT_AGENT_ROOT")
+    _assert_failure(env, _download(env, job_id), 400, "14b540c" if commands else "UT_AGENT_ROOT")
 
 
 def test_bridge_contract_and_argument_order(tmp_path, monkeypatch):
@@ -408,11 +509,12 @@ def test_bridge_contract_and_argument_order(tmp_path, monkeypatch):
     (package / "__main__.py").touch()
     bridge = UtAgentBridge(BridgeSettings(str(tmp_path), sys.executable, "", 10, 10, 10))
     first, second, out = [tmp_path / name for name in ("row-1.json", "row-2.json", "out")]
-    result = {"contract": "ut-agent.stub-export/1", "format": "winams-c", "link_scope": "single-function"}
+    result = {"contract": "ut-agent.stub-export/2", "format": "winams-c", "link_scope": "stub-group"}
     envelope = {"contract": "ut-agent.bridge/1", "ok": True, "export": result}
 
     def run(args, *, timeout):
-        assert args == ["export-stubs", "--unit-ready", str(first), "--unit-ready", str(second), "--out", str(out)]
+        assert args == ["export-stubs", "--grouped", "--unit-ready", str(first),
+                        "--unit-ready", str(second), "--out", str(out)]
         assert timeout == 10
         return envelope
 
@@ -420,8 +522,8 @@ def test_bridge_contract_and_argument_order(tmp_path, monkeypatch):
     assert bridge.export_stubs([first, second], out) == result
     for document, key, value in (
             (envelope, "ok", 1), (envelope, "contract", "other"),
-            (result, "contract", "other"), (result, "format", "other"),
-            (result, "link_scope", "multi-function")):
+            (result, "contract", "ut-agent.stub-export/1"), (result, "format", "other"),
+            (result, "link_scope", "single-function")):
         with monkeypatch.context() as patch:
             patch.setitem(document, key, value)
             with pytest.raises(BridgeError, match="不兼容"):

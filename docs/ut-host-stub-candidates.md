@@ -16,20 +16,31 @@ download specific jobs, select a batch and use **导出批次 STUB**, or open
 a job and use **导出 STUB**. Selection, batch, and detail exports use the
 exact job IDs, including jobs from historical batches.
 
-The platform calls `bridge export-stubs` through `UT_AGENT_ROOT` and
+The platform calls `bridge export-stubs --grouped` through `UT_AGENT_ROOT` and
 `UT_AGENT_PYTHON`. Point these settings to a ut-agent checkout at
-commit `1303989` or later and its Python interpreter. The job must retain
-its generated TestCsv, Typed FunctionIR, STUB, and finalized receipt.
-Missing or changed files cause the whole request to fail.
+commit `14b540c` or later and its Python interpreter. The bridge returns
+`ut-agent.stub-export/2` with `link_scope=stub-group`. The job must retain
+its generated TestCsv, Typed FunctionIR, per-function STUB, finalized receipt,
+and any frozen group files in `.winams-stub-groups/`. Missing or changed
+files cause the whole request to fail.
 
-The ZIP contains the agent's `stub-export.json`, the platform's
-`silver-manifest.json`, and a separate `unit-NNNN/AMSTB_SrcFile.c` for each
-job. Large exports and selections containing two versions of the same
-function can use `part-NNNN/` directories. Each part preserves its agent
-manifest, and the Silver manifest maps parts to job IDs. Link only the
-`AMSTB_SrcFile.c` for the function under test.
-The export leaves job and review state unchanged. It does not establish
-WinAMS build success or target acceptance.
+The ZIP contains one byte-for-byte copy of each frozen STUB group. A ZIP
+with one group has `AMSTB_SrcFile.c` at its root. With multiple groups, the
+file for each group is at `groups/<group_id>/AMSTB_SrcFile.c`. Older receipts
+each export a `legacy-unit` group. To share a STUB across those jobs, generate
+a new batch with a grouping-capable ut-agent.
+
+Use `silver-manifest.json` to look up the exact `job_id` in `units`. Compile
+with that job's original TestCsv and only the `AMSTB_SrcFile.c` at its
+`stub_path`, relative to the ZIP root. `stub_sha256` verifies that file, and
+`generated_stub_sha256` identifies the original per-function STUB. `groups`
+lists the unique group files. `stub-export.json` preserves the agent's
+manifest. When the export calls the bridge in chunks, each `part-NNNN/`
+contains an original agent manifest for the job IDs listed in `parts`.
+The Silver manifest gives the actual ZIP paths after deduplication.
+
+The export leaves job and review state unchanged. WinAMS builds and target
+acceptance are separate verification steps.
 
 ## Diagnostic guidance
 

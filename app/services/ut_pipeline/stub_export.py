@@ -1,10 +1,11 @@
-"""Archive verified WinAMS link units for registered jobs."""
+"""Archive verified WinAMS STUB groups for registered jobs."""
 
 from __future__ import annotations
 
 import hashlib
 import io
 import json
+import re
 import stat
 import subprocess
 import tempfile
@@ -24,9 +25,13 @@ from .generated_unit import read_receipt
 MAX_JOBS = 100
 _BRIDGE_ARGUMENT_LIMIT = 24_000
 _MANIFEST = "stub-export.json"
+_STUB = "AMSTB_SrcFile.c"
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _README = (
-    "每个 unit 是独立链接单元，只能链接当前被测函数对应的 AMSTB_SrcFile.c。\n"
-    "不要把整个导出目录一次性加入同一链接。\n"
+    "在 silver-manifest.json 中按 job_id 查找该作业的 stub_path，"
+    "只链接该路径对应的一份 AMSTB_SrcFile.c，并使用该作业原有的 TestCsv。\n"
+    "多个作业可以共用一组 STUB。不要把不同组的文件或整个导出目录加入同一次链接。\n"
+    "拆批导出时，part-NNNN 中的清单保留 ut-agent 原始输出，实际 ZIP 路径以 silver-manifest.json 为准。\n"
     "导出不代表 WinAMS 编译成功或目标机验收通过。\n"
 )
 
@@ -77,6 +82,26 @@ def _archive_path(name: str) -> str:
     return name
 
 
+def _stub_binding(root: Path, receipt: dict) -> tuple[str, str]:
+    artifacts = receipt["artifacts"]
+    summary = json.loads(Path(artifacts["intent_summary"]["path"]).read_bytes())
+    if not isinstance(summary, dict):
+        raise TypeError("生成摘要格式无效")
+    group = summary.get("stub_group")
+    if group is None:
+        return "legacy-unit", artifacts["stub"]["sha256"]
+    if not isinstance(group, dict):
+        raise TypeError("冻结的 STUB 组绑定格式无效")
+    group_id, digest, unit_rel = group.get("id"), group.get("sha256"), group.get("unit_rel")
+    if (not isinstance(group_id, str) or not _SHA256.fullmatch(group_id)
+            or not isinstance(digest, str) or not _SHA256.fullmatch(digest)
+            or not isinstance(unit_rel, str)
+            or root / _archive_path(unit_rel) != Path(receipt["unit"]["output_dir"])):
+        raise ValueError("冻结的 STUB 组与生成回执不一致")
+    _checked_path(root, root / ".winams-stub-groups" / group_id / _STUB)
+    return "generated-group", digest
+
+
 def _job_receipt(workspace: Path, batch_dir: Path, job: UtJob, batch: UtBatch) -> tuple[Path, dict]:
     generation = job.generation or {}
     if not job.has_generated_stub:
@@ -113,7 +138,7 @@ def _job_receipt(workspace: Path, batch_dir: Path, job: UtJob, batch: UtBatch) -
 
 
 def _silver_entry(job: UtJob, receipt: dict, attempt: UtAttempt | None,
-                  baseline_sha: str | None) -> dict:
+                  baseline_sha: str | None, binding: tuple[str, str]) -> dict:
     artifact_sha = receipt["artifacts"]["testcsv"]["sha256"]
     if baseline_sha != artifact_sha:
         raise ValueError(f"作业 #{job.id} 的 TestCsv SHA-256 与登记的生成版本不一致")
@@ -133,39 +158,71 @@ def _silver_entry(job: UtJob, receipt: dict, attempt: UtAttempt | None,
         "current_attempt_id": job.current_attempt_id,
         "current_attempt_origin": attempt.origin if attempt else None,
         "current_attempt_csv_sha256": (attempt.csv_sha256 or None) if attempt else None,
-        "stub_sha256": receipt["artifacts"]["stub"]["sha256"],
+        "group_binding": binding[0],
+        "generated_stub_sha256": receipt["artifacts"]["stub"]["sha256"],
+        "stub_sha256": binding[1],
     }
 
 
-def _write_units(archive: zipfile.ZipFile, workspace: Path, out: Path, result: dict,
-                 receipts: list[dict], entries: list[dict], prefix: str) -> None:
+def _collect_groups(workspace: Path, out: Path, result: dict, receipts: list[dict],
+                    entries: list[dict], archived: dict[str, tuple[dict, bytes]]) -> bytes:
     manifest_path = out / _MANIFEST
     if result.get("output_root") != str(out) or result.get("manifest_path") != str(manifest_path):
         raise ValueError("ut-agent 导出清单路径与指定目录不一致")
     manifest_bytes = _checked_path(workspace, manifest_path).read_bytes()
     manifest = json.loads(manifest_bytes)
     units = result.get("units")
+    groups = result.get("groups")
     if (manifest != {key: value for key, value in result.items()
                      if key not in ("output_root", "manifest_path")}
-            or not isinstance(units, list) or len(units) != len(receipts)):
-        raise ValueError("ut-agent 导出清单与返回的链接单元不一致")
-    archive.writestr(prefix + _MANIFEST, manifest_bytes)
-    for number, (unit, receipt, entry) in enumerate(zip(units, receipts, entries), 1):
-        expected = f"unit-{number:04d}/AMSTB_SrcFile.c"
-        path = unit.get("stub_path") if isinstance(unit, dict) else None
+            or not isinstance(units, list) or len(units) != len(receipts)
+            or not isinstance(groups, list) or not groups or len(groups) > len(units)):
+        raise ValueError("ut-agent 导出清单与返回的 STUB 组或作业不一致")
+    indexed = {}
+    for group in groups:
+        group_id = group.get("group_id") if isinstance(group, dict) else None
+        if not isinstance(group_id, str) or not _SHA256.fullmatch(group_id) or group_id in indexed:
+            raise ValueError("ut-agent 返回了无效或重复的 STUB 组 ID")
+        path = group.get("stub_path")
+        expected = _STUB if len(groups) == 1 else f"groups/{group_id}/{_STUB}"
         if not isinstance(path, str) or _archive_path(path) != expected:
-            raise ValueError(f"链接单元 {number} 的 STUB 路径无效、重复或越界")
+            raise ValueError(f"STUB 组 {group_id} 的文件路径无效、重复或越界")
+        indexed[group_id] = group
+    batch_ids = {}
+    for unit, receipt, entry in zip(units, receipts, entries):
+        group_id = unit.get("group_id") if isinstance(unit, dict) else None
+        group = indexed.get(group_id) if isinstance(group_id, str) else None
+        if group is None:
+            raise ValueError(f"作业 #{entry['job_id']} 缺少有效的 STUB 组")
         identity = {key: entry[key] for key in (
-            "function", "source_rel", "row", "generation_status", "stub_sha256")}
+            "function", "source_rel", "row", "generation_status", "stub_sha256",
+            "generated_stub_sha256", "group_binding")}
         identity.update(project_id=receipt["provenance"]["project_id"],
                         provenance=receipt["provenance"],
-                        function_ir_sha256=receipt["artifacts"]["ir_json"]["sha256"])
-        if any(unit.get(key) != value for key, value in identity.items()):
-            raise ValueError(f"作业 #{entry['job_id']} 的导出回执身份或 STUB 哈希不一致")
-        data = _checked_path(workspace, out / path).read_bytes()
-        if hashlib.sha256(data).hexdigest() != entry["stub_sha256"]:
-            raise ValueError(f"作业 #{entry['job_id']} 的导出 STUB SHA-256 不一致")
-        archive.writestr(prefix + path, data)
+                        function_ir_sha256=receipt["artifacts"]["ir_json"]["sha256"],
+                        testcsv_sha256=entry["generator_testcsv_sha256"],
+                        stub_path=group["stub_path"])
+        if (type(unit.get("row")) is not int
+                or any(unit.get(key) != value for key, value in identity.items())
+                or group.get("binding") != entry["group_binding"]
+                or group.get("stub_sha256") != entry["stub_sha256"]):
+            raise ValueError(f"作业 #{entry['job_id']} 的导出身份、STUB 组绑定或哈希不一致")
+        if batch_ids.setdefault(group_id, entry["batch_id"]) != entry["batch_id"]:
+            raise ValueError(f"STUB 组 {group_id} 对应多个生成批次")
+        entry["group_id"] = group_id
+    if batch_ids.keys() != indexed.keys():
+        raise ValueError("ut-agent 返回了未绑定作业的 STUB 组")
+    for group_id, group in indexed.items():
+        data = _checked_path(workspace, out / group["stub_path"]).read_bytes()
+        if hashlib.sha256(data).hexdigest() != group["stub_sha256"]:
+            raise ValueError(f"STUB 组 {group_id} 的导出 STUB SHA-256 不一致")
+        metadata = {key: group[key] for key in ("group_id", "binding", "stub_sha256")}
+        metadata["batch_id"] = batch_ids[group_id]
+        previous = archived.get(group_id)
+        if previous is not None and previous[0] != metadata:
+            raise ValueError(f"重复的 STUB 组 {group_id} 的批次、绑定或 SHA-256 不一致")
+        archived.setdefault(group_id, (metadata, data))
+    return manifest_bytes
 
 
 def _bridge_groups(paths: list[Path], receipts: list[dict]) -> list[slice]:
@@ -222,27 +279,39 @@ def build_archive(project_id: int, job_ids: list[int], actor_id: int,
                 path, receipt = _job_receipt(workspace, batch_dir, job, batches[job.batch_id])
                 entries.append(_silver_entry(
                     job, receipt, attempts.get((job.id, job.current_attempt_id)),
-                    baseline_shas.get((job.id, job.reference_csv))))
+                    baseline_shas.get((job.id, job.reference_csv)),
+                    _stub_binding(batch_dir / "generation", receipt)))
             except (OSError, TypeError, ValueError, RuntimeError) as exc:
                 raise ServiceError(f"作业 #{job.id} 的生成回执校验失败：{exc}",
                                    code="INTEGRITY_ERROR") from exc
             paths.append(path)
             receipts.append(receipt)
-        groups = _bridge_groups(paths, receipts)
+        chunks = _bridge_groups(paths, receipts)
         bridge = pipeline.get_bridge()
         buffer = io.BytesIO()
-        parts = []
+        parts, archived_groups = [], {}
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for number, group in enumerate(groups, 1):
-                prefix = f"part-{number:04d}/" if len(groups) > 1 else ""
+            for number, chunk in enumerate(chunks, 1):
+                prefix = f"part-{number:04d}/" if len(chunks) > 1 else ""
                 with tempfile.TemporaryDirectory(
-                        prefix=".stub-export-", dir=paths[group.start].parents[2]) as temporary:
+                        prefix=".stub-export-", dir=paths[chunk.start].parents[2]) as temporary:
                     out = Path(temporary) / "export"
-                    result = bridge.export_stubs(paths[group], out)
-                    _write_units(archive, workspace, out, result, receipts[group], entries[group], prefix)
+                    result = bridge.export_stubs(paths[chunk], out)
+                    manifest_bytes = _collect_groups(
+                        workspace, out, result, receipts[chunk], entries[chunk], archived_groups)
+                archive.writestr(prefix + _MANIFEST, manifest_bytes)
                 if prefix:
-                    parts.append({"manifest": prefix + _MANIFEST, "job_ids": job_ids[group]})
-            manifest = {"units": entries, **({"parts": parts} if parts else {})}
+                    parts.append({"manifest": prefix + _MANIFEST, "job_ids": job_ids[chunk]})
+            groups = []
+            group_paths = {}
+            for group_id, (metadata, content) in archived_groups.items():
+                name = _STUB if len(archived_groups) == 1 else f"groups/{group_id}/{_STUB}"
+                archive.writestr(name, content)
+                group_paths[group_id] = name
+                groups.append({**metadata, "stub_path": name})
+            for entry in entries:
+                entry["stub_path"] = group_paths[entry["group_id"]]
+            manifest = {"units": entries, "groups": groups, **({"parts": parts} if parts else {})}
             archive.writestr("silver-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
             archive.writestr("README.txt", _README)
         data = buffer.getvalue()
