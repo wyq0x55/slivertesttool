@@ -1,4 +1,4 @@
-"""Archive verified WinAMS link units for explicitly registered jobs."""
+"""Archive verified WinAMS link units for registered jobs."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import stat
+import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
@@ -13,8 +14,7 @@ from pathlib import Path
 from flask import current_app
 from sqlalchemy.orm import load_only
 
-from ...extensions import db
-from ...models import UtAttempt, UtBatch, UtJob
+from ...models import UtAttempt, UtBatch, UtJob, UtTarget
 from ..lanmatrix import audit
 from ..lanmatrix.errors import ServiceError
 from . import pipeline
@@ -22,6 +22,7 @@ from .bridge import BridgeError
 from .generated_unit import read_receipt
 
 MAX_JOBS = 100
+_BRIDGE_ARGUMENT_LIMIT = 24_000
 _MANIFEST = "stub-export.json"
 _README = (
     "每个 unit 是独立链接单元，只能链接当前被测函数对应的 AMSTB_SrcFile.c。\n"
@@ -30,27 +31,26 @@ _README = (
 )
 
 
-def _generation_flags(generation: dict | None) -> dict:
-    if not isinstance(generation, dict):
-        return {}
-    row = generation.get("row")
-    return {
-        "row": row if type(row) is int and row > 0 else None,
-        "testcsv": bool(generation.get("testcsv")),
-        "stub": bool(generation.get("stub") and generation.get("ir_json")),
-    }
-
-
 def list_candidates(project_id: int, batch_id: int) -> list[dict]:
     """Return only availability metadata for the entire selected batch."""
-    rows = (db.session.query(UtJob.id, UtJob.generation)
+    jobs = (UtJob.query.options(load_only(UtJob.generation))
             .filter_by(project_id=project_id, batch_id=batch_id).order_by(UtJob.id))
-    candidates = []
-    for job_id, generation in rows:
-        flags = _generation_flags(generation)
-        if flags and all(flags.values()):
-            candidates.append({"id": job_id, "batch_id": batch_id, "generation": flags})
-    return candidates
+    return [{"id": job.id, "batch_id": batch_id,
+             "generation": {"row": job.generation["row"], "testcsv": True, "stub": True}}
+            for job in jobs if job.has_generated_stub]
+
+
+def project_job_ids(project_id: int) -> list[int]:
+    jobs = (UtJob.query.join(UtJob.target)
+            .options(load_only(UtJob.target_id, UtJob.generation))
+            .filter(UtJob.project_id == project_id, UtTarget.project_id == project_id,
+                    UtTarget.in_index.is_(True))
+            .order_by(UtJob.id.desc()).yield_per(256))
+    latest = {}
+    for job in jobs:
+        if job.target_id not in latest and job.has_generated_stub:
+            latest[job.target_id] = job.id
+    return sorted(latest.values())
 
 
 def _checked_path(root: Path, path: Path, *, directory: bool = False) -> Path:
@@ -79,11 +79,10 @@ def _archive_path(name: str) -> str:
 
 def _job_receipt(workspace: Path, batch_dir: Path, job: UtJob, batch: UtBatch) -> tuple[Path, dict]:
     generation = job.generation or {}
-    flags = _generation_flags(generation)
-    if not flags or not all(flags.values()):
+    if not job.has_generated_stub:
         raise ServiceError(f"作业 #{job.id} 缺少生成行号、TestCsv、Typed IR 或 STUB",
                            code="STUB_NOT_READY")
-    row = flags["row"]
+    row = generation["row"]
     root = batch_dir / "generation"
     path = root / "unit-ready" / f"row-{row}.json"
     try:
@@ -138,8 +137,8 @@ def _silver_entry(job: UtJob, receipt: dict, attempt: UtAttempt | None,
     }
 
 
-def _write_archive(archive: zipfile.ZipFile, workspace: Path, out: Path, result: dict,
-                   receipts: list[dict], entries: list[dict]) -> None:
+def _write_units(archive: zipfile.ZipFile, workspace: Path, out: Path, result: dict,
+                 receipts: list[dict], entries: list[dict], prefix: str) -> None:
     manifest_path = out / _MANIFEST
     if result.get("output_root") != str(out) or result.get("manifest_path") != str(manifest_path):
         raise ValueError("ut-agent 导出清单路径与指定目录不一致")
@@ -150,7 +149,7 @@ def _write_archive(archive: zipfile.ZipFile, workspace: Path, out: Path, result:
                      if key not in ("output_root", "manifest_path")}
             or not isinstance(units, list) or len(units) != len(receipts)):
         raise ValueError("ut-agent 导出清单与返回的链接单元不一致")
-    archive.writestr(_MANIFEST, manifest_bytes)
+    archive.writestr(prefix + _MANIFEST, manifest_bytes)
     for number, (unit, receipt, entry) in enumerate(zip(units, receipts, entries), 1):
         expected = f"unit-{number:04d}/AMSTB_SrcFile.c"
         path = unit.get("stub_path") if isinstance(unit, dict) else None
@@ -166,13 +165,33 @@ def _write_archive(archive: zipfile.ZipFile, workspace: Path, out: Path, result:
         data = _checked_path(workspace, out / path).read_bytes()
         if hashlib.sha256(data).hexdigest() != entry["stub_sha256"]:
             raise ValueError(f"作业 #{entry['job_id']} 的导出 STUB SHA-256 不一致")
-        archive.writestr(path, data)
-    archive.writestr("silver-manifest.json", json.dumps(
-        {"units": entries}, ensure_ascii=False, indent=2) + "\n")
-    archive.writestr("README.txt", _README)
+        archive.writestr(prefix + path, data)
 
 
-def build_archive(project_id: int, job_ids: list[int], actor_id: int) -> tuple[bytes, str]:
+def _bridge_groups(paths: list[Path], receipts: list[dict]) -> list[slice]:
+    groups = []
+    start = argument_size = 0
+    targets = set()
+    for index, (path, receipt) in enumerate(zip(paths, receipts)):
+        unit = receipt["unit"]
+        target = (receipt["provenance"]["project_id"], Path(unit["source_rel"]), unit["function"])
+        argument = subprocess.list2cmdline(["--unit-ready", str(path)]) + " "
+        size = len(argument.encode("utf-16-le")) // 2
+        if index > start and (index - start >= MAX_JOBS
+                              or argument_size + size > _BRIDGE_ARGUMENT_LIMIT or target in targets):
+            groups.append(slice(start, index))
+            start, argument_size = index, 0
+            targets.clear()
+        targets.add(target)
+        argument_size += size
+    groups.append(slice(start, len(paths)))
+    return groups
+
+
+def build_archive(project_id: int, job_ids: list[int], actor_id: int,
+                  *, project_scope: bool = False) -> tuple[bytes, str]:
+    if not job_ids:
+        raise ServiceError("项目中没有可导出的 STUB", code="NOT_FOUND")
     indexed = {job.id: job for job in UtJob.query.filter(
         UtJob.project_id == project_id, UtJob.id.in_(job_ids))}
     for job_id in job_ids:
@@ -209,23 +228,36 @@ def build_archive(project_id: int, job_ids: list[int], actor_id: int) -> tuple[b
                                    code="INTEGRITY_ERROR") from exc
             paths.append(path)
             receipts.append(receipt)
-        with tempfile.TemporaryDirectory(prefix=".stub-export-", dir=paths[0].parents[2]) as temporary:
-            out = Path(temporary) / "export"
-            result = pipeline.get_bridge().export_stubs(paths, out)
-            buffer = io.BytesIO()
-            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                _write_archive(archive, workspace, out, result, receipts, entries)
-            data = buffer.getvalue()
+        groups = _bridge_groups(paths, receipts)
+        bridge = pipeline.get_bridge()
+        buffer = io.BytesIO()
+        parts = []
+        with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for number, group in enumerate(groups, 1):
+                prefix = f"part-{number:04d}/" if len(groups) > 1 else ""
+                with tempfile.TemporaryDirectory(
+                        prefix=".stub-export-", dir=paths[group.start].parents[2]) as temporary:
+                    out = Path(temporary) / "export"
+                    result = bridge.export_stubs(paths[group], out)
+                    _write_units(archive, workspace, out, result, receipts[group], entries[group], prefix)
+                if prefix:
+                    parts.append({"manifest": prefix + _MANIFEST, "job_ids": job_ids[group]})
+            manifest = {"units": entries, **({"parts": parts} if parts else {})}
+            archive.writestr("silver-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+            archive.writestr("README.txt", _README)
+        data = buffer.getvalue()
     except BridgeError as exc:
         raise ServiceError(f"ut-agent 导出 STUB 失败：{exc}", code="STUB_BRIDGE_ERROR") from exc
     except (OSError, TypeError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
         raise ServiceError(f"生成 STUB ZIP 失败：{exc}", code="STUB_EXPORT_ERROR") from exc
     batch_id = batch_ids[0] if len(batch_ids) == 1 else None
     audit.record("ut.stubs.export", actor_id=actor_id, project_id=project_id,
-                 object_type="ut_batch", object_id=batch_id,
+                 object_type="ut_project" if project_scope else "ut_batch",
+                 object_id=project_id if project_scope else batch_id,
                  batch_id=str(batch_id) if batch_id is not None else None, commit=True,
                  new_value={"project_id": project_id, "batch_id": batch_id, "batch_ids": batch_ids,
                             "job_ids": job_ids, "count": len(entries),
                             "stub_sha256": {str(entry["job_id"]): entry["stub_sha256"]
                                             for entry in entries}})
-    return data, f"ut-stubs-p{project_id}" + (f"-b{batch_id}" if batch_id is not None else "") + ".zip"
+    batch_suffix = f"-b{batch_id}" if batch_id is not None and not project_scope else ""
+    return data, f"ut-stubs-p{project_id}{batch_suffix}.zip"

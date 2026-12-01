@@ -16,7 +16,8 @@
     var query = window2.LMUrl && LMUrl.get("q") || "";
     var batchId = window2.LMUrl && LMUrl.get("batch") || "";
     var stubCandidates = [];
-    var exportingStubs = false;
+    var selectedStubJobs = /* @__PURE__ */ new Set();
+    var exportingStubs = "";
     var showOld = false;
     var selected = /* @__PURE__ */ new Set();
     var requeueing = false;
@@ -78,24 +79,43 @@
     }
     function renderStubExport() {
       var count = batchStubIds().length;
-      $("ut-batch-stub-export-wrap").hidden = !count;
-      $("ut-batch-stub-export").disabled = exportingStubs;
-      $("ut-batch-stub-export").textContent = exportingStubs ? "正在导出…" : "导出批次 STUB（" + count + "）";
-      $("ut-d-stub-export-wrap").hidden = !(hasStub(job) && job.generation.ir_json);
-      $("ut-d-stub-export").disabled = exportingStubs;
-      $("ut-d-stub-export").textContent = exportingStubs ? "正在导出…" : "导出 STUB";
+      var selectedCount = selectedStubJobs.size;
+      $("ut-batch-stub-export").hidden = !count;
+      $("ut-d-stub-export").hidden = !(hasStub(job) && job.generation.ir_json);
+      setStubButton("ut-project-stub-export", "导出全项目 STUB");
+      setStubButton("ut-batch-stub-export", "导出批次 STUB（" + count + "）", !count);
+      setStubButton(
+        "ut-selected-stub-export",
+        selectedCount ? "导出所选 STUB（" + selectedCount + "）" : "导出所选 STUB",
+        !selectedCount
+      );
+      setStubButton("ut-d-stub-export", "导出 STUB");
     }
-    async function downloadStubs(jobIds) {
-      if (exportingStubs || !jobIds.length) return;
-      if (jobIds.length > 100) {
-        say("一次最多导出 100 个作业。此批次共有 " + jobIds.length + " 个可导出作业，可从作业详情单独导出。", true);
-        return;
-      }
-      exportingStubs = true;
+    function setStubButton(id, label, disabled = false) {
+      $(id).disabled = !!exportingStubs || disabled;
+      $(id).textContent = exportingStubs === id ? "正在导出…" : label;
+    }
+    function updateStubSelection(rows) {
+      var eligible = rows.filter((row) => row.stub_available);
+      var checked = eligible.filter((row) => selectedStubJobs.has(row.id)).length;
+      var all = $("ut-stub-select-all");
+      all.disabled = !eligible.length;
+      all.checked = !!eligible.length && checked === eligible.length;
+      all.indeterminate = checked > 0 && checked < eligible.length;
+      renderStubExport();
+    }
+    function setStubBatch(nextBatch) {
+      if (String(batchId) !== String(nextBatch)) selectedStubJobs.clear();
+      batchId = nextBatch;
+      renderStubExport();
+    }
+    async function downloadStubs(buttonId, jobIds) {
+      if (exportingStubs || jobIds?.length === 0) return;
+      exportingStubs = buttonId;
       renderStubExport();
       say("");
       try {
-        var response = await LMApi.utStubExport(pid, jobIds);
+        var response = await (jobIds ? LMApi.utStubExport(pid, jobIds) : LMApi.utProjectStubExport(pid));
         if (response.headers.get("Content-Type") !== "application/zip") {
           throw new Error("服务器没有返回 STUB ZIP，请检查登录状态后重试");
         }
@@ -116,7 +136,7 @@
       } catch (e) {
         say(e.message, true);
       } finally {
-        exportingStubs = false;
+        exportingStubs = "";
         renderStubExport();
       }
     }
@@ -155,8 +175,9 @@
         var again = requeueable(j) ? iconButton("重新入队", ENQUEUE_ICO, 'data-requeue="' + t.id + '"') : "";
         var stop = U.can("edit") && U.ACTIVE[j.state] && !j.stop_requested ? iconButton("停止", STOP_ICO, 'data-stop="' + j.id + '"') : "";
         var download = j.current_attempt_id ? iconLink("下载当前版本", ICO.download, LMApi.utAttemptUrl(pid, j.id, j.current_attempt_id)) : "";
-        return "<tr" + (j.superseded_by ? ' class="is-stale"' : "") + '><td class="ut-check">' + (t.id ? '<input type="checkbox" aria-label="选择作业 #' + j.id + '" data-requeue-target="' + t.id + '"' + (selected.has(t.id) ? " checked" : "") + (requeueable(j) ? "" : " disabled") + ">" : "") + '</td><td class="ut-num">#' + j.id + '</td><td class="lm-cell-testid"><a href="?job=' + j.id + '" data-job="' + j.id + '"><code>' + esc(t.function || "") + '</code></a><div class="ut-src submuted" title="' + esc(t.source_rel || "") + '">' + esc(t.source_name || "") + " · 批次 #" + j.batch_id + "</div></td><td>" + U.statePill(U.jobState(j), rowTip(j)) + (j.superseded_by ? '<div class="submuted">已被 #' + j.superseded_by + " 取代</div>" : "") + "</td><td>" + U.verdictPill(j.last_verdict) + '</td><td class="ut-num">' + j.repair_rounds + " / " + j.max_repair_rounds + "</td><td>" + coverageDigest(j) + '</td><td class="lm-cell-time"><code>' + esc(U.time(j.updated_at)) + '</code></td><td class="lm-row-actions"><span class="row-acts">' + iconButton(U.actionable(j) ? "审核" : "查看", ICO.view, 'data-job="' + j.id + '"') + stop + retry + again + download + "</span></td></tr>";
-      }).join("") : '<tr><td colspan="9" class="muted">' + (jobs.length ? "没有符合条件的作业" : "还没有作业：在「实施一览」勾选函数后加入队列") + "</td></tr>";
+        return "<tr" + (j.superseded_by ? ' class="is-stale"' : "") + '><td class="ut-check">' + (t.id ? '<input type="checkbox" aria-label="选择作业 #' + j.id + '" data-requeue-target="' + t.id + '"' + (selected.has(t.id) ? " checked" : "") + (requeueable(j) ? "" : " disabled") + ">" : "") + '</td><td class="ut-check">' + (j.stub_available ? '<input type="checkbox" aria-label="选择作业 #' + j.id + ' 导出 STUB" data-stub-job="' + j.id + '"' + (selectedStubJobs.has(j.id) ? " checked" : "") + ">" : "") + '</td><td class="ut-num">#' + j.id + '</td><td class="lm-cell-testid"><a href="?job=' + j.id + '" data-job="' + j.id + '"><code>' + esc(t.function || "") + '</code></a><div class="ut-src submuted" title="' + esc(t.source_rel || "") + '">' + esc(t.source_name || "") + " · 批次 #" + j.batch_id + "</div></td><td>" + U.statePill(U.jobState(j), rowTip(j)) + (j.superseded_by ? '<div class="submuted">已被 #' + j.superseded_by + " 取代</div>" : "") + "</td><td>" + U.verdictPill(j.last_verdict) + '</td><td class="ut-num">' + j.repair_rounds + " / " + j.max_repair_rounds + "</td><td>" + coverageDigest(j) + '</td><td class="lm-cell-time"><code>' + esc(U.time(j.updated_at)) + '</code></td><td class="lm-row-actions"><span class="row-acts">' + iconButton(U.actionable(j) ? "审核" : "查看", ICO.view, 'data-job="' + j.id + '"') + stop + retry + again + download + "</span></td></tr>";
+      }).join("") : '<tr><td colspan="10" class="muted">' + (jobs.length ? "没有符合条件的作业" : "还没有作业：在「实施一览」勾选函数后加入队列") + "</td></tr>";
+      updateStubSelection(rows);
     }
     function coverageDigest(j) {
       var c = j.coverage;
@@ -347,7 +368,6 @@
       jobs = rows;
       stubCandidates = candidates;
       renderRows();
-      renderStubExport();
     }
     function busy() {
       return jobs.some(function(j) {
@@ -1905,18 +1925,40 @@
       renderRows();
     });
     $("ut-batch").addEventListener("change", function() {
-      batchId = this.value;
-      renderStubExport();
+      setStubBatch(this.value);
       syncUrl();
       refresh();
     });
+    $("ut-project-stub-export").addEventListener("click", function() {
+      void downloadStubs(this.id);
+    });
     $("ut-batch-stub-export").addEventListener("click", function() {
-      void downloadStubs(batchStubIds());
+      void downloadStubs(this.id, batchStubIds());
+    });
+    $("ut-selected-stub-export").addEventListener("click", function() {
+      void downloadStubs(this.id, Array.from(selectedStubJobs));
     });
     $("ut-d-stub-export").addEventListener("click", function() {
-      if (hasStub(job) && job.generation.ir_json) void downloadStubs([job.id]);
+      if (hasStub(job) && job.generation.ir_json) void downloadStubs(this.id, [job.id]);
+    });
+    $("ut-stub-select-all").addEventListener("change", function() {
+      $("ut-rows").querySelectorAll("input[data-stub-job]").forEach((input) => {
+        var id = Number(input.dataset.stubJob);
+        input.checked = this.checked;
+        if (this.checked) selectedStubJobs.add(id);
+        else selectedStubJobs.delete(id);
+      });
+      updateStubSelection(jobs.filter(visible));
     });
     $("ut-rows").addEventListener("change", function(e) {
+      if (e.target.dataset.stubJob) {
+        var jobId = Number(e.target.dataset.stubJob);
+        if (!jobs.some((row) => row.id === jobId && row.stub_available && visible(row))) return;
+        if (e.target.checked) selectedStubJobs.add(jobId);
+        else selectedStubJobs.delete(jobId);
+        updateStubSelection(jobs.filter(visible));
+        return;
+      }
       var id = Number(e.target.dataset.requeueTarget);
       if (!jobs.some(function(j) {
         return (j.target || {}).id === id && requeueable(j);
@@ -2402,8 +2444,7 @@
       LMUrl.onPop(function(q) {
         filter = q.filter || "";
         query = q.q || "";
-        batchId = q.batch || "";
-        renderStubExport();
+        setStubBatch(q.batch || "");
         $("ut-q").value = query;
         U.selectFilter($("ut-filter"), filter);
         if (q.job) openJob(Number(q.job), { push: false });

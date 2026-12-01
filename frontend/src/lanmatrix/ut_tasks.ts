@@ -106,6 +106,7 @@ export interface UtJobItem {
   batch_id?: number;
   state: string;
   stop_requested?: boolean;
+  stub_available?: boolean;
   superseded_by?: number | null;
   current_attempt_id?: number | null;
   repair_rounds?: number;
@@ -148,7 +149,8 @@ export interface UtJobItem {
   var query = (window.LMUrl && LMUrl.get("q")) || "";
   var batchId = (window.LMUrl && LMUrl.get("batch")) || "";
   var stubCandidates: { id: number; batch_id: number; generation: any }[] = [];
-  var exportingStubs = false;
+  var selectedStubJobs = new Set<number>();
+  var exportingStubs = "";
   var showOld = false;
   var selected = new Set<number>();
   var requeueing = false;
@@ -219,25 +221,44 @@ export interface UtJobItem {
 
   function renderStubExport() {
     var count = batchStubIds().length;
-    $("ut-batch-stub-export-wrap").hidden = !count;
-    $("ut-batch-stub-export").disabled = exportingStubs;
-    $("ut-batch-stub-export").textContent = exportingStubs ? "正在导出…" : "导出批次 STUB（" + count + "）";
-    $("ut-d-stub-export-wrap").hidden = !(hasStub(job) && job.generation.ir_json);
-    $("ut-d-stub-export").disabled = exportingStubs;
-    $("ut-d-stub-export").textContent = exportingStubs ? "正在导出…" : "导出 STUB";
+    var selectedCount = selectedStubJobs.size;
+    $("ut-batch-stub-export").hidden = !count;
+    $("ut-d-stub-export").hidden = !(hasStub(job) && job.generation.ir_json);
+    setStubButton("ut-project-stub-export", "导出全项目 STUB");
+    setStubButton("ut-batch-stub-export", "导出批次 STUB（" + count + "）", !count);
+    setStubButton("ut-selected-stub-export",
+      selectedCount ? "导出所选 STUB（" + selectedCount + "）" : "导出所选 STUB", !selectedCount);
+    setStubButton("ut-d-stub-export", "导出 STUB");
   }
 
-  async function downloadStubs(jobIds: number[]) {
-    if (exportingStubs || !jobIds.length) return;
-    if (jobIds.length > 100) {
-      say("一次最多导出 100 个作业。此批次共有 " + jobIds.length + " 个可导出作业，可从作业详情单独导出。", true);
-      return;
-    }
-    exportingStubs = true;
+  function setStubButton(id: string, label: string, disabled = false) {
+    $(id).disabled = !!exportingStubs || disabled;
+    $(id).textContent = exportingStubs === id ? "正在导出…" : label;
+  }
+
+  function updateStubSelection(rows: UtJobItem[]) {
+    var eligible = rows.filter(row => row.stub_available);
+    var checked = eligible.filter(row => selectedStubJobs.has(row.id)).length;
+    var all = $("ut-stub-select-all");
+    all.disabled = !eligible.length;
+    all.checked = !!eligible.length && checked === eligible.length;
+    all.indeterminate = checked > 0 && checked < eligible.length;
+    renderStubExport();
+  }
+
+  function setStubBatch(nextBatch: string) {
+    if (String(batchId) !== String(nextBatch)) selectedStubJobs.clear();
+    batchId = nextBatch;
+    renderStubExport();
+  }
+
+  async function downloadStubs(buttonId: string, jobIds?: number[]) {
+    if (exportingStubs || jobIds?.length === 0) return;
+    exportingStubs = buttonId;
     renderStubExport();
     say("");
     try {
-      var response: Response = await LMApi.utStubExport(pid, jobIds);
+      var response: Response = await (jobIds ? LMApi.utStubExport(pid, jobIds) : LMApi.utProjectStubExport(pid));
       if (response.headers.get("Content-Type") !== "application/zip") {
         throw new Error("服务器没有返回 STUB ZIP，请检查登录状态后重试");
       }
@@ -254,7 +275,7 @@ export interface UtJobItem {
     } catch (e: any) {
       say(e.message, true);
     } finally {
-      exportingStubs = false;
+      exportingStubs = "";
       renderStubExport();
     }
   }
@@ -298,6 +319,10 @@ export interface UtJobItem {
           ? '<input type="checkbox" aria-label="选择作业 #' + j.id + '" data-requeue-target="' + t.id + '"' +
             (selected.has(t.id) ? " checked" : "") + (requeueable(j) ? "" : " disabled") + ">"
           : "") + "</td>" +
+        '<td class="ut-check">' + (j.stub_available
+          ? '<input type="checkbox" aria-label="选择作业 #' + j.id + ' 导出 STUB" data-stub-job="' + j.id + '"' +
+            (selectedStubJobs.has(j.id) ? " checked" : "") + ">"
+          : "") + "</td>" +
         '<td class="ut-num">#' + j.id + "</td>" +
         '<td class="lm-cell-testid"><a href="?job=' + j.id + '" data-job="' + j.id + '"><code>' +
           esc(t.function || "") + "</code></a>" +
@@ -312,8 +337,9 @@ export interface UtJobItem {
         '<td class="lm-row-actions"><span class="row-acts">' +
         iconButton(U.actionable(j) ? "审核" : "查看", ICO.view, 'data-job="' + j.id + '"') +
         stop + retry + again + download + "</span></td></tr>";
-    }).join("") : '<tr><td colspan="9" class="muted">' +
+    }).join("") : '<tr><td colspan="10" class="muted">' +
       (jobs.length ? "没有符合条件的作业" : "还没有作业：在「实施一览」勾选函数后加入队列") + "</td></tr>";
+    updateStubSelection(rows);
   }
 
   // The current version's Clang/LLVM C0/C1/MC/DC on one line. The per-line
@@ -514,7 +540,6 @@ export interface UtJobItem {
     jobs = rows;
     stubCandidates = candidates;
     renderRows();
-    renderStubExport();
   }
 
   function busy() {
@@ -2176,16 +2201,34 @@ export interface UtJobItem {
   });
   $("ut-q").addEventListener("input", function (this: any) { query = this.value.trim(); syncUrl(); renderRows(); });
   $("ut-batch").addEventListener("change", function (this: any) {
-    batchId = this.value;
-    renderStubExport();
+    setStubBatch(this.value);
     syncUrl();
     refresh();
   });
-  $("ut-batch-stub-export").addEventListener("click", function () { void downloadStubs(batchStubIds()); });
-  $("ut-d-stub-export").addEventListener("click", function () {
-    if (hasStub(job) && job.generation.ir_json) void downloadStubs([job.id]);
+  $("ut-project-stub-export").addEventListener("click", function (this: HTMLButtonElement) { void downloadStubs(this.id); });
+  $("ut-batch-stub-export").addEventListener("click", function (this: HTMLButtonElement) { void downloadStubs(this.id, batchStubIds()); });
+  $("ut-selected-stub-export").addEventListener("click", function (this: HTMLButtonElement) {
+    void downloadStubs(this.id, Array.from(selectedStubJobs));
+  });
+  $("ut-d-stub-export").addEventListener("click", function (this: HTMLButtonElement) {
+    if (hasStub(job) && job.generation.ir_json) void downloadStubs(this.id, [job.id]);
+  });
+  $("ut-stub-select-all").addEventListener("change", function (this: HTMLInputElement) {
+    $("ut-rows").querySelectorAll("input[data-stub-job]").forEach((input: HTMLInputElement) => {
+      var id = Number(input.dataset.stubJob);
+      input.checked = this.checked;
+      if (this.checked) selectedStubJobs.add(id); else selectedStubJobs.delete(id);
+    });
+    updateStubSelection(jobs.filter(visible));
   });
   $("ut-rows").addEventListener("change", function (e) {
+    if (e.target.dataset.stubJob) {
+      var jobId = Number(e.target.dataset.stubJob);
+      if (!jobs.some(row => row.id === jobId && row.stub_available && visible(row))) return;
+      if (e.target.checked) selectedStubJobs.add(jobId); else selectedStubJobs.delete(jobId);
+      updateStubSelection(jobs.filter(visible));
+      return;
+    }
     var id = Number(e.target.dataset.requeueTarget);
     if (!jobs.some(function (j) { return (j.target || {}).id === id && requeueable(j); })) return;
     if (e.target.checked) selected.add(id); else selected.delete(id);
@@ -2624,8 +2667,7 @@ export interface UtJobItem {
     LMUrl.onPop(function (q) {
       filter = q.filter || "";
       query = q.q || "";
-      batchId = q.batch || "";
-      renderStubExport();
+      setStubBatch(q.batch || "");
       $("ut-q").value = query;
       U.selectFilter($("ut-filter"), filter);
       if (q.job) openJob(Number(q.job), { push: false });

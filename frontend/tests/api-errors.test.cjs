@@ -52,3 +52,20 @@ test("password change uses the session CSRF and accepts its replacement", async 
   assert.equal(calls.at(-1).options.headers["X-CSRF-Token"], "initial");
   assert.equal(api.getToken(), "rotated");
 });
+
+test("STUB export sends explicit project scope or the exact selected job IDs", async () => {
+  const zip = { ok: true };
+  const { api, calls, ready } = harness(zip);
+  await ready;
+  assert.equal(await api.utStubExport(4, [22, 15]), zip);
+  assert.equal(calls.at(-1).options.method, "GET");
+  assert.equal(calls.at(-1).url, "/api/v1/projects/4/ut/stubs/export?job_ids=22%2C15");
+  const ids = Array.from({ length: 101 }, (_, index) => index + 1);
+  assert.equal(await api.utStubExport(4, ids), zip);
+  assert.equal(calls.at(-1).options.method, "POST");
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { job_ids: ids });
+  assert.equal(await api.utProjectStubExport(4), zip);
+  assert.equal(calls.at(-1).options.method, "POST");
+  assert.equal(calls.at(-1).options.headers["X-CSRF-Token"], "initial");
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { scope: "project" });
+});

@@ -15,6 +15,7 @@
     GET  /repair-stats                   model-round outcomes per model
     GET  /approved/export                ?batch_id; zip of approved CSVs + manifest
     GET  /stubs/export                   ?job_ids; zip of isolated WinAMS STUBs
+    POST /stubs/export                   {job_ids} or {scope: project}; zip of isolated WinAMS STUBs
     GET  /jobs/<id>                      job + every attempt (origin, verdict, evidence)
     GET  /jobs/<id>/attempts/<aid>/csv   CP932 download; ?format=text for preview
     GET  /jobs/<id>/attempts/<aid>/coverage  per-line host llvm-cov C0/C1/MC/DC report
@@ -390,10 +391,7 @@ def export_approved(project_id: int):
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
-@bp.get("/stubs/export")
-@login_required
-def export_stubs(project_id: int):
-    _project_and_role(project_id, "project.view")
+def _stub_export_query_ids() -> list[int]:
     values = request.args.getlist("job_ids")
     if len(values) != 1:
         raise RequestParamError("请提供一组要导出的 job_ids", param="job_ids")
@@ -403,6 +401,27 @@ def export_stubs(project_id: int):
     if any(not part.isascii() or not part.isdecimal() or len(part) > 10
            or not 1 <= int(part) <= 2_147_483_647 for part in parts):
         raise RequestParamError("job_ids 必须是逗号分隔的正整数", param="job_ids")
-    data, name = stub_export.build_archive(project_id, list(dict.fromkeys(map(int, parts))), g.user.id)
+    return list(map(int, parts))
+
+
+@bp.route("/stubs/export", methods=["GET", "POST"])
+@login_required
+def export_stubs(project_id: int):
+    _project_and_role(project_id, "project.view")
+    project_scope = False
+    if request.method == "POST":
+        body = _body()
+        project_scope = body == {"scope": "project"}
+        if project_scope:
+            job_ids = stub_export.project_job_ids(project_id)
+        else:
+            job_ids = body.get("job_ids")
+            if (set(body) != {"job_ids"} or not isinstance(job_ids, list) or not job_ids
+                    or any(type(job_id) is not int or not 1 <= job_id <= 2_147_483_647 for job_id in job_ids)):
+                raise ServiceError("请提供要导出的 job_ids 正整数数组，或明确选择整个项目", code="BAD_REQUEST")
+    else:
+        job_ids = _stub_export_query_ids()
+    data, name = stub_export.build_archive(
+        project_id, list(dict.fromkeys(job_ids)), g.user.id, project_scope=project_scope)
     return Response(data, mimetype="application/zip", headers={
         "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

@@ -1922,6 +1922,7 @@ def list_jobs(project_id: int, *, state: Optional[str] = None,
     for job in jobs:
         entry = job.to_dict()
         entry["coverage"] = digests.get(job.current_attempt_id)
+        entry["stub_available"] = job.has_generated_stub
         entries.append(entry)
     return entries
 

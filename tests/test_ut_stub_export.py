@@ -16,7 +16,7 @@ from test_ut_pipeline import env as pipeline_env  # noqa: F401
 from app.extensions import db
 from app.models import AuditLog, LMUser
 from app.services.lanmatrix import projects_service
-from app.services.ut_pipeline import pipeline
+from app.services.ut_pipeline import pipeline, stub_export
 from app.services.ut_pipeline.bridge import BridgeError, BridgeSettings, UtAgentBridge
 
 
@@ -110,6 +110,10 @@ def _download(env, *ids, client=None):
                                      query_string={"job_ids": ",".join(map(str, ids))})
 
 
+def _bulk_download(env, **body):
+    return env.client.post(env.base + "/stubs/export", json=body, headers=env.headers)
+
+
 def _assert_failure(env, response, status, message):
     assert response.status_code == status
     assert response.mimetype == "application/json"
@@ -184,6 +188,73 @@ def test_batch_export_keeps_shared_dependencies_in_separate_units(generated):
     ]
     entries = _assert_archive(env, _download(env, *ids), ids)
     assert entries[0]["stub_sha256"] != entries[1]["stub_sha256"]
+
+
+def test_project_export_picks_latest_generated_job_for_each_indexed_function(generated, app_ctx):
+    from app.models import UtJob
+
+    env = generated
+    earlier_ids = _enqueue(env, env.targets["f"], env.targets["g"])
+    [latest] = _enqueue(env, env.targets["f"])
+    [pending] = _enqueue(env, env.targets["f"])
+    with app_ctx.app_context():
+        db.session.get(UtJob, pending).generation = None
+        db.session.commit()
+    status, listing = env.call("get", "/jobs")
+    assert status == 200
+    assert {job["id"]: job["stub_available"] for job in listing["data"]} == {
+        **dict.fromkeys(earlier_ids, True), latest: True, pending: False,
+    }
+    response = _bulk_download(env, scope="project")
+    assert f'filename="ut-stubs-p{env.pid}.zip"' in response.headers["Content-Disposition"]
+    _assert_archive(env, response, [earlier_ids[0], latest])
+    with app_ctx.app_context():
+        assert AuditLog.query.filter_by(action="ut.stubs.export").one().object_type == "ut_project"
+
+
+def test_multiselect_preserves_both_historical_versions_of_one_function(generated):
+    env = generated
+    [first] = _enqueue(env, env.targets["f"])
+    [second] = _enqueue(env, env.targets["f"])
+    response = _bulk_download(env, job_ids=[second, first, second])
+    assert response.status_code == 200, response.get_json()
+    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+        silver = json.loads(archive.read("silver-manifest.json"))
+        assert [unit["job_id"] for unit in silver["units"]] == [second, first]
+        assert silver["parts"] == [
+            {"manifest": f"part-{number:04d}/stub-export.json", "job_ids": [job_id]}
+            for number, job_id in enumerate([second, first], 1)
+        ]
+        for number, entry in enumerate(silver["units"], 1):
+            root = f"part-{number:04d}/"
+            [unit] = json.loads(archive.read(root + "stub-export.json"))["units"]
+            assert _sha(archive.read(root + unit["stub_path"])) == entry["stub_sha256"]
+
+
+def test_multi_part_failure_never_sends_a_partial_zip(generated, monkeypatch, app_ctx):
+    env = generated
+    ids = _enqueue(env, env.targets["f"], env.targets["g"])
+    monkeypatch.setattr(stub_export, "MAX_JOBS", 1)
+
+    def fail_second(_out, _units):
+        if len(env.bridge_calls) == 2:
+            raise BridgeError("second part failed")
+
+    env.damage_export = fail_second
+    _assert_failure(env, _bulk_download(env, job_ids=ids), 400, "second part failed")
+    assert len(env.bridge_calls) == 2
+    with app_ctx.app_context():
+        assert AuditLog.query.filter_by(action="ut.stubs.export").count() == 0
+
+
+def test_bridge_groups_bound_argument_count_and_size(monkeypatch):
+    paths = [Path(f"row-{number}.json") for number in range(101)]
+    receipts = [{"provenance": {"project_id": "test"},
+                 "unit": {"source_rel": "src/a.c", "function": f"f{number}"}}
+                for number in range(len(paths))]
+    assert [len(paths[group]) for group in stub_export._bridge_groups(paths, receipts)] == [100, 1]
+    monkeypatch.setattr(stub_export, "_BRIDGE_ARGUMENT_LIMIT", 30)
+    assert [len(paths[group]) for group in stub_export._bridge_groups(paths[:2], receipts[:2])] == [1, 1]
 
 
 def test_export_requires_login_and_project_view(generated, app_ctx):
@@ -361,3 +432,5 @@ def test_rejects_invalid_or_oversized_job_id_lists(generated):
     env = generated
     for ids, message in [([], "正整数"), (["../row-1.json"], "正整数"), ([1] * 101, "最多导出 100")]:
         _assert_failure(env, _download(env, *ids), 400, message)
+    for body in ({}, {"scope": "batch"}, {"job_ids": ["../row-1.json"]}):
+        _assert_failure(env, _bulk_download(env, **body), 400, "正整数数组")

@@ -9,11 +9,12 @@ Human approval does not rewrite verdicts or create target-hardware evidence.
 
 ## Export generated WinAMS STUBs
 
-In **Tasks / Runs**, use **导出 STUB** in a job's details or select a
-batch and use **导出批次 STUB**. The export uses the exact job IDs and their
-generation receipts, including jobs from historical batches. A download
-accepts at most 100 job IDs. A batch above that limit can be exported from
-individual job details.
+In **Tasks / Runs**, use **导出全项目 STUB** to download the most recent
+generated STUB for each function in the current project index, regardless
+of the list filters. Use the **STUB** checkboxes and **导出所选 STUB** to
+download specific jobs, select a batch and use **导出批次 STUB**, or open
+a job and use **导出 STUB**. Selection, batch, and detail exports use the
+exact job IDs, including jobs from historical batches.
 
 The platform calls `bridge export-stubs` through `UT_AGENT_ROOT` and
 `UT_AGENT_PYTHON`. Point these settings to a ut-agent checkout at
@@ -23,7 +24,10 @@ Missing or changed files cause the whole request to fail.
 
 The ZIP contains the agent's `stub-export.json`, the platform's
 `silver-manifest.json`, and a separate `unit-NNNN/AMSTB_SrcFile.c` for each
-job. Link only the `AMSTB_SrcFile.c` for the function under test.
+job. Large exports and selections containing two versions of the same
+function can use `part-NNNN/` directories. Each part preserves its agent
+manifest, and the Silver manifest maps parts to job IDs. Link only the
+`AMSTB_SrcFile.c` for the function under test.
 The export leaves job and review state unchanged. It does not establish
 WinAMS build success or target acceptance.
 

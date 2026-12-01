@@ -260,6 +260,15 @@ class UtJob(db.Model):
     target = db.relationship("UtTarget", lazy="select")
 
     @property
+    def has_generated_stub(self) -> bool:
+        generation = self.generation
+        if not isinstance(generation, dict):
+            return False
+        row = generation.get("row")
+        return type(row) is int and row > 0 and all(
+            generation.get(key) for key in ("testcsv", "ir_json", "stub"))
+
+    @property
     def superseded_by(self) -> int | None:
         """The newer job of the same target, when this one is no longer its latest."""
         latest = self.target.latest_job_id if self.target else None

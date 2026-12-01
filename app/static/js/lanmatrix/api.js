@@ -561,7 +561,15 @@
     },
     utStubExportUrl(pid, jobIds) { return BASE + utStubExportPath(pid, jobIds); },
     utStubExport(pid, jobIds) {
+      if (jobIds.length > 100) {
+        return request("POST", `/projects/${pid}/ut/stubs/export`,
+          { body: { job_ids: jobIds }, raw: true, jsonErrors: true });
+      }
       return request("GET", utStubExportPath(pid, jobIds), { raw: true, jsonErrors: true });
+    },
+    utProjectStubExport(pid) {
+      return request("POST", `/projects/${pid}/ut/stubs/export`,
+        { body: { scope: "project" }, raw: true, jsonErrors: true });
     },
     utRepairStats(pid) {
       return request("GET", `/projects/${pid}/ut/repair-stats`);

@@ -16,7 +16,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
   const nodes = new Map();
   function get(id) {
     if (!nodes.has(id)) nodes.set(id, {
-      dataset: {}, value: "", textContent: "", innerHTML: "", hidden: false,
+      id, dataset: {}, value: "", textContent: "", innerHTML: "", hidden: false,
       disabled: false, checked: false, listeners: {}, children: [],
       classList: { toggle() {} },
       setAttribute() {},
@@ -93,6 +93,9 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
       utExportUrl: (pid, batch) => `/export/${batch || "all"}`,
       utStubExport(pid, ids) {
         const d = deferred(); stubExports.push({ ...d, pid, ids: Array.from(ids) }); return d.promise;
+      },
+      utProjectStubExport(pid) {
+        const d = deferred(); stubExports.push({ ...d, pid, scope: "project" }); return d.promise;
       },
       utReview(...args) { const d = deferred(); reviews.push({ ...d, args }); return d.promise; },
       utRevise(...args) { const d = deferred(); revisions.push({ ...d, args }); return d.promise; },
@@ -1328,12 +1331,12 @@ test("batch STUB export requires a selected batch and includes its hidden histor
     { id: 14, batch_id: 1, generation: { ...generation, stub: false } },
   ] });
   await settle();
-  assert.equal(h.get("ut-batch-stub-export-wrap").hidden, true);
+  assert.equal(h.get("ut-batch-stub-export").hidden, true);
   h.click("ut-batch-stub-export");
   assert.equal(h.stubExports.length, 0);
   h.pop({ batch: "1" });
   await settle();
-  assert.equal(h.get("ut-batch-stub-export-wrap").hidden, false);
+  assert.equal(h.get("ut-batch-stub-export").hidden, false);
   const button = h.get("ut-batch-stub-export");
   assert.equal(button.textContent, "导出批次 STUB（2）");
   h.click("ut-batch-stub-export");
@@ -1348,18 +1351,49 @@ test("batch STUB export requires a selected batch and includes its hidden histor
   assert.equal(button.disabled, false);
   assert.equal(button.textContent, "导出批次 STUB（2）");
   h.pop({});
-  assert.equal(h.get("ut-batch-stub-export-wrap").hidden, true);
+  assert.equal(h.get("ut-batch-stub-export").hidden, true);
+});
+
+test("project and selected STUB downloads have separate scopes", async () => {
+  const h = harness({ edit: false, review: false }, "ut_tasks.js", { jobs: [
+    listed(11, "awaiting_review", { stub_available: true }),
+    listed(12, "awaiting_review", { stub_available: true }),
+    listed(13, "awaiting_review", { stub_available: false }),
+  ] });
+  await settle();
+  const selected = h.get("ut-selected-stub-export");
+  const all = h.get("ut-stub-select-all");
+  assert.match(h.get("ut-rows").innerHTML, /data-stub-job="11"/);
+  assert.doesNotMatch(h.get("ut-rows").innerHTML, /data-stub-job="13"/);
+  assert.equal(selected.disabled, true);
+  for (const id of [11, 12]) {
+    h.get("ut-rows").listeners.change({ target: { dataset: { stubJob: String(id) }, checked: true } });
+    assert.equal(all.indeterminate, id === 11);
+  }
+  assert.equal(all.checked, true);
+  assert.equal(selected.textContent, "导出所选 STUB（2）");
+  h.click("ut-selected-stub-export");
+  assert.deepEqual(h.stubExports[0].ids, [11, 12]);
+  assert.equal(selected.textContent, "正在导出…");
+  h.stubExports[0].reject(new Error("下载失败"));
+  await settle();
+  h.pop({ batch: "1", q: "other" });
+  await settle();
+  assert.equal(selected.disabled, true);
+  h.click("ut-project-stub-export");
+  assert.equal(h.stubExports[1].scope, "project");
+  assert.equal(h.get("ut-project-stub-export").textContent, "正在导出…");
 });
 
 test("detail STUB export requires typed generation and starts a browser download", async () => {
   const h = harness();
   const generation = { row: 1, testcsv: "/server/f.csv", stub: "/server/AMSTB_SrcFile.c" };
   await ready(h, { ...job(), generation });
-  assert.equal(h.get("ut-d-stub-export-wrap").hidden, true);
+  assert.equal(h.get("ut-d-stub-export").hidden, true);
   h.open();
   h.details.at(-1).resolve({ ...job(), generation: { ...generation, ir_json: "/server/function-ir.json" } });
   await settle();
-  assert.equal(h.get("ut-d-stub-export-wrap").hidden, false);
+  assert.equal(h.get("ut-d-stub-export").hidden, false);
   h.click("ut-d-stub-export");
   assert.deepEqual(h.stubExports[0].ids, [1]);
   const blob = new Blob(["ZIP"], { type: "application/zip" });
