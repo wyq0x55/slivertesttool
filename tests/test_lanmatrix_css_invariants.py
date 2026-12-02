@@ -129,3 +129,41 @@ def test_templates_have_no_static_inline_style_attributes():
     assert not offenders, (
         "static inline style attributes belong in design-system.css:\n" + "\n".join(offenders)
     )
+
+
+def test_component_css_uses_font_and_radius_tokens():
+    font_size_px = re.compile(r"(?<![-\w])font-size\s*:\s*\d+(?:\.\d+)?px\b")
+    font_shorthand_px = re.compile(r"(?<![-\w])font\s*:\s*[^;{}]*(?<![/\w-])\d+(?:\.\d+)?px\b")
+    radius_px = re.compile(r"(?<![-\w])border-radius\s*:\s*[^;{}]*\b\d+(?:\.\d+)?px\b")
+
+    offenders = []
+    for name, text in _css_texts().items():
+        stripped = _strip_comments(text)
+        for line_no, line in enumerate(stripped.splitlines(), 1):
+            for pattern in (font_size_px, font_shorthand_px, radius_px):
+                for match in pattern.finditer(line):
+                    offenders.append(f"css/{name}:{line_no}: {match.group(0).strip()}")
+
+    assert not offenders, (
+        "use --font-* and --radius-* tokens instead of literal px sizes/radii:\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_component_css_uses_color_and_mono_tokens():
+    literal_hex_prop = re.compile(
+        r"(?<![-\w])(?:color|background(?:-color)?|border-color|outline-color|fill|stroke)\s*:\s*#[0-9a-fA-F]{3,8}\b"
+    )
+    offenders = []
+    for name, text in _css_texts().items():
+        stripped = _strip_comments(text)
+        for line_no, line in enumerate(stripped.splitlines(), 1):
+            for match in literal_hex_prop.finditer(line):
+                offenders.append(f"css/{name}:{line_no}: {match.group(0).strip()}")
+            if "ui-monospace" in line and not re.search(r"--mono\s*:", line):
+                offenders.append(f"css/{name}:{line_no}: raw ui-monospace stack (use var(--mono))")
+
+    assert not offenders, (
+        "use design tokens instead of literal hex colours or raw monospace stacks:\n"
+        + "\n".join(offenders)
+    )

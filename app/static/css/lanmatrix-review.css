@@ -19,10 +19,10 @@
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--danger-text);  /* white on it reaches 4.5:1 */
-  color: #fff;
-  font-size: 10px;
+  color: var(--text-on-solid);
+  font-size: var(--font-xs);
   font-weight: 600;
   line-height: 16px;
   text-align: center;
@@ -52,7 +52,7 @@
   justify-content: space-between;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
+  font-size: var(--font-sm);
 }
 
 .lm-notif-list { max-height: 420px; overflow-y: auto; }
@@ -61,7 +61,7 @@
   position: relative;
   border-bottom: 1px solid var(--border);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-sm);
   transition: background var(--dur) var(--ease);
 }
 .lm-notif-content, .lm-notif-item.muted { padding: 10px 12px; }
@@ -88,7 +88,7 @@
 .lm-notif-title { color: var(--text); word-break: break-word; }
 .lm-notif-body {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--font-xs);
   /* Bodies are log excerpts and can be long; clamp instead of letting one
      notification push the rest of the list out of view. */
   display: -webkit-box;
@@ -96,17 +96,17 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.lm-notif-time { color: var(--text-3); font-size: 11px; }
+.lm-notif-time { color: var(--text-3); font-size: var(--font-xs); }
 .lm-notif-count {
   margin-left: 6px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--brand);
-  color: #fff;
-  font-size: 10px;
+  color: var(--text-on-brand);
+  font-size: var(--font-xs);
   font-weight: 600;
 }
-.lm-notif-empty { padding: 24px 12px; text-align: center; color: var(--text-3); font-size: 13px; }
+.lm-notif-empty { padding: 24px 12px; text-align: center; color: var(--text-3); font-size: var(--font-sm); }
 
 /* Scope tabs: unread (work) vs history (evidence). */
 .lm-notif-tabs {
@@ -123,7 +123,7 @@
   background: none;
   color: var(--text-3);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-xs);
   cursor: pointer;
 }
 .lm-notif-tab.is-active { color: var(--text); border-bottom-color: var(--brand); }
@@ -145,10 +145,10 @@
   min-height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: none;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--font-sm);
   line-height: 18px;
   cursor: pointer;
 }
@@ -199,17 +199,17 @@
   min-width: 16px;
   padding: 0 5px;
   margin-left: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--font-xs);
   line-height: 16px;
   text-align: center;
 }
-.lm-rv-scope.is-on .lm-rv-badge { background: var(--brand); color: #fff; }
+.lm-rv-scope.is-on .lm-rv-badge { background: var(--brand); color: var(--text-on-brand); }
 .lm-rv-badge[hidden] { display: none; }
 
-.lm-rv-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lm-rv-table { width: 100%; border-collapse: collapse; font-size: var(--font-sm); }
 .lm-rv-table th,
 .lm-rv-table td {
   padding: 8px 10px;
@@ -271,18 +271,18 @@
 .lm-rv-policy-row input { margin-top: 2px; }
 .lm-rv-policy-row strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 600;
   color: var(--text);
 }
 .lm-rv-policy-row em {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   font-style: normal;
   color: var(--text-3);
 }
-.lm-rv-pol-err { font-size: 12px; color: var(--danger-text); }
+.lm-rv-pol-err { font-size: var(--font-xs); color: var(--danger-text); }
 
 /* Per-テスト区分 reviewer routing. An ordered list, so the ordinal is shown:
    precedence is "first match wins", and a rule's position is the only thing
@@ -299,22 +299,22 @@
 }
 .lm-rv-routes-head strong {
   display: block;
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 600;
   color: var(--text);
 }
 .lm-rv-routes-head em {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   font-style: normal;
   color: var(--text-3);
 }
 .lm-rv-routes-head code {
   padding: 0 4px;
-  background: var(--surface-2, rgba(127, 127, 127, .12));
-  border-radius: 3px;
-  font-size: 11px;
+  background: var(--surface-2);
+  border-radius: var(--radius-xs);
+  font-size: var(--font-xs);
 }
 .lm-rv-route-rows { margin-top: 10px; }
 .lm-rv-route {
@@ -325,7 +325,7 @@
 }
 .lm-rv-route-ord {
   flex: 0 0 20px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   color: var(--text-3);
   text-align: right;
 }
@@ -333,7 +333,7 @@
 .lm-rv-route-who { flex: 1 1 auto; max-width: 260px; }
 .lm-rv-route button { padding: 4px 8px; line-height: 1; }
 .lm-rv-route-empty,
-.lm-rv-route-hint { font-size: 12px; }
+.lm-rv-route-hint { font-size: var(--font-xs); }
 .lm-rv-route-hint { margin: 8px 0 0; }
 
 /* Return path back to the personal workspace, shown above the page title when
@@ -343,7 +343,7 @@
   align-items: center;
   gap: 5px;
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   color: var(--text-3);
   text-decoration: none;
 }
@@ -372,7 +372,7 @@
   gap: 12px;
   margin-bottom: 10px;
 }
-.lm-chart-head .muted { font-size: 12px; color: var(--text-3); }
+.lm-chart-head .muted { font-size: var(--font-xs); color: var(--text-3); }
 .lm-chart-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -383,7 +383,7 @@
 .lm-chart-card h2,
 .lm-chart-card h3 {
   margin: 0 0 2px;
-  font-size: 14px;
+  font-size: var(--font-base);
   font-weight: 600;
   color: var(--text);
 }
@@ -394,7 +394,7 @@
   font-size: 1em;
   font-weight: 700;
 }
-.lm-chart-card .sub { margin: 0 0 10px; font-size: 12px; color: var(--text-3); }
+.lm-chart-card .sub { margin: 0 0 10px; font-size: var(--font-xs); color: var(--text-3); }
 .lm-chart-box { width: 100%; height: 280px; }
 .lm-chart-box.tall { height: 340px; }
 /* Placeholder shown before ECharts paints (or if the bundle is missing), so a
@@ -404,5 +404,5 @@
   align-items: center;
   justify-content: center;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--font-sm);
 }

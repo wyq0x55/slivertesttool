@@ -39,6 +39,7 @@ typography:
     fontSize: 24px
     fontWeight: 650
 rounded:
+  mark: 2px
   compact: 6px
   control: 8px
   panel: 12px
@@ -58,25 +59,25 @@ spacing:
 
 The console helps engineers answer three questions quickly. What is running? What needs a decision? Where is the evidence? A neutral canvas, thin borders and compact tables give status and test data room to stand out.
 
-[design-system.css](app/static/css/design-system.css) defines the shared tokens and primitives. The rules here describe the baseline for new work and the shared components already using it. Existing dense feature views may have additional sizes.
+[design-system.css](app/static/css/design-system.css) defines the shared tokens and primitives. All application stylesheets in `app/static/css/` consume the shared color, typography, radius, elevation, and backdrop tokens, enforced by static CSS invariant tests.
 
 ## Colors
 
-Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use `--border` for dividers and reserve shadows for elevation. Keep `--brand` (`#5E6AD2`) for primary actions, selection and focus. Use `--brand-text` and `--brand-text-hover` for readable accent text on each theme.
+Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use `--border` for dividers, `--backdrop` for modal and drawer scrims, and `--shadow-sm` / `--shadow-md` / `--shadow-lg` (`--shadow-floating`) for elevation. Keep `--brand` (`#5E6AD2`) for primary actions, selection and focus. Use `--brand-text` and `--brand-text-hover` for readable accent text on each theme, and `--text-on-brand` / `--text-on-solid` for white foregrounds over filled brand or semantic surfaces.
 
 Keep status fills, text colors and chart series independent. Pair the `--ok-*`, `--warn-*`, `--danger-*` and `--run-*` text and soft-fill tokens and include a status label. Use `--danger-solid` with white text for destructive confirmations. Charts read concrete `--chart-*` values so JavaScript can use the same palette.
 
-Logs, raw output and the JSON editor use `--surface-code` and `--text-code` in both themes. The editor gutter uses `--surface-code-gutter`. Univer transforms CSV evidence tints for its own dark mode, so pass the fixed `--ut-mark-*` values defined in [lanmatrix-ut.css](app/static/css/lanmatrix-ut.css).
+Logs, raw output and the JSON editor intentionally stay dark in both themes by setting `color-scheme: dark` alongside an explicit `--surface-code` background, `--surface-code-gutter`, `--text-code` / `--text-code-muted`, and the fixed `--code-*` syntax/log palette (`--code-key`, `--code-string`, `--code-number`, `--code-keyword`, `--code-warn`, `--code-error`, `--code-fail`, `--code-pass`). Univer transforms CSV evidence tints for its own dark mode, so pass the fixed non-themed `--ut-mark-mismatch` and `--ut-mark-branch` values defined in [lanmatrix-ut.css](app/static/css/lanmatrix-ut.css).
 
 ## Typography
 
-Inter and JetBrains Mono are served as local, variable Latin WOFF2 subsets from [the fonts directory](app/static/fonts). CJK uses the system stack, including PingFang SC and Microsoft YaHei. Use `--font` for interface copy and `--mono` for code, test IDs and logs. Align comparable numbers with `tabular-nums`.
+Inter and JetBrains Mono are served as local, variable Latin WOFF2 subsets from [the fonts directory](app/static/fonts). CJK uses the system stack, including PingFang SC and Microsoft YaHei. Use `--font` for interface copy and `--mono` for code, test IDs, SQL/table views, keyboard caps and logs (do not repeat raw `ui-monospace` stacks in component rules). Align comparable numbers with `tabular-nums`.
 
 Use `--font-xs` for labels and metadata, `--font-sm` for dense tables, `--font-base` for body and normal controls, `--font-lg` for section titles, `--font-xl` for card metrics and `--font-page` for page headings and headline KPIs.
 
 ## Layout and Shape
 
-Prefer the shared 4px spacing scale. Use 6px corners on small tags and segments, 8px on controls, 12px on panels and dialogs, and pills on state labels. Use a circle for avatars and status dots. Keep the page heading, controls and main data in reading order. Give wide tables a local scroll region.
+Prefer the shared 4px spacing scale. Use `--radius-xs` (6px) on small tags, badges and segments, `--radius-sm` (8px) on controls, `--radius` (12px) on panels and dialogs, and `--radius-pill` (999px) on state labels and switches. Reserve `--radius-mark` (2px) strictly for compact data bars, remote-collaboration selection frames and cursor tags, and use `50%` circles for avatars and status dots. Keep the page heading, controls and main data in reading order. Give wide tables a local scroll region.
 
 ## Components
 

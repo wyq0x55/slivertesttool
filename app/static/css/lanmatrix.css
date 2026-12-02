@@ -5,7 +5,7 @@
 .lm-main { display: contents; max-width: 100%; padding: 0; }
 /* The .lm-card box itself is owned by design-system.css (PART 16). Only
    .lm-card's INNER form layout stays here. */
-.lm-card label { display: block; margin: 10px 0; font-size: 14px; font-weight: 600; }
+.lm-card label { display: block; margin: 10px 0; font-size: var(--font-base); font-weight: 600; }
 .lm-card label.lm-inline { font-weight: 500; }
 .lm-card input[type=text], .lm-card input[type=password], .lm-card input:not([type]),
 .lm-card input[type=search], .lm-card select, .lm-card textarea {
@@ -33,7 +33,7 @@
 html:has(.lm-editor), body:has(.lm-editor) { height: 100%; overflow: hidden; }
 
 /* Status line of the AI procedure generator on the 执行配置 settings page. */
-#lm-ai-status { margin: 0; padding: 4px 12px; font-size: 12px; }
+#lm-ai-status { margin: 0; padding: 4px 12px; font-size: var(--font-xs); }
 #lm-ai-status:empty { display: none; }
 
 /* Toolbar (fallback bar). Under the Univer engine its two groups are adopted
@@ -52,22 +52,22 @@ html:has(.lm-editor), body:has(.lm-editor) { height: 100%; overflow: hidden; }
 .lm-sheet-tabs[hidden] { display: none; }
 .lm-sheet-tab { padding: 6px 16px; border: 1px solid var(--border); border-bottom: none;
   border-radius: var(--radius-xs) var(--radius-xs) 0 0; background: var(--surface); color: var(--brand-text); cursor: pointer;
-  font-size: 13px; }
+  font-size: var(--font-sm); }
 .lm-sheet-tab.active { background: var(--surface); color: var(--text); font-weight: 600;
   box-shadow: inset 0 2px 0 var(--brand); }
 
 /* Footer slot: count + テスト区分 pager + dirty indicator. Default styling suits
    living INSIDE Univer's native footer (compact, transparent, on one line). The
    fallback grid reveals it as a thin bottom bar via .lm-footer-slot--bottom. */
-.lm-footer-slot { display: flex; gap: 8px; align-items: center; font-size: 12px;
+.lm-footer-slot { display: flex; gap: 8px; align-items: center; font-size: var(--font-xs);
   color: var(--brand-text); white-space: nowrap; padding: 0 10px; }
 .lm-footer-slot[hidden] { display: none; }
 .lm-footer-slot--bottom { padding: 6px 16px; background: var(--surface);
-  border-top: 1px solid var(--border); font-size: 13px; }
+  border-top: 1px solid var(--border); font-size: var(--font-sm); }
 .lm-book-pager { display: inline-flex; align-items: center; min-width: 0; }
 .lm-book-pager select { max-width: 240px; height: 22px; box-sizing: border-box;
-  padding: 0 4px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--surface); color: var(--text); font-size: 12px; }
+  padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-xs);
+  background: var(--surface); color: var(--text); font-size: var(--font-xs); }
 /* ── Pager adopted into Univer's native footer ─────────────────────────────
    Univer's <footer> renders each registered FOOTER component as a plain block
    sibling, so our pager <div.lm-univer-footerpager> dropped onto its own row
@@ -107,13 +107,13 @@ header[data-u-comp="headerbar"] > .lm-univer-tbslot--right .lm-tb-right { displa
 .lm-univer-tbslot .lm-tb-right { flex: 0 0 auto; }
 .lm-univer-tbslot .lm-tb-left { white-space: nowrap; height: 36px; }
 /* Shrink the adopted controls to fit the slim tab row. */
-.lm-univer-tbslot .btn { padding: 3px 10px; font-size: 12px; line-height: 1.4; }
-.lm-univer-tbslot #lm-proj-title { font-size: 13px; }
-.lm-univer-tbslot .pill { font-size: 11px; padding: 1px 6px; }
-.lm-univer-tbslot .lm-muted { font-size: 12px; }
+.lm-univer-tbslot .btn { padding: 3px 10px; font-size: var(--font-xs); line-height: 1.4; }
+.lm-univer-tbslot #lm-proj-title { font-size: var(--font-sm); }
+.lm-univer-tbslot .pill { font-size: var(--font-xs); padding: 1px 6px; }
+.lm-univer-tbslot .lm-muted { font-size: var(--font-xs); }
 button[data-u-command^="lm.menu."] {
   padding: 0 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -122,26 +122,26 @@ button[data-u-command^="lm.menu."] {
    merged into one small segmented box; the full label appears in a hover bubble
    so the footer stays tiny. */
 .lm-kubun { position: relative; display: inline-flex; align-items: center;
-  height: 22px; border: 1px solid var(--border); border-radius: 6px; overflow: visible;
+  height: 22px; border: 1px solid var(--border); border-radius: var(--radius-xs); overflow: visible;
   background: var(--surface); }
 .lm-kubun-arrow { width: 24px; height: 20px; border: none; background: transparent;
-  color: var(--brand-text); cursor: pointer; font-size: 14px; line-height: 1; padding: 0; }
+  color: var(--brand-text); cursor: pointer; font-size: var(--font-base); line-height: 1; padding: 0; }
 .lm-kubun-arrow:first-child { border-right: 1px solid var(--border); }
 .lm-kubun-arrow:last-child { border-left: 1px solid var(--border); }
 .lm-kubun-arrow:hover:not(:disabled) { background: var(--surface); color: var(--text); }
 .lm-kubun-arrow:disabled { opacity: .35; cursor: default; }
-.lm-kubun-cur { padding: 0 8px; font-size: 12px; color: var(--text); white-space: nowrap; }
+.lm-kubun-cur { padding: 0 8px; font-size: var(--font-xs); color: var(--text); white-space: nowrap; }
 .lm-kubun-bubble { position: absolute; bottom: 100%; right: 0; margin-bottom: 6px;
-  background: var(--text); color: var(--surface); font-size: 12px; line-height: 1.4;
-  padding: 4px 8px; border-radius: 6px; white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(16,25,43,.28); opacity: 0; pointer-events: none;
+  background: var(--text); color: var(--surface); font-size: var(--font-xs); line-height: 1.4;
+  padding: 4px 8px; border-radius: var(--radius-xs); white-space: nowrap;
+  box-shadow: var(--shadow-md); opacity: 0; pointer-events: none;
   transition: opacity .12s ease; z-index: 50; }
 .lm-kubun:hover .lm-kubun-bubble { opacity: 1; }
 
 /* Toolbar background follows the theme token (auto-adapts to dark via [data-theme]). */
 
 .lm-grid { border-collapse: collapse; width: max-content; min-width: 100%; }
-.lm-grid th, .lm-grid td { border: 1px solid var(--border); padding: 4px 8px; font-size: 13px;
+.lm-grid th, .lm-grid td { border: 1px solid var(--border); padding: 4px 8px; font-size: var(--font-sm);
   min-width: 120px; max-width: 340px; vertical-align: top; }
 .lm-grid thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; white-space: nowrap; }
 .lm-grid .lm-selcol { min-width: 30px; width: 30px; text-align: center; background: var(--surface);
@@ -160,8 +160,8 @@ button[data-u-command^="lm.menu."] {
 .lm-saved { background: var(--ok-soft); }
 .lm-cell-error { background: var(--danger-soft); box-shadow: inset 0 0 0 2px var(--danger); }
 /* In-cell editors for typed fields (single/multi select, boolean, date). */
-.lm-cell-control { width: 100%; min-width: 90px; border: 1px solid var(--border); border-radius: 4px;
-  padding: 2px 4px; font-size: 13px; background: var(--surface); box-sizing: border-box; }
+.lm-cell-control { width: 100%; min-width: 90px; border: 1px solid var(--border); border-radius: var(--radius-xs);
+  padding: 2px 4px; font-size: var(--font-sm); background: var(--surface); box-sizing: border-box; }
 .lm-cell-control:focus { outline: 2px solid var(--brand); }
 select.lm-cell-control[multiple] { min-height: 46px; }
 
@@ -169,15 +169,15 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-toolbar { display: flex; align-items: center; gap: 8px; margin: 8px 0 10px; }
 .lm-queue-toolbar input[type=search] { flex: 1; margin: 0; }
 .lm-queue-toolbar .lm-muted { margin-left: auto; white-space: nowrap; }
-.lm-queue-list { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.lm-queue-list { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .lm-queue-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-weight: 500; }
 .lm-queue-row:last-child { border-bottom: none; }
 .lm-queue-row:hover { background: var(--brand-soft); }
 .lm-queue-row input[type=checkbox] { margin-top: 3px; }
 .lm-queue-row .lm-queue-tid { font-family: var(--mono); color: var(--brand-text); font-weight: 600; }
-.lm-queue-row .lm-queue-desc { color: var(--text-2); font-size: 13px; }
-.lm-queue-res { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 3px;
-  font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: middle; color: var(--text); }
+.lm-queue-row .lm-queue-desc { color: var(--text-2); font-size: var(--font-sm); }
+.lm-queue-res { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: var(--radius-xs);
+  font-size: var(--font-xs); font-weight: 600; line-height: 18px; vertical-align: middle; color: var(--text); }
 .lm-queue-res-nottested { background: var(--surface); color: var(--text-3); }
 .lm-queue-res-passed { background: var(--ok-soft); }
 .lm-queue-res-failed { background: var(--danger-soft); }
@@ -187,24 +187,24 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-result-pick select, .lm-queue-prio-pick select { padding: 4px 6px; }
 .lm-queue-empty { padding: 24px 12px; text-align: center; color: var(--text-3); }
 .lm-import-summary { margin-top: 12px; max-height: 300px; overflow: auto; }
-.lm-extract-io { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 6px; }
+.lm-extract-io { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius-xs); }
 .lm-extract-io > p { margin: 0 0 8px; }
 .lm-extract-io-src { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-.lm-preview th, .lm-preview td { font-size: 12px; padding: 3px 6px; }
+.lm-preview th, .lm-preview td { font-size: var(--font-xs); padding: 3px 6px; }
 .lm-preview tr.lm-err td { background: var(--danger-soft); }
 
 /* Toast */
 .lm-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  padding: 10px 18px; border-radius: 8px; color: #fff; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
-.lm-toast .btn { margin-left: 10px; background: rgba(255,255,255,.2); color: #fff; border-color: rgba(255,255,255,.5); }
+  padding: 10px 18px; border-radius: var(--radius-sm); color: var(--text-on-solid); z-index: 50; box-shadow: var(--shadow-lg); }
+.lm-toast .btn { margin-left: 10px; background: rgba(255,255,255,.2); color: var(--text-on-solid); border-color: rgba(255,255,255,.5); }
 
 /* --- Row operations toolbar + context menu (v2.9.0) ------------------- */
 /* .btn[disabled] now lives with the rest of .btn in design-system.css. */
 #lm-sel-info { margin-left: 6px; font-weight: 600; color: var(--brand-text); }
 
 .lm-ctxmenu { position: fixed; z-index: 1000; margin: 0; padding: 4px 0; list-style: none;
-  min-width: 168px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: 0 10px 32px rgba(20,40,80,.22); font-size: 13px; }
+  min-width: 168px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg); font-size: var(--font-sm); }
 .lm-ctxmenu li { padding: 7px 16px; cursor: pointer; white-space: nowrap; }
 .lm-ctxmenu li:hover { background: var(--surface-2); }
 .lm-ctxmenu li.lm-disabled { color: var(--text-3); cursor: not-allowed; background: none; }
@@ -225,13 +225,13 @@ select.lm-cell-control[multiple] { min-height: 46px; }
   padding: 0; background: transparent; z-index: 1001; }
 .lm-steps-drawer-card { display: flex; flex-direction: column; width: 100%;
   height: 64dvh; box-sizing: border-box; background: var(--surface); padding: 12px 16px;
-  border-top: 1px solid var(--border); border-radius: 12px 12px 0 0;
-  box-shadow: 0 -12px 40px rgba(0,0,0,.28); overflow: hidden; }
+  border-top: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: var(--shadow-floating); overflow: hidden; }
 .lm-steps-drawer-full { top: 0; }
 .lm-steps-drawer-full .lm-steps-drawer-card { height: 100dvh; border-radius: 0; }
 .lm-steps-drawer-head { display: flex; align-items: center;
   justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.lm-steps-drawer-head h3 { margin: 0; font-size: 15px; color: var(--text-2); }
+.lm-steps-drawer-head h3 { margin: 0; font-size: var(--font-lg); color: var(--text-2); }
 #lm-steps-task-status { margin-left: 8px; vertical-align: middle; }
 .lm-steps-drawer-main { flex: 1; display: flex; min-height: 0; gap: 10px;
   overflow: hidden; }
@@ -240,7 +240,7 @@ select.lm-cell-control[multiple] { min-height: 46px; }
    child that height is the cross axis and overflowed the drawer, clipping
    Univer's bottom (sheet-tab) bar. Fill the row's height instead. */
 .lm-steps-drawer-main > .lm-univer-steps-host { height: 100% !important; }
-.lm-steps-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35);
+.lm-steps-backdrop { position: fixed; inset: 0; background: var(--backdrop);
   z-index: 1000; }
 
 /* Collapsible Reference Panel: a width-draggable right dock in the steps drawer
@@ -258,18 +258,18 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 .lm-refpanel-inner { flex: 1; min-width: 0; min-height: 0; display: flex;
   flex-direction: column; overflow: hidden; border: 1px solid var(--border);
-  border-radius: 8px; background: var(--surface); }
+  border-radius: var(--radius-sm); background: var(--surface); }
 .lm-refpanel-tabbar { display: flex; align-items: center; gap: 6px; padding: 6px;
   border-bottom: 1px solid var(--border); background: var(--surface); }
 /* The tablist wraps the tabs only; the spacer and the ✕ stay its siblings. */
 .lm-refpanel-tabs { display: flex; align-items: center; gap: 6px; }
-.lm-refpanel-tab { padding: 5px 10px; color: var(--text-2); border: 1px solid var(--border-strong); border-radius: 6px;
-  background: var(--surface); cursor: pointer; font: inherit; font-size: 12px; }
-.lm-refpanel-tab.is-on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.lm-refpanel-tab { padding: 5px 10px; color: var(--text-2); border: 1px solid var(--border-strong); border-radius: var(--radius-xs);
+  background: var(--surface); cursor: pointer; font: inherit; font-size: var(--font-xs); }
+.lm-refpanel-tab.is-on { background: var(--brand); color: var(--text-on-brand); border-color: var(--brand); }
 .lm-refpanel-sp { flex: 1; }
 .lm-refpanel-collapse { width: 26px; height: 26px; line-height: 1; color: var(--text-2);
-  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); cursor: pointer;
-  font: inherit; font-size: 12px; }
+  border: 1px solid var(--border-strong); border-radius: var(--radius-xs); background: var(--surface); cursor: pointer;
+  font: inherit; font-size: var(--font-xs); }
 .lm-refpanel-collapse:hover { background: var(--brand-soft); border-color: var(--brand); }
 .lm-refpanel-panes { flex: 1; min-height: 0; display: flex; }
 .lm-refpanel-pane { flex: 1; min-width: 0; min-height: 0; display: flex;
@@ -280,7 +280,7 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
   background: transparent; }
 .lm-refpanel-json { padding: 8px; gap: 6px; }
 .lm-steps-json-hintbar { flex: 0 0 auto; }
-.lm-steps-json-hint { font-size: 12px; }
+.lm-steps-json-hint { font-size: var(--font-xs); }
 .lm-steps-json-body { flex: 1; min-height: 0; border: 1px solid var(--border);
   border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-code); }
 .lm-steps-json-body:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
@@ -301,11 +301,11 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 .lm-ce-hl { pointer-events: none; overflow: hidden; z-index: 1;
   color: var(--text-code); }
 .lm-ce-ta { z-index: 2; resize: none; background: transparent;
-  color: transparent; caret-color: #ffffff; outline: none; }
-.lm-ce-key   { color: #9cdcfe; }
-.lm-ce-str   { color: #ce9178; }
-.lm-ce-num   { color: #b5cea8; }
-.lm-ce-kw    { color: #569cd6; }
+  color: transparent; caret-color: var(--text-on-solid); outline: none; }
+.lm-ce-key   { color: var(--code-key); }
+.lm-ce-str   { color: var(--code-string); }
+.lm-ce-num   { color: var(--code-number); }
+.lm-ce-kw    { color: var(--code-keyword); }
 .lm-ce-punct { color: var(--text-code); }
 #lm-steps-json-error { margin-top: 8px; }
 #lm-steps-json-error:empty { margin-top: 0; margin-bottom: 0; padding: 0; border-radius: 0; background: transparent; }
@@ -316,53 +316,53 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 /* Lib/Const reference search panel (docked right of the steps grid). */
 #lm-steps-ref-toggle.is-on { background: var(--brand-soft); border-color: var(--brand); }
 .lm-ref-panel { flex: 0 0 300px; display: flex; flex-direction: column;
-  min-height: 0; border: 1px solid var(--border); border-radius: 8px;
+  min-height: 0; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--surface); overflow: hidden; }
 .lm-ref-panel[hidden] { display: none; }
 .lm-ref-head { padding: 8px; border-bottom: 1px solid var(--border); }
 .lm-ref-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
 .lm-ref-tab { flex: 1; color: var(--text-2); padding: 5px 8px; border: 1px solid var(--border-strong);
-  border-radius: 6px; background: var(--surface); cursor: pointer; font: inherit;
-  font-size: 12px; }
-.lm-ref-tab.is-on { background: var(--brand); color: #fff; border-color: var(--brand); }
-.lm-ref-search { width: 100%; box-sizing: border-box; font-size: 13px; }
+  border-radius: var(--radius-xs); background: var(--surface); cursor: pointer; font: inherit;
+  font-size: var(--font-xs); }
+.lm-ref-tab.is-on { background: var(--brand); color: var(--text-on-brand); border-color: var(--brand); }
+.lm-ref-search { width: 100%; box-sizing: border-box; font-size: var(--font-sm); }
 .lm-ref-toolbar { display: flex; align-items: center; justify-content: space-between;
   gap: 6px; margin-top: 4px; }
-.lm-ref-count { font-size: 11px; text-align: right; flex: 1; }
+.lm-ref-count { font-size: var(--font-xs); text-align: right; flex: 1; }
 .lm-ref-addbtn { flex: 0 0 auto; }
-.lm-ref-addbtn.is-on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.lm-ref-addbtn.is-on { background: var(--brand); color: var(--text-on-brand); border-color: var(--brand); }
 .lm-ref-add { display: flex; flex-direction: column; gap: 5px; margin-top: 6px;
-  padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--brand-soft); }
+  padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--brand-soft); }
 .lm-ref-add[hidden] { display: none; }
-.lm-ref-addrow { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.lm-ref-addrow { display: flex; align-items: center; gap: 6px; font-size: var(--font-xs); }
 .lm-ref-addrow > span { flex: 0 0 56px; color: var(--text-2); }
-.lm-ref-addrow > input { flex: 1; box-sizing: border-box; font-size: 12px; }
-.lm-ref-adderr { font-size: 11px; }
+.lm-ref-addrow > input { flex: 1; box-sizing: border-box; font-size: var(--font-xs); }
+.lm-ref-adderr { font-size: var(--font-xs); }
 .lm-ref-adderr[hidden] { display: none; }
 .lm-ref-addactions { display: flex; gap: 6px; justify-content: flex-end; }
 .lm-ref-list { flex: 1; overflow: auto; padding: 6px; background: var(--bg); }
 .lm-ref-item { padding: 6px 8px; margin-bottom: 5px; border: 1px solid var(--border);
-  border-radius: 6px; background: var(--surface); cursor: pointer; transition: background .12s; }
+  border-radius: var(--radius-xs); background: var(--surface); cursor: pointer; transition: background .12s; }
 .lm-ref-item:hover { background: var(--brand-soft); border-color: var(--brand); }
 .lm-ref-item.is-copied { background: var(--ok-soft); border-color: var(--ok); }
 .lm-ref-item.is-copyfail { background: var(--danger-soft); border-color: var(--danger); }
 .lm-ref-title { display: flex; color: var(--text-2); justify-content: space-between; align-items: center;
-  gap: 8px; font-weight: 600; font-size: 13px; word-break: break-all; }
-.lm-ref-copy { flex: 0 0 auto; font-weight: 400; font-size: 11px; color: var(--brand-text); }
-.lm-ref-sub { font-size: 12px; color: var(--text-2); margin-top: 2px; word-break: break-all; }
-.lm-ref-note { font-size: 11px; color: var(--text-3); margin-top: 2px;
+  gap: 8px; font-weight: 600; font-size: var(--font-sm); word-break: break-all; }
+.lm-ref-copy { flex: 0 0 auto; font-weight: 400; font-size: var(--font-xs); color: var(--brand-text); }
+.lm-ref-sub { font-size: var(--font-xs); color: var(--text-2); margin-top: 2px; word-break: break-all; }
+.lm-ref-note { font-size: var(--font-xs); color: var(--text-3); margin-top: 2px;
   white-space: pre-wrap; word-break: break-word; }
-.lm-ref-empty { padding: 16px 8px; text-align: center; font-size: 12px; }
-.lm-ref-hint { padding: 6px 8px; border-top: 1px solid var(--border); font-size: 11px;
+.lm-ref-empty { padding: 16px 8px; text-align: center; font-size: var(--font-xs); }
+.lm-ref-hint { padding: 6px 8px; border-top: 1px solid var(--border); font-size: var(--font-xs);
   text-align: center; }
 #lm-steps-body { width: 100%; }
 /* Shown while the Univer bundle loads, instead of the built-in tables that
    would be replaced a moment later. */
 .lm-steps-loading { display: flex; align-items: center; justify-content: center; min-height: 240px;
-  color: var(--text-3); font-size: 13px; }
+  color: var(--text-3); font-size: var(--font-sm); }
 .lm-univer-steps-host { width: 100%; height: 100%; min-height: 320px; }
 .lm-steps-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#lm-steps-body h4 { margin: 14px 0 6px; font-size: 14px; }
+#lm-steps-body h4 { margin: 14px 0 6px; font-size: var(--font-base); }
 .lm-se-block { margin-bottom: 8px; }
 .lm-se-table { width: auto; min-width: 420px; }
 .lm-se-table td, .lm-se-table th { padding: 2px 6px; }
@@ -390,8 +390,8 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 /* Field-config drag reorder handle */
 .lm-drag-handle {
   display: inline-block; cursor: grab; user-select: none;
-  padding: 2px 6px; color: var(--text-3); font-size: 15px; line-height: 1;
-  border-radius: 4px;
+  padding: 2px 6px; color: var(--text-3); font-size: var(--font-lg); line-height: 1;
+  border-radius: var(--radius-xs);
 }
 .lm-drag-handle:hover { background: var(--surface-2); color: var(--text-2); }
 .lm-drag-handle:active { cursor: grabbing; }
@@ -403,36 +403,36 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-db-body { flex: 1; overflow: auto; padding: 16px; display: grid;
   grid-template-columns: minmax(320px, 420px) 1fr; gap: 18px; align-items: start; }
 .lm-db-body h2,
-.lm-db-body h3 { margin: 4px 0 8px; font-size: 15px; }
+.lm-db-body h3 { margin: 4px 0 8px; font-size: var(--font-lg); }
 .lm-db-overview, .lm-db-console { background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; padding: 14px 16px; }
+  border-radius: var(--radius); padding: 14px 16px; }
 .lm-db-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-bottom: 16px; }
-.lm-db-kv { display: flex; flex-direction: column; font-size: 13px; }
-.lm-db-kv > span { color: var(--text-3); font-size: 12px; }
+.lm-db-kv { display: flex; flex-direction: column; font-size: var(--font-sm); }
+.lm-db-kv > span { color: var(--text-3); font-size: var(--font-xs); }
 .lm-db-kv > b { word-break: break-all; }
 .lm-db-kv-wide { grid-column: 1 / -1; }
 .lm-db-tables-wrap { max-height: 420px; overflow: auto; }
 .lm-db-tables th.num, .lm-db-tables td.num { text-align: right; }
-.lm-db-tables .lm-db-tname { font-family: ui-monospace, Menlo, Consolas, monospace; }
-.lm-db-ro { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.lm-db-tables .lm-db-tname { font-family: var(--mono); }
+.lm-db-ro { font-size: var(--font-sm); color: var(--text-2); display: flex; align-items: center; gap: 6px; }
 .lm-db-sql { width: 100%; min-height: 120px; box-sizing: border-box; resize: vertical;
-  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5;
-  border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  font-family: var(--mono); font-size: var(--font-sm); line-height: 1.5;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
 .lm-db-sql:focus { outline: 2px solid var(--brand); }
-.lm-db-write-warn { margin-top: 8px; padding: 8px 12px; border-radius: 6px;
-  background: var(--warn-soft); color: var(--warn-text); font-size: 13px; }
-.lm-db-result-meta { margin: 10px 0 6px; font-size: 13px; }
-.lm-db-result-wrap { max-height: 460px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
-.lm-db-result { font-size: 13px; }
-.lm-db-result th, .lm-db-result td { white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.lm-db-write-warn { margin-top: 8px; padding: 8px 12px; border-radius: var(--radius-xs);
+  background: var(--warn-soft); color: var(--warn-text); font-size: var(--font-sm); }
+.lm-db-result-meta { margin: 10px 0 6px; font-size: var(--font-sm); }
+.lm-db-result-wrap { max-height: 460px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lm-db-result { font-size: var(--font-sm); }
+.lm-db-result th, .lm-db-result td { white-space: nowrap; font-family: var(--mono); }
 .lm-db-result thead th { position: sticky; top: 0; z-index: 1; }
 .lm-null { color: var(--text-3); font-style: italic; }
 @media (max-width: 980px) { .lm-db-body { grid-template-columns: 1fr; } }
 
 /* --- DB admin: tabs + no-SQL table browser (v2.11.0) ----------------- */
 .lm-db-tab { border: 1px solid var(--border); background: var(--surface); color: var(--brand-text);
-  padding: 5px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
-.lm-db-tab.is-active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  padding: 5px 14px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-sm); }
+.lm-db-tab.is-active { background: var(--brand); color: var(--text-on-brand); border-color: var(--brand); }
 .lm-db-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lm-db-pane[hidden] { display: none; }
 /* The console pane carries BOTH .lm-db-body (2-col grid: 连接概览 | SQL 控制台)
@@ -448,25 +448,25 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-db-browser { flex: 1; display: grid; grid-template-columns: 240px 1fr;
   gap: 0; min-height: 0; overflow: hidden; }
 .lm-db-tablelist { border-right: 1px solid var(--border); background: var(--surface); overflow: auto; }
-.lm-db-tablelist-head { padding: 10px 14px; font-weight: 600; font-size: 13px;
+.lm-db-tablelist-head { padding: 10px 14px; font-weight: 600; font-size: var(--font-sm);
   color: var(--text-2); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-2); }
 .lm-db-tablelist ul { list-style: none; margin: 0; padding: 0; }
 .lm-db-tnav-btn { width: 100%; display: flex; justify-content: space-between; align-items: center;
   gap: 8px; border: none; background: none; padding: 8px 14px; cursor: pointer; text-align: left;
-  font-size: 13px; border-bottom: 1px solid var(--border); }
+  font-size: var(--font-sm); border-bottom: 1px solid var(--border); }
 .lm-db-tnav-btn:hover { background: var(--brand-soft); }
 .lm-db-tnav-btn.is-active { background: var(--brand-soft); font-weight: 600; }
-.lm-db-tnav-name { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
-.lm-db-tnav-rows { color: var(--text-3); font-size: 12px; }
+.lm-db-tnav-name { font-family: var(--mono); word-break: break-all; }
+.lm-db-tnav-rows { color: var(--text-3); font-size: var(--font-xs); }
 
 .lm-db-tableview { display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 12px 16px; }
 .lm-db-tableview-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-.lm-db-tv-name { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; }
+.lm-db-tv-name { font-family: var(--mono); font-size: var(--font-lg); }
 .lm-db-tv-actions { margin-left: auto; }
-.lm-db-grid-wrap { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
-.lm-db-grid { font-size: 13px; }
+.lm-db-grid-wrap { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lm-db-grid { font-size: var(--font-sm); }
 .lm-db-grid th, .lm-db-grid td { white-space: nowrap; max-width: 320px; overflow: hidden;
-  text-overflow: ellipsis; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  text-overflow: ellipsis; font-family: var(--mono); }
 .lm-db-grid thead th { position: sticky; top: 0; z-index: 1; }
 /* Sortable headers: a native <button> fills the <th> so the whole cell is the
    target, while the <th> itself stays non-interactive. The button supplies the
@@ -490,10 +490,10 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 
 .lm-db-row-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px;
   max-height: 60dvh; overflow: auto; }
-.lm-db-field-row { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.lm-db-field-row { display: flex; flex-direction: column; gap: 4px; font-size: var(--font-sm); }
 .lm-db-field-label { display: flex; flex-direction: column; }
-.lm-db-field-label em { color: var(--brand-text); font-style: normal; font-size: 11px; }
-.lm-db-field { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.lm-db-field-label em { color: var(--brand-text); font-style: normal; font-size: var(--font-xs); }
+.lm-db-field { width: 100%; box-sizing: border-box; font-family: var(--mono); }
 .lm-db-field-ta { min-height: 56px; resize: vertical; }
 .lm-db-field:disabled { background: var(--surface); color: var(--brand-text); }
 @media (max-width: 720px) { .lm-db-row-form { grid-template-columns: 1fr; } }
@@ -509,22 +509,22 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 /* Task-status badges retired -> `.st-*` in design-system.css. This block was
    already dead: design-system.css loads later at equal specificity, so these
    colours never reached the screen. */
-.lm-cell-time code { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.lm-cell-time code { font-size: var(--font-xs); color: var(--text-2); white-space: nowrap; }
 
 /* Filter bar (used by audit & dashboard version compare). */
 .lm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Matches every text-ish input, not just [type=text]: the audit filter bar uses
    search/number/date, which the old selector skipped, leaving them unstyled. */
 .lm-filters select, .lm-filters input:not([type="checkbox"]):not([type="radio"]) {
-  height: 30px; padding: 2px 8px; font-size: 13px; border: 1px solid var(--border);
-  border-radius: 6px; background: var(--surface); color: var(--text); }
+  height: 30px; padding: 2px 8px; font-size: var(--font-sm); border: 1px solid var(--border);
+  border-radius: var(--radius-xs); background: var(--surface); color: var(--text); }
 .lm-filters input:not([type="checkbox"]):not([type="radio"]) { width: 150px; }
 .lm-filters input[type="number"] { width: 100px; }
 .lm-filters input[type="date"] { width: 140px; }
 .lm-filters select { max-width: 140px; }
 /* Label-above-control grouping used by the audit filter bar. */
 .lm-filter { display: flex; flex-direction: column; gap: 3px; }
-.lm-filter > label { font-size: 12px; color: var(--text-3); }
+.lm-filter > label { font-size: var(--font-xs); color: var(--text-3); }
 .lm-filter-actions { flex-direction: row; align-items: flex-end; align-self: flex-end; gap: 8px; }
 .lm-more-wrap { display: flex; justify-content: center; padding: 12px 0; }
 @media (max-width: 720px) {
@@ -535,9 +535,9 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 /* Upload test-id checklist & member role selector. */
 .lm-checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 4px 12px; margin: 10px 0; max-height: 320px; overflow: auto;
-  border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-.lm-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
-.lm-role-sel { font-size: 13px; padding: 3px 6px; }
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
+.lm-check { display: inline-flex; gap: 6px; align-items: center; font-size: var(--font-sm); }
+.lm-role-sel { font-size: var(--font-sm); padding: 3px 6px; }
 
 /* Real-time collaboration badge states (editor toolbar). The offline state is
    made unmistakable so a dropped socket is never masked by a stale peer count. */
@@ -555,15 +555,15 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-collab-members { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; }
 .lm-collab-avatar {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 50%; color: #fff;
-  font-size: 11px; font-weight: 600; line-height: 1; user-select: none;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .8);
+  width: 22px; height: 22px; border-radius: 50%; color: var(--text-on-solid);
+  font-size: var(--font-xs); font-weight: 600; line-height: 1; user-select: none;
+  box-shadow: 0 0 0 1px var(--surface);
 }
 .lm-collab-avatar-self { box-shadow: 0 0 0 2px var(--brand); }
 .lm-collab-avatar-badge {
-  position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px;
-  padding: 0 2px; border-radius: 7px; background: var(--text); color: var(--surface);
-  font-size: 9px; font-style: normal; font-weight: 700; line-height: 13px;
+  position: absolute; right: -3px; bottom: -3px; min-width: 15px; height: 15px;
+  padding: 0 3px; border-radius: var(--radius-pill); background: var(--text); color: var(--surface);
+  font-size: var(--font-xs); font-style: normal; font-weight: 700; line-height: 15px;
   text-align: center; box-shadow: 0 0 0 1px var(--surface);
 }
 
@@ -581,7 +581,7 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
   position: absolute; pointer-events: none; box-sizing: border-box;
   border: 2px solid var(--lm-collab-color, var(--text-3));
   background: color-mix(in srgb, var(--lm-collab-color, var(--text-3)) 8%, transparent);
-  border-radius: 2px;
+  border-radius: var(--radius-mark);
 }
 .lm-collab-cursor-row {
   background: color-mix(in srgb, var(--lm-collab-color, var(--text-3)) 6%, transparent);
@@ -593,14 +593,14 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
   position: absolute; pointer-events: none; box-sizing: border-box;
   border: 1.5px solid var(--lm-collab-color, var(--text-3));
   background: color-mix(in srgb, var(--lm-collab-color, var(--text-3)) 5%, transparent);
-  border-radius: 1px;
+  border-radius: var(--radius-mark);
 }
 .lm-collab-cursor-tag {
-  position: absolute; top: -16px; left: -2px; max-width: 140px;
-  padding: 1px 5px; border-radius: 3px 3px 3px 0;
-  background: var(--lm-collab-color, var(--text-3)); color: #fff;
-  font-size: 10px; line-height: 14px; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+  position: absolute; top: -18px; left: -2px; max-width: 140px;
+  padding: 1px 5px; border-radius: var(--radius-mark) var(--radius-mark) var(--radius-mark) 0;
+  background: var(--lm-collab-color, var(--text-3)); color: var(--text-on-solid);
+  font-size: var(--font-xs); line-height: 1.4; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; box-shadow: var(--shadow-sm);
 }
 
 /* Server-rejected cell mark (Phase 2, design §12.2): a cell whose value failed
@@ -643,7 +643,7 @@ dialog.lm-modal[open] {
   justify-content: center;
 }
 dialog.lm-modal::backdrop {
-  background: rgba(10, 12, 16, 0.5);
+  background: var(--backdrop);
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -666,7 +666,7 @@ dialog.lm-modal::backdrop {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
 }
-.lm-modal-head h3 { margin: 0; font-size: 15px; flex: 1; }
+.lm-modal-head h3 { margin: 0; font-size: var(--font-lg); flex: 1; }
 .lm-modal-head #lm-sbs-title { color: var(--brand-text); font-weight: 400; }
 .lm-modal-foot {
   display: flex;
@@ -691,7 +691,7 @@ dialog.lm-modal::backdrop {
   min-height: 0;
   border: 1px solid var(--border);
   margin: 10px 0 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .lm-sbs-editor:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
@@ -701,12 +701,12 @@ dialog.lm-modal::backdrop {
   border: 0;
   resize: none;
   padding: 8px 10px;
-  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--font-sm)/1.5 var(--mono);
   outline: none;
 }
 .lm-sbs-status {
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   color: var(--brand-text);
   min-height: 20px;
 }
@@ -722,8 +722,8 @@ dialog.lm-modal::backdrop {
   padding: 8px 10px;
   background: var(--warn-soft);
   border: 1px solid var(--warn-soft);
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-sm);
 }
 .lm-sbs-conflict[hidden] { display: none; }
 .lm-sbs-history {
@@ -736,7 +736,7 @@ dialog.lm-modal::backdrop {
 }
 .lm-sbs-history-head {
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 600;
   border-bottom: 1px solid var(--border);
 }
@@ -753,17 +753,17 @@ dialog.lm-modal::backdrop {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
 .lm-sbs-rev:hover { background: var(--surface-2); }
 .lm-sbs-rev-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.lm-sbs-rev-time { font-size: 12px; }
-.lm-sbs-rev-size { font-size: 11px; color: var(--text-3); }
+.lm-sbs-rev-time { font-size: var(--font-xs); }
+.lm-sbs-rev-size { font-size: var(--font-xs); color: var(--text-3); }
 .lm-sbs-rev-cur {
-  font-size: 11px;
+  font-size: var(--font-xs);
   color: var(--ok-text);
   background: var(--ok-soft);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 0 5px;
 }
 .lm-sbs-rev-act { display: flex; gap: 4px; }
@@ -813,7 +813,7 @@ dialog.lm-modal::backdrop {
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-md);
-  font-size: 13px;
+  font-size: var(--font-sm);
   font-weight: 600;
   line-height: 1.4;
   text-decoration: none;
