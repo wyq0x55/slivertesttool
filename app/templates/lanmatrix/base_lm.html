@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-review.css') }}">
   {% block styles %}{% endblock %}
 </head>
-<body class="lm-body{% if user %} lm-has-side{% endif %}">
+<body>
 {% if user %}
   {# First focusable element on every signed-in page: keyboard users land here
      before the sidebar/topbar and can jump straight into <main>. Inside this

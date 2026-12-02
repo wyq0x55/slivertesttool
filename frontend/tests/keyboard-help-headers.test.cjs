@@ -228,7 +228,7 @@ test("the help-table body-cell rules also cover row headers", () => {
   assertBodyMatching(shared, /padding:\s*6px 10px 6px 0\s*;/, "with the td padding");
   assertBodyMatching(shared, /vertical-align:\s*top\s*;/, "with the td vertical alignment");
   assertBodyMatching(shared, /font-size:\s*13px\s*;/, "with the td font size");
-  assertBodyMatching(shared, /border-bottom:\s*1px solid var\(--line\)\s*;/, "with the td border");
+  assertBodyMatching(shared, /border-bottom:\s*1px solid var\(--border\)\s*;/, "with the td border");
 
   assertBodyMatching(bodiesFor(designSystem, "\\.lm-help-table\\s+td"), /padding:\s*6px 10px 6px 0\s*;/, "still targeting td");
 

@@ -1,21 +1,10 @@
 /* LAN Test Matrix editor styles — self-contained, no external CSS needed. */
-.lm-body { background: var(--surface); color: var(--text); }
-.lm-navbar { background: var(--brand); }
-.lm-navbar .brand, .lm-navbar .nav-links a { color: var(--brand-soft); }
-.lm-user { color: var(--brand-text); margin-left: 12px; }
 /* <main> landmark wrapper around the page content. display:contents keeps it
    transparent to layout, so the editor / list pages lay out exactly as before
    while still exposing a single main landmark for a11y. */
 .lm-main { display: contents; max-width: 100%; padding: 0; }
-
-/* Global shell: the left rail (base_lm.html) sits beside the page content. Only
-   applied when logged in (login/register keep the plain centered layout). */
-.lm-has-side { display: flex; align-items: stretch; min-height: 100dvh; }
-.lm-has-side .lm-main { flex: 1; min-width: 0; }
-
-.lm-page { max-width: 1180px; margin: 24px auto; padding: 0 16px; }
-/* .lm-page-head and the .lm-card box itself are owned by design-system.css
-   (PART 16 / 16b). Only .lm-card's INNER form layout stays here. */
+/* The .lm-card box itself is owned by design-system.css (PART 16). Only
+   .lm-card's INNER form layout stays here. */
 .lm-card label { display: block; margin: 10px 0; font-size: 14px; font-weight: 600; }
 .lm-card label.lm-inline { font-weight: 500; }
 .lm-card input[type=text], .lm-card input[type=password], .lm-card input:not([type]),
@@ -34,14 +23,6 @@
    borders, and defined no-op hovers. Do not re-add them here. The badge pair
    (lm-badge / lm-status-*) went further and was retired outright in Phase 8;
    the surviving vocabulary is .pill / .st-* (design-system.css PART 4). */
-.lm-inline-note { font-size: 12px; color: var(--text-3); }
-
-/* Login */
-.lm-login-wrap { display: flex; justify-content: center; align-items: center; min-height: 70dvh; }
-.lm-login-card { width: 340px; }
-.lm-login-card h2 { margin: 0 0 4px; }
-.lm-login-alt { margin: 12px 0 0; text-align: center; }
-
 /* Editor — single column filling the main area (the global rail is beside it,
    there is no top navbar anymore, so it uses the full viewport height). */
 .lm-editor { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
@@ -153,9 +134,6 @@ button[data-u-command^="lm.menu."] {
   transition: opacity .12s ease; z-index: 50; }
 .lm-kubun:hover .lm-kubun-bubble { opacity: 1; }
 
-.lm-statusbar { display: flex; gap: 16px; align-items: center; padding: 6px 16px;
-  background: var(--surface); border-top: 1px solid var(--border); font-size: 13px; }
-
 /* Toolbar background follows the theme token (auto-adapts to dark via [data-theme]). */
 
 .lm-grid { border-collapse: collapse; width: max-content; min-width: 100%; }
@@ -188,7 +166,7 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-toolbar input[type=search] { flex: 1; margin: 0; }
 .lm-queue-toolbar .lm-muted { margin-left: auto; white-space: nowrap; }
 .lm-queue-list { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
-.lm-queue-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--surface); cursor: pointer; font-weight: 500; }
+.lm-queue-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-weight: 500; }
 .lm-queue-row:last-child { border-bottom: none; }
 .lm-queue-row:hover { background: var(--brand-soft); }
 .lm-queue-row input[type=checkbox] { margin-top: 3px; }
@@ -203,10 +181,9 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-res-cancelled { background: var(--surface-2); }
 .lm-queue-res-other { background: var(--brand-soft); }
 .lm-queue-result-pick select, .lm-queue-prio-pick select { padding: 4px 6px; }
-.lm-queue-empty { padding: 24px 12px; text-align: center; color: var(--border-strong); }
-.lm-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-.lm-batch-preview, .lm-import-summary { margin-top: 12px; max-height: 300px; overflow: auto; }
-.lm-extract-io { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border, var(--border)); border-radius: 6px; }
+.lm-queue-empty { padding: 24px 12px; text-align: center; color: var(--text-3); }
+.lm-import-summary { margin-top: 12px; max-height: 300px; overflow: auto; }
+.lm-extract-io { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 6px; }
 .lm-extract-io > p { margin: 0 0 8px; }
 .lm-extract-io-src { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .lm-preview th, .lm-preview td { font-size: 12px; padding: 3px 6px; }
@@ -214,14 +191,12 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 
 /* Toast */
 .lm-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  padding: 10px 18px; border-radius: 8px; color: var(--surface); z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+  padding: 10px 18px; border-radius: 8px; color: #fff; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
 .lm-toast.lm-ok { background: var(--ok); }
 .lm-toast.lm-err { background: var(--danger); }
-.lm-toast .btn { margin-left: 10px; background: rgba(255,255,255,.2); color: var(--surface); border-color: rgba(255,255,255,.5); }
+.lm-toast .btn { margin-left: 10px; background: rgba(255,255,255,.2); color: #fff; border-color: rgba(255,255,255,.5); }
 
 /* --- Row operations toolbar + context menu (v2.9.0) ------------------- */
-.lm-toolbar-rowops { padding: 6px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.lm-toolbar-rowops .lm-hint { font-size: 12px; }
 /* .btn[disabled] now lives with the rest of .btn in design-system.css. */
 #lm-sel-info { margin-left: 6px; font-weight: 600; color: var(--brand-text); }
 
@@ -229,8 +204,8 @@ select.lm-cell-control[multiple] { min-height: 46px; }
   min-width: 168px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   box-shadow: 0 10px 32px rgba(20,40,80,.22); font-size: 13px; }
 .lm-ctxmenu li { padding: 7px 16px; cursor: pointer; white-space: nowrap; }
-.lm-ctxmenu li:hover { background: var(--surface); }
-.lm-ctxmenu li.lm-disabled { color: var(--border); cursor: not-allowed; background: none; }
+.lm-ctxmenu li:hover { background: var(--surface-2); }
+.lm-ctxmenu li.lm-disabled { color: var(--text-3); cursor: not-allowed; background: none; }
 
 /* --- Per-row actions + step-table editor (v2.7.2) --------------------- */
 .lm-actcol { white-space: nowrap; text-align: center; }
@@ -398,13 +373,11 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 /* Import failure report: grouped-by-cause list of failed rows. */
 .lm-import-errlist { margin: 6px 0 0; padding-left: 18px; }
 .lm-import-errgroup { margin-bottom: 6px; }
-.lm-import-errrows { margin: 2px 0 0; padding-left: 18px; color: var(--text-2); }
-.lm-import-errrows code { background: var(--surface); padding: 0 4px; border-radius: 3px; }
 
 .lm-st-block { margin-top: 10px; }
 .lm-st-scroll { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); }
 .lm-st-table { border-collapse: collapse; }
-.lm-st-table th, .lm-st-table td { padding: 2px 4px; border: 1px solid var(--surface); white-space: nowrap; }
+.lm-st-table th, .lm-st-table td { padding: 2px 4px; border: 1px solid var(--border); white-space: nowrap; }
 .lm-st-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .lm-st-table .lm-input { min-width: 120px; }
 .lm-st-table .lm-st-no { width: 70px; min-width: 60px; }
@@ -413,15 +386,13 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 .lm-st-comment td { background: var(--ok-soft); }
 .lm-st-comment .lm-input { display:block; width:100%; height:24px; background:transparent; }
 
-/* Field-config order column (move up/down) */
-.lm-order { white-space: nowrap; text-align: center; width: 48px; }
-.lm-order .btn { padding: 1px 7px; margin: 0 1px; }
+/* Field-config drag reorder handle */
 .lm-drag-handle {
   display: inline-block; cursor: grab; user-select: none;
-  padding: 2px 6px; color: var(--border-strong); font-size: 15px; line-height: 1;
+  padding: 2px 6px; color: var(--text-3); font-size: 15px; line-height: 1;
   border-radius: 4px;
 }
-.lm-drag-handle:hover { background: var(--surface); color: var(--text-2); }
+.lm-drag-handle:hover { background: var(--surface-2); color: var(--text-2); }
 .lm-drag-handle:active { cursor: grabbing; }
 tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 
@@ -436,15 +407,13 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
   border-radius: 10px; padding: 14px 16px; }
 .lm-db-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-bottom: 16px; }
 .lm-db-kv { display: flex; flex-direction: column; font-size: 13px; }
-.lm-db-kv > span { color: var(--brand-text); font-size: 12px; }
+.lm-db-kv > span { color: var(--text-3); font-size: 12px; }
 .lm-db-kv > b { word-break: break-all; }
 .lm-db-kv-wide { grid-column: 1 / -1; }
 .lm-db-tables-wrap { max-height: 420px; overflow: auto; }
 .lm-db-tables th.num, .lm-db-tables td.num { text-align: right; }
 .lm-db-tables .lm-db-tname { font-family: ui-monospace, Menlo, Consolas, monospace; }
-.lm-db-console-tools { display: flex; justify-content: space-between; align-items: center;
-  gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
-.lm-db-ro { font-size: 13px; color: var(--brand-text); display: flex; align-items: center; gap: 6px; }
+.lm-db-ro { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
 .lm-db-sql { width: 100%; min-height: 120px; box-sizing: border-box; resize: vertical;
   font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5;
   border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
@@ -452,15 +421,14 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-db-write-warn { margin-top: 8px; padding: 8px 12px; border-radius: 6px;
   background: var(--warn-soft); color: var(--warn-text); font-size: 13px; }
 .lm-db-result-meta { margin: 10px 0 6px; font-size: 13px; }
-.lm-db-result-wrap { max-height: 460px; overflow: auto; border: 1px solid var(--surface); border-radius: 8px; }
+.lm-db-result-wrap { max-height: 460px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
 .lm-db-result { font-size: 13px; }
 .lm-db-result th, .lm-db-result td { white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .lm-db-result thead th { position: sticky; top: 0; z-index: 1; }
-.lm-null { color: var(--border); font-style: italic; }
+.lm-null { color: var(--text-3); font-style: italic; }
 @media (max-width: 980px) { .lm-db-body { grid-template-columns: 1fr; } }
 
 /* --- DB admin: tabs + no-SQL table browser (v2.11.0) ----------------- */
-.lm-db-tabs { display: inline-flex; gap: 4px; margin-left: 16px; }
 .lm-db-tab { border: 1px solid var(--border); background: var(--surface); color: var(--brand-text);
   padding: 5px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .lm-db-tab.is-active { background: var(--brand); color: #fff; border-color: var(--brand); }
@@ -480,21 +448,21 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
   gap: 0; min-height: 0; overflow: hidden; }
 .lm-db-tablelist { border-right: 1px solid var(--border); background: var(--surface); overflow: auto; }
 .lm-db-tablelist-head { padding: 10px 14px; font-weight: 600; font-size: 13px;
-  color: var(--brand-text); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
+  color: var(--text-2); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-2); }
 .lm-db-tablelist ul { list-style: none; margin: 0; padding: 0; }
 .lm-db-tnav-btn { width: 100%; display: flex; justify-content: space-between; align-items: center;
   gap: 8px; border: none; background: none; padding: 8px 14px; cursor: pointer; text-align: left;
-  font-size: 13px; border-bottom: 1px solid var(--surface); }
-.lm-db-tnav-btn:hover { background: var(--surface); }
+  font-size: 13px; border-bottom: 1px solid var(--border); }
+.lm-db-tnav-btn:hover { background: var(--brand-soft); }
 .lm-db-tnav-btn.is-active { background: var(--brand-soft); font-weight: 600; }
 .lm-db-tnav-name { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
-.lm-db-tnav-rows { color: var(--brand-text); font-size: 12px; }
+.lm-db-tnav-rows { color: var(--text-3); font-size: 12px; }
 
 .lm-db-tableview { display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 12px 16px; }
 .lm-db-tableview-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .lm-db-tv-name { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; }
 .lm-db-tv-actions { margin-left: auto; }
-.lm-db-grid-wrap { flex: 1; overflow: auto; border: 1px solid var(--surface); border-radius: 8px; }
+.lm-db-grid-wrap { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
 .lm-db-grid { font-size: 13px; }
 .lm-db-grid th, .lm-db-grid td { white-space: nowrap; max-width: 320px; overflow: hidden;
   text-overflow: ellipsis; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -530,7 +498,6 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 @media (max-width: 720px) { .lm-db-row-form { grid-template-columns: 1fr; } }
 
 /* --- Admin console + per-project tasks / members (v2.12.0) ------------ */
-.lm-subnav { display: inline-flex; gap: 6px; }
 .lm-inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .lm-grow { flex: 1; min-width: 200px; }
 .btn-danger { border-color: var(--danger-soft); color: var(--danger-text); }
@@ -543,19 +510,8 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
    colours never reached the screen. */
 .lm-cell-time code { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 
-/* Console tabs. */
-.lm-tabs { display: inline-flex; gap: 4px; margin: 8px 0 16px; }
-.lm-tab { border: 1px solid var(--border); background: var(--surface); color: var(--brand-text);
-  padding: 6px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; }
-.lm-tab.lm-active { background: var(--brand); color: #fff; border-color: var(--brand); }
-.lm-tabpane[hidden] { display: none; }
-
-/* Task-list toolbar: compact single-row filters + batch actions, wrapping
-   gracefully on narrow screens with a subtle divider between the two groups. */
-.lm-tasks-toolbar { display: flex; flex-wrap: wrap; align-items: center;
-  gap: 8px 12px; padding: 10px 12px; }
-.lm-filters, .lm-batch-actions { display: flex; flex-wrap: wrap;
-  align-items: center; gap: 8px; }
+/* Filter bar (used by audit & dashboard version compare). */
+.lm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Matches every text-ish input, not just [type=text]: the audit filter bar uses
    search/number/date, which the old selector skipped, leaving them unstyled. */
 .lm-filters select, .lm-filters input:not([type="checkbox"]):not([type="radio"]) {
@@ -568,46 +524,19 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 /* Label-above-control grouping used by the audit filter bar. */
 .lm-filter { display: flex; flex-direction: column; gap: 3px; }
 .lm-filter > label { font-size: 12px; color: var(--text-3); }
-.lm-filter-actions { flex-direction: row; align-items: flex-end; gap: 8px; }
+.lm-filter-actions { flex-direction: row; align-items: flex-end; align-self: flex-end; gap: 8px; }
 .lm-more-wrap { display: flex; justify-content: center; padding: 12px 0; }
-.lm-toolbar-sep { flex: 1 1 auto; min-width: 0; }
-.lm-batch-actions { justify-content: flex-end; }
 @media (max-width: 720px) {
-  .lm-toolbar-sep { flex-basis: 100%; height: 0; }
   .lm-filters input:not([type="checkbox"]):not([type="radio"]) { width: 100%; }
   .lm-filter { flex: 1 1 140px; }
 }
 
-/* Upload dialog is wider than the default modal and scrolls internally. */
-.lm-upload-dialog .lm-card { min-width: 560px; max-width: 760px;
-  max-height: 82dvh; overflow: auto; }
-@media (max-width: 640px) { .lm-upload-dialog .lm-card { min-width: 88vw; } }
-
-/* Upload form + test-id checklist. */
-.lm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px; margin: 10px 0; }
+/* Upload test-id checklist & member role selector. */
 .lm-checklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 4px 12px; margin: 10px 0; max-height: 320px; overflow: auto;
-  border: 1px solid var(--surface); border-radius: 8px; padding: 10px; }
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
 .lm-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
-
-/* Member candidate search results. */
-.lm-candidates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .lm-role-sel { font-size: 13px; padding: 3px 6px; }
-@media (max-width: 720px) { .lm-form-grid { grid-template-columns: 1fr; } }
-
-/* Task detail modal (live log + judge result). */
-.lm-task-dialog { width: min(1040px, 94vw); max-width: 94vw; }
-.lm-detail { display: flex; flex-direction: column; gap: 12px; }
-.lm-detail-grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; }
-.lm-detail-log, .lm-detail-judge { min-width: 0; }
-.lm-meta { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 6px 0; font-size: 13px; }
-.lm-meta dt { color: var(--text-3); }
-.lm-meta dd { margin: 0; word-break: break-word; }
-.lm-progress { height: 10px; background: var(--surface); border-radius: 999px; overflow: hidden; margin-top: 8px; }
-.lm-progress-bar { height: 100%; width: 0; background: var(--brand); transition: width .3s; }
-.lm-task-dialog .log { height: 260px; overflow: auto; }
-@media (max-width: 820px) { .lm-detail-grid { grid-template-columns: 1fr; } }
 
 /* Real-time collaboration badge states (editor toolbar). The offline state is
    made unmistakable so a dropped socket is never masked by a stale peer count. */
@@ -625,7 +554,7 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-collab-members { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; }
 .lm-collab-avatar {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 50%; color: var(--surface);
+  width: 22px; height: 22px; border-radius: 50%; color: #fff;
   font-size: 11px; font-weight: 600; line-height: 1; user-select: none;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .8);
 }
@@ -668,7 +597,7 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-collab-cursor-tag {
   position: absolute; top: -16px; left: -2px; max-width: 140px;
   padding: 1px 5px; border-radius: 3px 3px 3px 0;
-  background: var(--lm-collab-color, var(--text-3)); color: var(--surface);
+  background: var(--lm-collab-color, var(--text-3)); color: #fff;
   font-size: 10px; line-height: 14px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
 }
@@ -808,7 +737,7 @@ dialog.lm-modal::backdrop {
   padding: 10px 12px;
   font-size: 13px;
   font-weight: 600;
-  border-bottom: 1px solid var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 .lm-sbs-rev-list {
   list-style: none;
@@ -825,10 +754,10 @@ dialog.lm-modal::backdrop {
   padding: 6px 8px;
   border-radius: 6px;
 }
-.lm-sbs-rev:hover { background: var(--surface); }
+.lm-sbs-rev:hover { background: var(--surface-2); }
 .lm-sbs-rev-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .lm-sbs-rev-time { font-size: 12px; }
-.lm-sbs-rev-size { font-size: 11px; color: var(--brand-text); }
+.lm-sbs-rev-size { font-size: 11px; color: var(--text-3); }
 .lm-sbs-rev-cur {
   font-size: 11px;
   color: var(--ok-text);

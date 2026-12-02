@@ -74,6 +74,48 @@ def test_lm_table_dialect_is_retired():
     assert not offenders, "retired .lm-table class still referenced in:\n" + "\n".join(offenders)
 
 
+def test_legacy_token_aliases_are_retired():
+    retired_tokens = {"--card", "--ink", "--muted", "--line", "--primary", "--primary-dark"}
+    offenders = []
+    for name, text in _css_texts().items():
+        stripped = _strip_comments(text)
+        for token in sorted(set(re.findall(r"--ds-[A-Za-z0-9_-]+", stripped))):
+            offenders.append(f"css/{name}: {token}")
+        for token in sorted(retired_tokens):
+            if re.search(rf"{re.escape(token)}\b", stripped):
+                offenders.append(f"css/{name}: {token}")
+    assert not offenders, "retired legacy token aliases still referenced:\n" + "\n".join(offenders)
+
+
+def test_legacy_bridge_selectors_are_retired():
+    retired_classes = (
+        "lm-has-side",
+        "lm-page",
+        "lm-page-head",
+        "lm-login-card",
+        "lm-statusbar",
+        "lm-toolbar-rowops",
+        "lm-progress",
+        "lm-progress-bar",
+        "verdict-pass",
+        "verdict-fail",
+        "verdict-error",
+        "verdict-cancelled",
+        "verdict-unknown",
+    )
+    pattern = re.compile(r"\.(?:" + "|".join(re.escape(cls) for cls in retired_classes) + r")\b")
+    offenders = []
+    for name, text in _css_texts().items():
+        stripped = _strip_comments(text)
+        for match in sorted(set(pattern.findall(stripped))):
+            offenders.append(f"css/{name}: {match}")
+    base = (TEMPLATE_DIR / "base_lm.html").read_text(encoding="utf-8")
+    for cls in ("lm-body", "lm-has-side"):
+        if re.search(rf"\b{cls}\b", base):
+            offenders.append(f"templates/base_lm.html: {cls}")
+    assert not offenders, "retired bridge selectors still present:\n" + "\n".join(offenders)
+
+
 def test_templates_have_no_static_inline_style_attributes():
     offenders = []
     for path in sorted(TEMPLATE_DIR.glob("*.html")):
