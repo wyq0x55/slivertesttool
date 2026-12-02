@@ -133,7 +133,7 @@ test("DOM path: all three preview headers carry explicit column scope", async ()
 
   const table = sandbox.created.find((node) => node.tagName === "TABLE");
   assert.ok(table, "the error preview must build a table");
-  assert.equal(table.className, "lm-table lm-preview");
+  assert.equal(table.className, "dt lm-preview");
 
   assert.deepEqual(scopedHeaderTexts(table), [
     { text: "行", scope: "col", tag: "TH" },
@@ -218,7 +218,7 @@ test("fallback path: header markup carries scope=col and preserves escaping", as
 
   const html = sandbox.summary.innerHTML;
   assert.match(html,
-    /<table class="lm-table lm-preview"><thead><tr><th scope="col">行<\/th><th scope="col">列<\/th><th scope="col">问题<\/th><\/tr><\/thead><tbody>/);
+    /<table class="dt lm-preview"><thead><tr><th scope="col">行<\/th><th scope="col">列<\/th><th scope="col">问题<\/th><\/tr><\/thead><tbody>/);
   assert.match(html, /<td>&lt;A&gt;<\/td>/);
   assert.match(html, /<td>非法值 &lt;x&gt;<\/td>/);
   assert.match(html, /《a&amp;b\.xlsx》按通用模板预览：共 3 行，新增 2，更新 1，错误 0。/);

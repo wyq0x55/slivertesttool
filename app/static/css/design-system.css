@@ -148,11 +148,13 @@ td.num, th.num{ text-align:right; font-variant-numeric:tabular-nums; }
 .hidden{ display:none !important; }
 .grow{ flex:1; }
 .text-small{ font-size:12.5px; }
+.mt-1{ margin-block-start:var(--space-1); }
 .mt-2{ margin-block-start:var(--space-2); }
 .mt-3{ margin-block-start:var(--space-3); }
 .mt-4{ margin-block-start:var(--space-4); }
 .mt-5{ margin-block-start:var(--space-5); }
 .mt-6{ margin-block-start:var(--space-6); }
+.mb-3{ margin-block-end:var(--space-3); }
 /* Visually hidden but still exposed to assistive technology. Used by table
    captions and the toast live region; both must stay in the accessibility
    tree even though they render no visible box. */
@@ -516,9 +518,10 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 .task-purpose-text{ margin:0; font-size:0.84375rem; line-height:1.7;
   color:var(--text); white-space:pre-wrap; overflow-wrap:break-word;
   text-wrap:pretty; }
-.big-prog{ height:8px; border-radius:999px; background:var(--n-150); overflow:hidden; margin:6px 0 4px; }
+.big-prog{ height:8px; border-radius:999px; background:var(--n-150); overflow:hidden; margin:14px 0 4px; }
 [data-theme="dark"] .big-prog{ background:var(--surface-2); }
-.big-prog i{ display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,var(--brand),#7b86e6); transition:width .3s var(--ease); }
+.big-prog i{ display:block; width:0; height:100%; border-radius:999px; background:linear-gradient(90deg,var(--brand),#7b86e6); transition:width .3s var(--ease); }
+.lm-upload-hint{ margin:0 0 var(--space-3); }
 .term, pre.log{ background:#0c0d10; color:#c9cdd6; border-radius:var(--radius-sm); font-family:var(--mono);
   font-size:12.5px; line-height:1.6; padding:14px 16px; overflow:auto; max-height:440px; white-space:pre-wrap; margin:0; }
 .term .warn, pre.log .warn{ color:#fbbf24; } .term .err, pre.log .err{ color:#f87171; }
@@ -956,7 +959,7 @@ dialog.lm-dialog, .lm-dialog{ --dialog-width:400px;
   box-shadow:var(--shadow-floating); background:var(--surface); color:var(--text); padding:0; }
 dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-filter:blur(2px); overflow:hidden; overscroll-behavior:contain; }
 .lm-dialog .lm-card{ border:none; box-shadow:none; min-width:min(380px, calc(100dvw - 34px)); }
-.lm-dialog-wide .lm-card{ min-width:640px; max-width:820px; }
+.lm-dialog-wide .lm-card{ min-width:min(640px, calc(100dvw - 34px)); max-width:min(820px, calc(100dvw - 34px)); }
 .lm-dialog menu{ display:flex; justify-content:flex-end; gap:8px; padding:0; margin:16px 0 0; }
 .dialog-form{ display:flex; flex-direction:column; gap:var(--space-3); padding:22px;
   width:min(var(--dialog-width), calc(100dvw - 34px)); }
@@ -1101,14 +1104,19 @@ dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-f
 /* The `.lm-btn` dialect was merged into `.btn` (PART 4). Its two behaviours
    that `.btn` lacked -- the disabled-hover reset and `text-decoration:none` --
    were folded into `.btn` first, so this deletion is not a downgrade. */
-.lm-table{ width:100%; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
-  border-collapse:separate; border-spacing:0; overflow:hidden; }
-.lm-table th{ text-align:left; }
-.lm-table thead th{ background:var(--surface-2); color:var(--text-3); font-size:11.5px; font-weight:600;
-  letter-spacing:.03em; text-transform:uppercase; border-bottom:1px solid var(--border); padding:11px 12px; }
-.lm-table th,.lm-table td{ border-bottom:1px solid var(--border); padding:11px 12px; font-size:13.5px; }
-.lm-table tbody tr:hover{ background:var(--surface-2); }
-.lm-table tbody tr:last-child td{ border-bottom:none; }
+/* `.lm-table` retired in favour of `.dt` (PART 9). Compact / bordered editor
+   and DB-admin tables specialize `.dt` directly below. */
+.dt.lm-preview{ border:1px solid var(--border); border-radius:var(--radius-sm);
+  background:var(--surface); overflow:hidden; }
+.dt.lm-preview thead th,.dt.lm-preview tbody td{ font-size:12px; padding:4px 8px; }
+.dt.lm-se-table{ width:auto; min-width:420px; border:1px solid var(--border);
+  border-radius:var(--radius-sm); background:var(--surface); overflow:hidden; }
+.dt.lm-se-table thead th,.dt.lm-se-table tbody td{ padding:4px 6px; }
+.dt.lm-st-table{ border-collapse:collapse; }
+.dt.lm-st-table thead th,.dt.lm-st-table tbody td{ padding:2px 4px;
+  border:1px solid var(--border); white-space:nowrap; }
+.dt.lm-st-table thead th.lm-st-sig-in{ background:var(--brand-soft); }
+.dt.lm-st-table thead th.lm-st-sig-ex{ background:var(--warn-soft); }
 /* `.lm-badge` / `.lm-status-*` retired in favour of `.pill` / `.st-*` (PART 4).
    All 11 status colours were already byte-identical to their `st-*` twins, so
    the migration changed no colour -- but `.st-*` also carries the dark-theme
@@ -1225,6 +1233,13 @@ dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-f
 .lm-db-result thead th{ background:var(--surface-2); }
 /* 连接概览's 数据表 list: full width now, so give it more vertical room. */
 .lm-db-tables-wrap{ max-height:min(360px,45dvh); }
+.dt.lm-db-grid thead th,.dt.lm-db-grid tbody td,
+.dt.lm-db-tables thead th,.dt.lm-db-tables tbody td,
+.dt.lm-db-result thead th,.dt.lm-db-result tbody td{ padding:11px 12px; }
+.dt.lm-db-grid thead th.lm-db-sortable{ padding:0; }
+.lm-db-grid-wrap:focus-visible,
+.lm-db-tables-wrap:focus-visible,
+.lm-db-result-wrap:focus-visible{ outline:2px solid var(--brand); outline-offset:-2px; box-shadow:none; }
 .lm-null{ color:var(--text-3); font-style:italic; }
 
 /* --- Row-edit dialog fields (scoped to beat legacy `.lm-card input[type]`) - */
@@ -1616,6 +1631,9 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
   }
   /* Surfaces that fill or clip their parent draw the ring inside the box. */
   .table-scroll:focus-visible,
+  .lm-db-grid-wrap:focus-visible,
+  .lm-db-tables-wrap:focus-visible,
+  .lm-db-result-wrap:focus-visible,
   .cv-canvas-wrap canvas:focus-visible,
   .lm-steps-json-body:focus-within,
   .lm-sbs-editor:focus-within{

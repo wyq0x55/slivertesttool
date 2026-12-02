@@ -1874,7 +1874,7 @@
         const previewErrors = (preview.errors || []).slice(0, 20);
         if (previewErrors.length) {
           const table = document.createElement("table");
-          table.className = "lm-table lm-preview";
+          table.className = "dt lm-preview";
           const thead = document.createElement("thead");
           const headRow = document.createElement("tr");
           ["行", "列", "问题"].forEach((colLabel) => {
@@ -1917,7 +1917,7 @@
           `<p>《${esc(file.name)}》按${esc(spec.label)}预览：共 ${Number(preview.total) || 0} 行，` +
           `新增 ${Number(preview.insert) || 0}，更新 ${Number(preview.update) || 0}，` +
           `错误 ${invalid}。</p>` + replaceWarning +
-          (errors ? `<table class="lm-table lm-preview"><thead><tr><th scope="col">行</th><th scope="col">列</th><th scope="col">问题</th></tr></thead><tbody>${errors}</tbody></table>` : "") +
+          (errors ? `<table class="dt lm-preview"><thead><tr><th scope="col">行</th><th scope="col">列</th><th scope="col">问题</th></tr></thead><tbody>${errors}</tbody></table>` : "") +
           ((preview.errors || []).length > 20
             ? `<p class="lm-muted">仅显示前 20 项错误。</p>` : "");
       }
@@ -2550,7 +2550,7 @@
         // The shell starts hidden under Univer (template) to avoid a layout shift;
         // the built-in fallback grid keeps its own top bar, so reveal it here.
         const tb0 = document.getElementById("lm-toolbar");
-        if (tb0) tb0.style.display = "";
+        if (tb0) tb0.hidden = false;
       }
     } catch (_e) { /* fallback reveal is best-effort */ }
     // Univer sizes its canvas to the host and only re-measures on window resize.
@@ -2606,7 +2606,7 @@
           const tb = document.getElementById("lm-toolbar");
           const left = document.getElementById("lm-toolbar-left");
           const adopted = left && tb && left.parentElement !== tb;
-          if (tb && !adopted) tb.style.display = "";
+          if (tb && !adopted) tb.hidden = false;
         }, 1500);
       }
     } catch (_e) { /* best-effort */ }

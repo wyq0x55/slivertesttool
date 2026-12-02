@@ -1130,7 +1130,7 @@
         </tr>`).join("");
       return `<div class="lm-se-block">
         <h4>${label}</h4>
-        <table class="lm-table lm-se-table">
+        <table class="dt lm-se-table">
           <thead><tr><th scope="col">#</th><th scope="col">名称(路径)</th><th scope="col"><span class="lm-sr-only">操作</span></th></tr></thead>
           <tbody>${rows || `<tr><td colspan="3" class="lm-muted">无</td></tr>`}</tbody>
         </table>
@@ -1172,7 +1172,7 @@
       return `<div class="lm-st-block">
         <h4>手順 (测试步骤)</h4>
         <div class="lm-st-scroll">
-        <table class="lm-table lm-st-table">
+        <table class="dt lm-st-table">
           <thead><tr>${head}</tr></thead>
           <tbody>${rows || `<tr><td colspan="${colspan}" class="lm-muted">暂无步骤。</td></tr>`}</tbody>
         </table></div>

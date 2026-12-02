@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS_DIR = ROOT / "app" / "static" / "css"
+JS_DIR = ROOT / "app" / "static" / "js" / "lanmatrix"
 TEMPLATE_DIR = ROOT / "app" / "templates" / "lanmatrix"
 
 # Properties written at runtime rather than declared in a stylesheet.
@@ -57,3 +58,32 @@ def test_app_css_shim_is_retired():
     base = (TEMPLATE_DIR / "base_lm.html").read_text(encoding="utf-8")
     assert "css/app.css" not in base
     assert base.index("css/lanmatrix.css") < base.index("css/design-system.css")
+
+
+def test_lm_table_dialect_is_retired():
+    offenders = []
+    for name, text in _css_texts().items():
+        if re.search(r"\.lm-table\b", _strip_comments(text)):
+            offenders.append(f"css/{name}")
+    for path in sorted(TEMPLATE_DIR.glob("*.html")):
+        if re.search(r"\blm-table\b", path.read_text(encoding="utf-8")):
+            offenders.append(f"templates/{path.name}")
+    for path in sorted(JS_DIR.glob("*.js")):
+        if re.search(r"\blm-table\b", path.read_text(encoding="utf-8")):
+            offenders.append(f"js/{path.name}")
+    assert not offenders, "retired .lm-table class still referenced in:\n" + "\n".join(offenders)
+
+
+def test_templates_have_no_static_inline_style_attributes():
+    offenders = []
+    for path in sorted(TEMPLATE_DIR.glob("*.html")):
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for match in re.finditer(r'\bstyle\s*=\s*"([^"]*)"', line):
+                value = match.group(1).strip()
+                props = [part.split(":", 1)[0].strip() for part in value.split(";") if part.strip()]
+                if props and all(prop in RUNTIME_CSS_VARS for prop in props):
+                    continue
+                offenders.append(f"{path.name}:{line_no}: style=\"{value}\"")
+    assert not offenders, (
+        "static inline style attributes belong in design-system.css:\n" + "\n".join(offenders)
+    )

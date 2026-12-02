@@ -17,7 +17,7 @@
      AI and test-execution actions live in the global topbar (topbar_actions block).
      With the built-in fallback grid (no Univer chrome) this .lm-toolbar shell stays
      visible as a slim top bar. #}
-  <div class="lm-toolbar" id="lm-toolbar"{% if univer_available %} style="display:none"{% endif %}>
+  <div class="lm-toolbar" id="lm-toolbar"{% if univer_available %} hidden{% endif %}>
     <div class="lm-tb-left" id="lm-toolbar-left">
       <strong class="lm-fallback-only" id="lm-proj-title">项目 #{{ project_id }}</strong>
       <span class="pill" id="lm-proj-status"></span>

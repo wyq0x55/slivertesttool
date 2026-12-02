@@ -35,6 +35,9 @@ const FOCUS_SELECTORS = [
   ".lm-steps-json-body:focus-within",
   ".lm-sbs-editor:focus-within",
   ".table-scroll:focus-visible",
+  ".lm-db-grid-wrap:focus-visible",
+  ".lm-db-tables-wrap:focus-visible",
+  ".lm-db-result-wrap:focus-visible",
 ];
 
 function braceDepth(source, position) {

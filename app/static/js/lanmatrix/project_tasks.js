@@ -681,7 +681,7 @@
     el.innerHTML = (href ? `<a href="${esc(href)}" class="lm-review-link">${badge}</a>`
                          : badge)
       + (bits.length ? ` <span class="submuted">${bits.join(" · ")}</span>` : "")
-      + (r.note ? `<div class="submuted" style="margin-top:4px">${esc(r.note)}</div>` : "");
+      + (r.note ? `<div class="submuted mt-1">${esc(r.note)}</div>` : "");
     el.title = r.note || "";
   }
 

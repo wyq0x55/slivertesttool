@@ -71,7 +71,7 @@ function headerTexts(slice) {
 // inline; `_stepsTable` assembles a `head` string that its <thead> later
 // interpolates, so that slice runs from `const head =` to the row builder.
 const STEP_SITES = [
-  { name: "signal table", start: 'class="lm-table lm-se-table"', end: "</thead>", headers: 3 },
+  { name: "signal table", start: 'class="dt lm-se-table"', end: "</thead>", headers: 3 },
   { name: "steps table", start: "const head =", end: "const rows = this.doc.steps", headers: 5 },
 ];
 
