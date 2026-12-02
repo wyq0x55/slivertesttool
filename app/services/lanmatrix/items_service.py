@@ -120,6 +120,29 @@ def validate_creation_book_id(project: Project, sheet: str,
     return _valid_book_id(project.id, book_id)
 
 
+def _valid_creation_book_ids(project: Project, sheet: str,
+                             book_ids: set[Optional[int]]) -> set[Optional[int]]:
+    """Validate several source rows without one book lookup per row."""
+    wanted = {
+        None if book_id in (None, "") else int(book_id)
+        for book_id in book_ids
+    }
+    if project.project_type == "silver_books":
+        if sheet in ("test", "io") and None in wanted:
+            raise ServiceError("请选择式样书", code="VALIDATION_ERROR")
+        if sheet not in ("test", "io") and wanted - {None}:
+            raise ServiceError("Lib 和 Const 由项目共享，不能指定式样书",
+                               code="VALIDATION_ERROR")
+    named = wanted - {None}
+    existing = {book_id for book_id, in db.session.query(TestBook.id).filter(
+        TestBook.project_id == project.id,
+        TestBook.id.in_(named),
+    )} if named else set()
+    if existing != named:
+        raise ServiceError("式样书不存在", code="NOT_FOUND")
+    return wanted
+
+
 def _apply_field_defaults(project_id: int, values: dict[str, Any],
                           specs: list, book_id: Optional[int] = None) -> dict[str, Any]:
     """Fill in field ``default_value`` for keys the caller left empty.
@@ -553,6 +576,36 @@ def _next_case_id(project_id: int, base: str,
     return candidate
 
 
+def _next_case_ids(project_id: int, bases: list[str],
+                   book_id: Optional[int] = None) -> list[str]:
+    prefixes = {f"{base}_copy" for base in bases}
+    taken = {
+        case_id for case_id, in db.session.query(TestItemRow.case_id).filter(
+            TestItemRow.project_id == project_id,
+            TestItemRow.deleted_at.is_(None),
+            (TestItemRow.book_id == book_id)
+            if book_id is not None else TestItemRow.book_id.is_(None),
+            db.or_(*(
+                TestItemRow.case_id == prefix
+                for prefix in sorted(prefixes)
+            ), *(
+                TestItemRow.case_id.like(f"{prefix}_%")
+                for prefix in sorted(prefixes)
+            )),
+        )
+    }
+    out: list[str] = []
+    for base in bases:
+        candidate = f"{base}_copy"
+        n = 1
+        while candidate in taken:
+            n += 1
+            candidate = f"{base}_copy{n}"
+        taken.add(candidate)
+        out.append(candidate)
+    return out
+
+
 def soft_delete_item(user: LMUser, project: Project, item: TestItemRow,
                      *, commit: bool = True) -> None:
     old = item.to_dict()
@@ -614,25 +667,75 @@ def bulk_soft_delete(user: LMUser, project: Project, ids: list[int],
 def bulk_duplicate(user: LMUser, project: Project,
                    ids: list[int], *, commit: bool = True) -> list[TestItemRow]:
     """Duplicate several rows, inserting the copies right below the selection
-    block (in the original order). Each copy reuses the validated single-row
-    path, so field defaults, ``case_id`` uniqueness and audit all apply."""
+    block (in the original order). The copies share one validation pass and one
+    row-order gap, instead of shifting the same suffix once per row."""
     if not project.is_editable:
         raise ServiceError("项目当前不可编辑", code="PROJECT_LOCKED")
     rows = _live_rows_by_ids(project.id, ids)
+    sheets = {row.sheet for row in rows}
+    if len(sheets) > 1:
+        raise MixedSheetMove("只能复制同一工作表内的测试项")
+
+    from . import fields as fld
+    sheet = rows[0].sheet or fld.DEFAULT_SHEET
+    specs = [s for s in field_specs(project.id) if getattr(s, "sheet", "test") == sheet]
+    book_ids = _valid_creation_book_ids(
+        project, sheet, {row.book_id for row in rows})
+    defs = {f.field_key: f for f in list_fields(project.id, active_only=True)}
+    case_ids = _next_case_ids(project.id, [row.case_id or "" for row in rows])
+
+    prepared: list[tuple[TestItemRow, dict[str, Any]]] = []
+    for src, case_id in zip(rows, case_ids):
+        data = {key: value for key, value in src.to_dict().items()
+                if key not in {"id", "uuid", "version", "updated_at", "updated_by"}
+                and not key.startswith("review_")}
+        data["case_id"] = case_id
+        for key, fdef in defs.items():
+            current = data.get(key)
+            empty = current is None or (
+                isinstance(current, str) and current.strip() == "")
+            if empty and fdef.default_value not in (None, ""):
+                data[key] = fdef.default_value
+        coerced, errors = validation.validate_record(
+            specs, data,
+            unique_checker=_unique_checker(
+                project.id, "case_id", None, book_id=src.book_id),
+            enforce_required=False)
+        if validation.has_blocking(errors):
+            raise ServiceError("输入数据校验失败", code="VALIDATION_ERROR",
+                               details=[e.to_dict() for e in errors])
+        prepared.append((src, coerced))
+
+    target_order = rows[-1].row_order + 1
+    _shift_row_orders(project.id, target_order, len(rows))
     created: list[TestItemRow] = []
-    anchor_id = rows[-1].id if rows else None
-    for src in rows:
-        data = src.to_dict()
-        data.pop("id", None)
-        data["case_id"] = _next_case_id(project.id, src.case_id, book_id=src.book_id)
-        dup = create_item(user, project, data, sheet=src.sheet,
-                          book_id=src.book_id,
-                          anchor_id=anchor_id, place="below", commit=False)
-        anchor_id = dup.id  # keep copies contiguous and in order
-        created.append(dup)
+    for index, (src, coerced) in enumerate(prepared):
+        item = _duplicate_row(project, user, src, target_order + index)
+        _apply_values(item, coerced, specs)
+        item.case_id = case_ids[index]
+        db.session.add(item)
+        created.append(item)
+    db.session.flush()
+    for item in created:
+        audit.record("item.create", actor_id=user.id, object_type="item",
+                     object_id=item.id, project_id=project.id,
+                     new_value=item.to_dict())
     if commit:
         db.session.commit()
     return created
+
+
+def _duplicate_row(project: Project, user: LMUser, source: TestItemRow,
+                   row_order: int) -> TestItemRow:
+    return TestItemRow(
+        project_id=project.id,
+        row_order=row_order,
+        sheet=source.sheet,
+        book_id=source.book_id,
+        created_by=user.id,
+        updated_by=user.id,
+        version=1,
+    )
 
 
 class MixedSheetMove(ValueError):

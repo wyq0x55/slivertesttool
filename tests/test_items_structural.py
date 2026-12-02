@@ -250,6 +250,53 @@ class TestItemsStructural(unittest.TestCase):
             })
             self.assertEqual(resp.status_code, 400, f"bad count={bad!r} must return 400")
 
+    def test_bulk_duplicate_validates_once_and_opens_one_row_order_gap(self):
+        from sqlalchemy import event
+
+        sources = [
+            service.create_item(
+                self.user, self.project,
+                {"test_name": f"Source {index}", "category": "CAT-A",
+                 "case_id": f"TC-{index}"},
+                draft=True,
+            )
+            for index in range(4)
+        ]
+        service.create_item(
+            self.user, self.project, {"test_name": "After"}, draft=True)
+        db.session.commit()
+        statements = []
+
+        def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+            statements.append(statement.lower())
+
+        event.listen(db.engine, "before_cursor_execute", capture)
+        try:
+            copies = service.bulk_duplicate(
+                self.user, self.project, [item.id for item in sources])
+        finally:
+            event.remove(db.engine, "before_cursor_execute", capture)
+
+        self.assertEqual(sum("update lm_test_items" in sql for sql in statements), 1)
+        self.assertEqual(
+            [(item.row_order, item.case_id) for item in copies],
+            [(5, "TC-0_copy"), (6, "TC-1_copy"),
+             (7, "TC-2_copy"), (8, "TC-3_copy")],
+        )
+        live = self._ordered_rows("test")
+        self.assertEqual([row.row_order for row in live], [1, 2, 3, 4, 5, 6, 7, 8, 9])
+        self.assertEqual([row.get_field("test_name") for row in live], [
+            "Source 0", "Source 1", "Source 2", "Source 3",
+            "Source 0", "Source 1", "Source 2", "Source 3", "After",
+        ])
+        self.assertEqual(live[-2].case_id, "TC-3_copy")
+        self.assertEqual(live[-1].title, "After")
+        self.assertEqual(len(self._audit_actions("item.create")), 9)
+        for copy in copies:
+            self.assertEqual(copy.get_field("category"), "CAT-A")
+            self.assertNotEqual(copy.uuid, sources[0].uuid)
+            self.assertEqual(copy.review_status, "")
+
     # ------------------------------------------------------------------ #
     # Arbitrary-anchor row move tests
     # ------------------------------------------------------------------ #
