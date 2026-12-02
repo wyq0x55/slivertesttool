@@ -90,6 +90,17 @@
   color-scheme: light;
 }
 
+[data-theme="light"]{
+  /* These tokens are declared with light-dark() on :root. That is correct
+     for CSS, but getComputedStyle() returns the raw light-dark(...) token
+     stream to JavaScript, and canvas/ECharts reject it (the canvas keeps its
+     previous fill, black). Repeat the light branch as concrete values so the
+     chart renderers resolve the same palette as the stylesheet. */
+  --bg:#f7f8fa; --surface:#fff; --surface-2:#fcfcfd;
+  --border:#e3e5e8; --border-strong:#d3d6db;
+  --text:#17181c; --text-2:#565a63; --text-3:#6d717a;
+}
+
 [data-theme="dark"]{
   --bg:#0b0c0e; --surface:#141518; --surface-2:#191b1f;
   --border:#26282e; --border-strong:#32353c;
