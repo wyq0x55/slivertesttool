@@ -53,8 +53,8 @@
   function avatar(label, i) {
     const h1 = (i * 67) % 360, h2 = (i * 67 + 40) % 360;
     return el("span", {
-      className: "avatar",
-      style: `width:30px;height:30px;font-size:11px;background:linear-gradient(135deg,hsl(${h1} 55% 62%),hsl(${h2} 55% 50%))`,
+      className: "avatar lm-user-avatar",
+      style: `background:linear-gradient(135deg,hsl(${h1} 55% 62%),hsl(${h2} 55% 50%))`,
       text: label,
     });
   }
@@ -81,11 +81,11 @@
   }
   function progCell(p) {
     p = p || 0;
-    return el("div", { style: "display:flex;align-items:center;gap:8px" }, [
-      el("div", { className: "prog", style: "width:70px;flex:0 0 auto" }, [
+    return el("div", { className: "lm-prog-cell" }, [
+      el("div", { className: "prog" }, [
         el("i", { style: `width:${p}%` }),
       ]),
-      el("span", { className: "muted", style: "font-size:12px", text: `${p}%` }),
+      el("span", { className: "muted", text: `${p}%` }),
     ]);
   }
   // Completion moment as ``YY/MM/DD HH:MM:SS`` local time, e.g. 26/07/20 11:18:15.
@@ -475,18 +475,17 @@
       const step = meta.step != null ? meta.step : (field.type === "int" ? 1 : "any");
       const input = el("input", {
         type: "number",
-        className: "lm-rtc-input",
+        className: "lm-rtc-input lm-rtc-num",
         dataset: { key: String(field.key), type: String(field.type) },
         value: field.value == null ? "" : String(field.value),
         step: String(step),
-        style: "width:120px",
       });
       if (field.min != null) input.min = String(field.min);
       if (field.max != null) input.max = String(field.max);
       crChildren.push(input);
       if (meta.unit) {
         crChildren.push(document.createTextNode(" "));
-        crChildren.push(el("span", { className: "muted", style: "font-size:12px", text: meta.unit }));
+        crChildren.push(el("span", { className: "muted text-small", text: meta.unit }));
       }
     }
     return el("div", { className: "ctrl-row" }, [
@@ -505,7 +504,7 @@
     if (!host) return;
     const children = fields.length
       ? fields.map(rtcRow)
-      : [el("div", { className: "muted", style: "padding:8px 0", text: "暂无可调项" })];
+      : [el("div", { className: "muted lm-rtc-empty", text: "暂无可调项" })];
     host.replaceChildren(...children);
   }
 
@@ -597,7 +596,7 @@
           el("td", { text: t.submitter == null ? "" : String(t.submitter) }),
           el("td", null, [mergedBadge(t)]),
           el("td", null, [progCell(t.progress || 0)]),
-          el("td", null, [el("code", { style: "font-size:12px", text: fmtFinished(t) })]),
+          el("td", null, [el("code", { className: "text-small", text: fmtFinished(t) })]),
           el("td", null, [el("div", { className: "row-acts" }, acts)]),
         ]);
       });

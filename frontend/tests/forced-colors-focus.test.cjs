@@ -34,6 +34,7 @@ const FOCUS_SELECTORS = [
   ".cv-canvas-wrap canvas:focus-visible",
   ".lm-steps-json-body:focus-within",
   ".lm-sbs-editor:focus-within",
+  ".table-scroll:focus-visible",
 ];
 
 function braceDepth(source, position) {

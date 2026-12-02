@@ -146,7 +146,7 @@
 
   function render(models) {
     if (!models.length) {
-      rowsEl.innerHTML = '<div class="state" style="grid-column:1/-1">' +
+      rowsEl.innerHTML = '<div class="state">' +
         `<div class="glyph">${CUBE}</div><h3>尚无模型</h3>` +
         '<p>上传 .sil、dll、pdb 与 sbs，或登记服务器上的 .sil 路径。</p></div>';
       return;
@@ -192,7 +192,7 @@
       renderUploadFailures();
       render(data.models || []);
     } catch (ex) {
-      rowsEl.innerHTML = '<div class="state err" style="grid-column:1/-1">' +
+      rowsEl.innerHTML = '<div class="state err">' +
         `<h3>加载失败</h3><p>${esc(ex.message)}</p></div>`;
     }
   }

@@ -2032,9 +2032,10 @@ export interface UtJobItem {
         say("CSV 列与类型化映射不一致，不能定位输入", true); return;
       }
       branch = [];
+      var branchColor = window.LMTestCsv.markColors().branch;
       model.rows.forEach(function (_row, step) {
         relevantTokens.forEach(function (token) {
-          branch.push({ step: step, kind: "input", index: Number(token.slice(1)) - 1, color: "#fff0b3" });
+          branch.push({ step: step, kind: "input", index: Number(token.slice(1)) - 1, color: branchColor });
         });
       });
     } else branch = window.LMTestCsv.branchMarks(model);

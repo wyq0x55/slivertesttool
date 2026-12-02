@@ -19,6 +19,7 @@ const REGION_FILES = {
   "admin.html": 2,
   "ai_drafts.html": 1,
   "audit.html": 1,
+  "books.html": 1,
   "dashboard.html": 3,
   "fields.html": 1,
   "home.html": 2,
@@ -33,12 +34,12 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ID_ATTR = (id) => new RegExp(`(?:^|\\s)id="${escapeRe(id)}"`);
 const HEADING_WITH_ID = (id) => new RegExp(`<h[1-6]\\b[^>]*\\sid="${escapeRe(id)}"`);
 
-// Every `<div style="overflow-x:auto">` that directly wraps a table, as its
-// opening tag plus the text it encloses.
 function tableScrollWrappers(html) {
   const wrappers = [];
-  for (const match of html.matchAll(/<div\b[^>]*style="overflow-x:auto"[^>]*>/g)) {
+  for (const match of html.matchAll(/<div\b[^>]*>/g)) {
     const openTag = match[0];
+    const classes = openTag.match(/\sclass="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    if (!classes.includes("table-scroll") && !/\sstyle="overflow-x:auto"/.test(openTag)) continue;
     const close = html.indexOf("</div>", match.index);
     assert.notEqual(close, -1, `unclosed scroll wrapper at offset ${match.index}`);
     const inner = html.slice(match.index + openTag.length, close);
@@ -76,4 +77,17 @@ test("each scrolling table is a named, keyboard-scrollable region", () => {
       `${file} must not point two scroll regions at the same heading (got ${names.join(", ")})`,
     );
   }
+});
+
+test(".table-scroll draws an inset focus ring so .tablecard overflow:hidden does not clip it", () => {
+  const css = fs.readFileSync(
+    path.resolve(__dirname, "../../app/static/css/design-system.css"),
+    "utf8",
+  );
+  const match = css.match(/\.table-scroll:focus-visible\s*\{([^}]*)\}/);
+  assert.ok(match, "design-system.css must define .table-scroll:focus-visible");
+  const body = match[1];
+  assert.match(body, /outline\s*:\s*\d+(?:\.\d+)?px\s+solid\s+var\(--brand\)/, "expected a visible outline on .table-scroll:focus-visible");
+  assert.match(body, /outline-offset\s*:\s*-\d+px/, "outline-offset must be negative so clipping ancestors cannot cut off the ring");
+  assert.match(body, /box-shadow\s*:\s*none/, "outward box-shadow must be cleared so it is not clipped");
 });

@@ -257,6 +257,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.lm-rv-policy-desc { margin: 0 0 12px; }
 .lm-rv-policy-row {
   display: flex;
   align-items: flex-start;
@@ -264,6 +265,8 @@
   padding: 9px 0;
   cursor: pointer;
 }
+.lm-rv-policy-row.lm-rv-policy-row-center { align-items: center; }
+.lm-rv-reviewer-select { max-width: 220px; }
 .lm-rv-policy-row + .lm-rv-policy-row { border-top: 1px solid var(--border); }
 .lm-rv-policy-row input { margin-top: 2px; }
 .lm-rv-policy-row strong {

@@ -146,6 +146,13 @@
 /* Utilities migrated from the retired app.css shim. */
 td.num, th.num{ text-align:right; font-variant-numeric:tabular-nums; }
 .hidden{ display:none !important; }
+.grow{ flex:1; }
+.text-small{ font-size:12.5px; }
+.mt-2{ margin-block-start:var(--space-2); }
+.mt-3{ margin-block-start:var(--space-3); }
+.mt-4{ margin-block-start:var(--space-4); }
+.mt-5{ margin-block-start:var(--space-5); }
+.mt-6{ margin-block-start:var(--space-6); }
 /* Visually hidden but still exposed to assistive technology. Used by table
    captions and the toast live region; both must stay in the accessibility
    tree even though they render no visible box. */
@@ -505,6 +512,10 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 .meta{ display:grid; grid-template-columns:auto 1fr; gap:9px 14px; margin:0; }
 .meta dt{ color:var(--text-3); font-size:12.5px; }
 .meta dd{ margin:0; color:var(--text); font-size:12.5px; text-align:right; font-weight:500; word-break:break-word; }
+.task-purpose{ margin-bottom:16px; }
+.task-purpose-text{ margin:0; font-size:0.84375rem; line-height:1.7;
+  color:var(--text); white-space:pre-wrap; overflow-wrap:break-word;
+  text-wrap:pretty; }
 .big-prog{ height:8px; border-radius:999px; background:var(--n-150); overflow:hidden; margin:6px 0 4px; }
 [data-theme="dark"] .big-prog{ background:var(--surface-2); }
 .big-prog i{ display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,var(--brand),#7b86e6); transition:width .3s var(--ease); }
@@ -700,15 +711,22 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 .dt tbody tr:hover{ background:var(--surface-2); }
 .dt tbody tr:last-child td{ border-bottom:none; }
 .dt .row-acts{ display:flex; gap:4px; opacity:0; transition:opacity var(--dur) var(--ease); }
-.dt tbody tr:hover .row-acts{ opacity:1; }
+.dt tbody tr:hover .row-acts,
+.dt tbody tr:focus-within .row-acts{ opacity:1; }
+@media (hover: none){ .dt .row-acts{ opacity:1; } }
 .dt .u-name{ display:flex; align-items:center; gap:10px; }
 .dt th.lm-sortable{ cursor:pointer; user-select:none; padding:0; }
 .dt th.lm-sortable:hover{ color:var(--text-2); }
 .dt th.lm-sorted{ color:var(--brand-text); }
 /* Compact density for console tables that carry many columns/rows. */
-.dt.dt--compact thead th{ padding:8px 12px; font-size:11px; }
-.dt.dt--compact .lm-sort-btn{ padding:8px 12px; }
-.dt.dt--compact tbody td{ padding:8px 12px; font-size:12.5px; }
+.dt.dt--compact thead th{ padding:var(--space-2) var(--space-3); font-size:11px; }
+.dt.dt--compact th.lm-sortable{ padding:0; }
+.dt.dt--compact .lm-sort-btn{ padding:var(--space-2) var(--space-3); }
+.dt.dt--compact tbody td{ padding:var(--space-2) var(--space-3); font-size:12.5px; }
+.table-scroll{ max-inline-size:100%; overflow-x:auto; }
+.table-scroll:focus-visible{ outline:2px solid var(--brand); outline-offset:-2px; box-shadow:none; border-radius:0; }
+.col-actions{ width:1%; }
+.lm-col-check{ width:36px; }
 /* A sortable header is a real <button>, not a bare clickable cell: the cell
    drops its padding and the button supplies it, so the whole header stays the
    target while the sort becomes reachable and operable from the keyboard. The
@@ -917,15 +935,62 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 .skcard .row{ display:flex; justify-content:space-between; margin-bottom:14px; }
 .skcard .l{ height:12px; } .skcard .l.w40{ width:40%; } .skcard .l.w70{ width:70%; } .skcard .l.w90{ width:90%; }
 .skcard .l.h20{ height:20px; }
+#lm-project-skel .sk-chip{ width:44px; height:20px; }
+#lm-project-skel .sk-chip-sm{ width:52px; height:16px; }
+#lm-project-skel .sk-title{ width:70%; height:17px; display:block; margin-bottom:9px; }
+#lm-project-skel .sk-line{ width:100%; height:12px; display:block; margin-bottom:6px; }
+#lm-project-skel .sk-line-short{ width:85%; height:12px; display:block; }
+#lm-project-skel .sk-metrics{ margin:18px 0 16px; padding:14px 0;
+  border-block:1px solid var(--border); }
+#lm-project-skel .sk-foot{ margin:0; }
+#lm-project-skel .sk-metric{ width:40px; height:28px; }
+#lm-project-skel .sk-badge{ width:80px; height:26px; border-radius:999px; }
+#lm-project-skel .sk-meta{ width:70px; height:12px; }
+#lm-project-rows > .state,
+#lm-model-rows > .state{ grid-column:1 / -1; }
 
 /* ===== PART 12 · DIALOGS / TOAST (shared) ============================== */
 dialog:modal{ overscroll-behavior:contain; }
-dialog.lm-dialog, .lm-dialog{ border:1px solid var(--border); border-radius:var(--radius-overlay);
+dialog.lm-dialog, .lm-dialog{ --dialog-width:400px;
+  border:1px solid var(--border); border-radius:var(--radius-overlay);
   box-shadow:var(--shadow-floating); background:var(--surface); color:var(--text); padding:0; }
 dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-filter:blur(2px); overflow:hidden; overscroll-behavior:contain; }
-.lm-dialog .lm-card{ border:none; box-shadow:none; min-width:380px; }
+.lm-dialog .lm-card{ border:none; box-shadow:none; min-width:min(380px, calc(100dvw - 34px)); }
 .lm-dialog-wide .lm-card{ min-width:640px; max-width:820px; }
 .lm-dialog menu{ display:flex; justify-content:flex-end; gap:8px; padding:0; margin:16px 0 0; }
+.dialog-form{ display:flex; flex-direction:column; gap:var(--space-3); padding:22px;
+  width:min(var(--dialog-width), calc(100dvw - 34px)); }
+.lm-dialog .lm-card.dialog-form{ min-width:0; padding:22px; }
+.dialog-form .field{ margin-bottom:0; }
+.dialog-form .field select,
+.dialog-form .field textarea{ width:100%; }
+.dialog-title{ font-size:17px; }
+.lm-dialog .dialog-actions{ gap:10px; margin:0; }
+.check-field, .dialog-form .check-field{ display:flex; align-items:center; gap:var(--space-2); margin:0; }
+#lm-field-dialog{ --dialog-width:420px; }
+#lm-book-create-title{ font-size:15px; margin-bottom:12px; }
+.lm-fields-grip-glyph{ letter-spacing:-2px; }
+.lm-tokens .lm-filter-actions{ align-self:flex-end; }
+.lm-ai-drafts summary{ cursor:pointer; }
+.lm-ai-drafts .lm-ai-signals-hint{ margin:10px 0 6px; }
+.lm-ai-drafts .lm-ai-log{ max-height:260px; }
+.lm-ai-drafts .lm-ai-note-cell{ max-width:340px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; }
+.lm-ai-drafts .lm-ai-usage-summary{ margin:0 0 8px; }
+.lm-vc-form{ margin:12px 16px; }
+#lm-vc-form .lm-vc-input{ width:240px; }
+.lm-vc-summary{ margin:0 16px 8px; }
+.lm-vc-pager{ margin:12px 16px; }
+.lm-vc-history{ margin:16px; }
+.lm-license-info{ text-align:center; }
+.lm-rtc-cardhead{ padding:0 0 6px; }
+.lm-rtc-title{ margin:0; }
+.lm-rtc-loading, .lm-rtc-empty{ padding:8px 0; }
+.avatar.lm-user-avatar{ font-size:11px; }
+.lm-prog-cell{ display:flex; align-items:center; gap:8px; }
+.lm-prog-cell .prog{ width:70px; flex:0 0 auto; }
+.lm-prog-cell .muted{ font-size:12px; }
+.lm-rtc-num{ width:120px; }
 .lm-modal-panel,.lm-modal-head,.lm-modal-foot{ background:var(--surface); color:var(--text); }
 .lm-modal-head,.lm-modal-foot{ border-color:var(--border); }
 .lm-toast{ border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); font-weight:550; color:#fff; }
@@ -1512,6 +1577,7 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
 @media (max-width:720px){
   #lm-tasks-body .toolbar{ flex-wrap:wrap; }
   .toolbar-batch{ flex-wrap:wrap; max-width:100%; }
+  #lm-vc-form .lm-vc-input{ width:100%; }
   .page-head,.lm-page-head{ flex-direction:column; align-items:stretch; gap:16px; }
   .page-head h1,.lm-page-head h1{ overflow-wrap:anywhere; }
   .head-actions{ margin-left:0; justify-content:flex-end; flex-wrap:wrap; }
@@ -1549,6 +1615,7 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
     outline-offset:2px;
   }
   /* Surfaces that fill or clip their parent draw the ring inside the box. */
+  .table-scroll:focus-visible,
   .cv-canvas-wrap canvas:focus-visible,
   .lm-steps-json-body:focus-within,
   .lm-sbs-editor:focus-within{

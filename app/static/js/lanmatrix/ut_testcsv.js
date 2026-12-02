@@ -22,10 +22,27 @@
   // The canonical document still has one step per case for CSV round-tripping.
   var LAYOUT = { left: [], right: [], signalSheets: false, commentField: "purpose",
                  autoRowHeight: false, freezeLeft: false, textCells: true };
-  var MISMATCH = "#f9c9c9";
-  // Input values a branch decision reads: the cells a reviewer checks first.
-  var BRANCH_INPUT = "#fff0b3";
+  // Cell highlight colours, resolved from the UT tokens when a sheet is
+  // painted. Univer's setBackgroundColor stores the string and parses it as a
+  // CSS colour; its dark mode inverts explicit colours itself, so one concrete
+  // light hex serves both themes. The literals are the fallback for a page
+  // without the stylesheet and for unit tests, which run without a DOM.
+  var MARK_FALLBACK = { mismatch: "#f9c9c9", branch: "#fff0b3" };
   var DECISION = /^\s*(?:else\s+)?(?:if|switch|while|for)\s*\(/;
+
+  function markColors() {
+    var colors = { mismatch: MARK_FALLBACK.mismatch, branch: MARK_FALLBACK.branch };
+    try {
+      var doc = window.document;
+      if (!doc || !doc.documentElement || typeof window.getComputedStyle !== "function") return colors;
+      var css = window.getComputedStyle(doc.documentElement);
+      var mismatch = css.getPropertyValue("--ut-mark-mismatch").trim();
+      var branch = css.getPropertyValue("--ut-mark-branch").trim();
+      if (mismatch) colors.mismatch = mismatch;
+      if (branch) colors.branch = branch;
+    } catch (_e) { /* stylesheet unavailable → light-theme literals */ }
+    return colors;
+  }
   // C keywords and the project's scalar type aliases (casts such as (u1)1).
   var NOT_A_VARIABLE = {};
   ("if else switch case while for do return sizeof unsigned signed char short int long float double " +
@@ -185,6 +202,7 @@
       }
       return cache[key];
     }
+    var branchColor = markColors().branch;
     var found = [], current = [];
     model.rows.forEach(function (row, step) {
       commentOf(row.lead).split("\n").forEach(function (line) {
@@ -192,7 +210,7 @@
         if (paths) current = columnsOf(paths);
       });
       current.forEach(function (index) {
-        found.push({ step: step, kind: "input", index: index, color: BRANCH_INPUT });
+        found.push({ step: step, kind: "input", index: index, color: branchColor });
       });
     });
     return found;
@@ -201,13 +219,14 @@
   /* Cells the checker disputes (ORACLE_MISMATCH: 0-based data row + output column). */
   function marks(model, check) {
     var outputs = model.columns.slice(model.ni, model.ni + model.no);
+    var mismatchColor = markColors().mismatch;
     var found = [];
     ((check && check.issues) || []).forEach(function (issue) {
       if (issue.code !== "ORACLE_MISMATCH" || !Array.isArray(issue.detail)) return;
       issue.detail.forEach(function (d) {
         var index = d ? outputs.indexOf(d.column) : -1;
         if (index >= 0 && typeof d.row === "number") {
-          found.push({ step: d.row, kind: "expected", index: index, color: MISMATCH });
+          found.push({ step: d.row, kind: "expected", index: index, color: mismatchColor });
         }
       });
     });
@@ -215,5 +234,6 @@
   }
 
   window.LMTestCsv = { LAYOUT: LAYOUT, parse: parse, toDoc: toDoc, serialize: serialize,
-                       marks: marks, branchMarks: branchMarks, shortName: shortName };
+                       marks: marks, branchMarks: branchMarks, shortName: shortName,
+                       markColors: markColors };
 })(window);

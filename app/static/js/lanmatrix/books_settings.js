@@ -55,10 +55,8 @@
         <td>${esc(label)}</td>
         <td>${Number(book.test_count) || 0}</td>
         <td>${Number(book.io_count) || 0}</td>
-        <td><span class="row-acts">
-          ${canEdit ? `<button type="button" class="btn small lm-book-save" data-book-id="${book.id}">保存名称</button>
-          <button type="button" class="btn small danger lm-book-delete" data-book-id="${book.id}" data-name="${esc(book.name)}">删除</button>` : "—"}
-        </span></td>
+        <td>${canEdit ? `<button type="button" class="btn small lm-book-save" data-book-id="${book.id}">保存名称</button>
+          <button type="button" class="btn small danger lm-book-delete" data-book-id="${book.id}" data-name="${esc(book.name)}">删除</button>` : "—"}</td>
       </tr>`;
     }).join("");
     rowsEl.querySelectorAll(".lm-book-save").forEach((button) => {

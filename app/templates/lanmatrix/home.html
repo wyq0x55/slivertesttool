@@ -123,12 +123,12 @@
       <label class="lm-check-inline">
         <input type="checkbox" id="lm-h-mine"> 只看我提交的
       </label>
-      <span style="flex:1"></span>
+      <span class="grow"></span>
       {# Same batch verbs as the project task list. The selection spans projects,
          so every one of these fans out per project_id and reports how many rows
          actually succeeded -- see home.js. #}
       <div class="toolbar-batch">
-        <span id="lm-h-batch-status" class="muted" style="font-size:12.5px"></span>
+        <span id="lm-h-batch-status" class="muted text-small"></span>
         <button class="btn ghost small" id="lm-h-batch-download" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
           下载所选
@@ -153,12 +153,12 @@
        alone does not say where the row lives. Rows are rendered by the shared
        LMTaskRow module, so both pages stay in step. #}
     <div class="tablecard" id="lm-h-runs-card">
-      <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-h-recent-title">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-h-recent-title">
         <table class="dt lm-tasks-table">
           <caption class="lm-sr-only">最近任务列表</caption>
           <thead>
             <tr>
-              <th scope="col" class="lm-col-check" style="width:36px"><input type="checkbox" id="lm-h-check-all" title="全选/全不选 Silver 运行（当前筛选）" aria-label="全选/全不选 Silver 运行（当前筛选）"></th>
+              <th scope="col" class="lm-col-check"><input type="checkbox" id="lm-h-check-all" title="全选/全不选 Silver 运行（当前筛选）" aria-label="全选/全不选 Silver 运行（当前筛选）"></th>
               <th scope="col" class="lm-sortable" data-sort="project"><button type="button" class="lm-sort-btn" data-sort="project">项目</button></th>
               <th scope="col" class="lm-sortable" data-sort="test_id"><button type="button" class="lm-sort-btn" data-sort="test_id">test id / 函数</button></th>
               <th scope="col" class="lm-sortable" data-sort="sil_name"><button type="button" class="lm-sort-btn" data-sort="sil_name">模型 / 执行器</button></th>
@@ -167,7 +167,7 @@
               <th scope="col" class="lm-sortable" data-sort="review"><button type="button" class="lm-sort-btn" data-sort="review">审核</button></th>
               <th scope="col" class="lm-sortable" data-sort="progress"><button type="button" class="lm-sort-btn" data-sort="progress">进度 / 修正</button></th>
               <th scope="col" class="lm-sortable" data-sort="finished_at"><button type="button" class="lm-sort-btn" data-sort="finished_at">完成 / 更新时间</button></th>
-              <th scope="col" style="width:1%"><span class="lm-sr-only">操作</span></th>
+              <th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th>
             </tr>
           </thead>
           <tbody id="lm-h-rows">
@@ -178,11 +178,11 @@
     </div>
     <div id="lm-h-pager"></div>
 
-    <p class="muted" id="lm-h-more" hidden style="margin-top:10px">
+    <p class="muted mt-3" id="lm-h-more" hidden>
       结果较多，仅显示最近的部分任务。请用搜索或筛选缩小范围。
     </p>
 
-    <div class="state" id="lm-h-empty" hidden style="margin-top:16px">
+    <div class="state mt-4" id="lm-h-empty" hidden>
       <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
       <h3>没有符合条件的任务</h3>
       <p>调整筛选条件，或前往项目上传新的测试任务。</p>
@@ -239,12 +239,12 @@
     </div>
 
     <div class="tablecard" id="lm-h-rv-card" hidden>
-      <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-h-rv-title">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-h-rv-title">
         <table class="lm-rv-table">
           <caption class="lm-sr-only">待我审核的用例</caption>
           <thead>
             <tr>
-              <th scope="col" style="width:1%"><span class="lm-sr-only">选择</span></th>
+              <th scope="col" class="col-actions"><span class="lm-sr-only">选择</span></th>
               <th scope="col">项目</th>
               <th scope="col">用例</th>
               <th scope="col">判定</th>
@@ -252,7 +252,7 @@
                  説明 in the pending one -- see workspace_reviews.js. #}
               <th scope="col">审核 / 理由</th>
               <th scope="col">实施</th>
-              <th scope="col" style="width:1%">操作</th>
+              <th scope="col" class="col-actions">操作</th>
             </tr>
           </thead>
           <tbody id="lm-h-rv-rows"></tbody>
@@ -262,7 +262,7 @@
 
     <div id="lm-h-rv-pager"></div>
 
-    <div class="state" id="lm-h-rv-empty" hidden style="margin-top:8px">
+    <div class="state mt-2" id="lm-h-rv-empty" hidden>
       <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
       <h3>没有待你审核的用例</h3>
       <p>被指派给你的审核会出现在这里。</p>

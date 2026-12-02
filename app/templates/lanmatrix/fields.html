@@ -21,15 +21,15 @@
   <div class="tablecard">
     <div class="tc-head">
       <h2 id="lm-fields-list-title">字段列表</h2>
-      <span class="muted" style="font-size:12.5px">拖动 <span style="letter-spacing:-2px">⠿</span> 或用方向键调整顺序</span>
+      <span class="muted text-small">拖动 <span class="lm-fields-grip-glyph">⠿</span> 或用方向键调整顺序</span>
       <span id="lm-fields-status" class="lm-fields-status" role="status" aria-live="polite" aria-atomic="true"></span>
     </div>
-    <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-fields-list-title">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-fields-list-title">
       <table class="dt lm-fields-table">
         <caption class="lm-sr-only">字段列表</caption>
         <thead>
-          <tr><th scope="col" style="width:1%"><span class="lm-sr-only">排序</span></th><th scope="col">Sheet</th><th scope="col">标识</th><th scope="col">显示名</th>
-            <th scope="col">类型</th><th scope="col">必填</th><th scope="col">只读</th><th scope="col">选项 / 提示</th><th scope="col" style="width:1%"><span class="lm-sr-only">操作</span></th></tr>
+          <tr><th scope="col" class="col-actions"><span class="lm-sr-only">排序</span></th><th scope="col">Sheet</th><th scope="col">标识</th><th scope="col">显示名</th>
+            <th scope="col">类型</th><th scope="col">必填</th><th scope="col">只读</th><th scope="col">选项 / 提示</th><th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th></tr>
         </thead>
         <tbody id="lm-fields-rows"><tr><td colspan="9" class="muted">加载中…</td></tr></tbody>
       </table>
@@ -38,8 +38,8 @@
 </div>
 
 <dialog id="lm-field-dialog" class="lm-dialog" aria-labelledby="lm-field-dialog-title">
-  <form method="dialog" class="lm-card" style="padding:22px;min-width:420px;display:flex;flex-direction:column;gap:12px">
-    <h3 id="lm-field-dialog-title" style="font-size:17px">新增字段</h3>
+  <form method="dialog" class="dialog-form">
+    <h3 id="lm-field-dialog-title" class="dialog-title">新增字段</h3>
     <div class="field"><label for="lm-f-key">字段标识（英文）</label><input id="lm-f-key" required placeholder="test_env"></div>
     <div class="field"><label for="lm-f-name">显示名称</label><input id="lm-f-name" placeholder="测试环境"></div>
     <div class="field"><label for="lm-f-sheet">所在 Sheet 页</label>
@@ -68,9 +68,9 @@
     </div>
     <div class="field"><label for="lm-f-options">选项（逗号分隔，用于单选/多选）</label><input id="lm-f-options"></div>
     <div class="field"><label for="lm-f-help">提示文本</label><input id="lm-f-help"></div>
-    <label for="lm-f-required" class="lm-inline" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="lm-f-required"> <span>必填</span></label>
+    <label for="lm-f-required" class="check-field"><input type="checkbox" id="lm-f-required"> <span>必填</span></label>
     <div class="login-err" id="lm-f-error" role="alert"></div>
-    <menu style="display:flex;gap:10px;justify-content:flex-end;margin:0;padding:0">
+    <menu class="dialog-actions">
       <button value="cancel" formnovalidate class="btn">取消</button>
       <button value="ok" id="lm-f-ok" class="btn primary">创建</button>
     </menu>

@@ -32,7 +32,7 @@
           <option value="lib">lib 编写（人工提议 + 被标注手顺）</option>
           <option value="failure">失败分析（归档执行证据 → issue 草稿）</option>
         </select></label>
-        <span class="muted" style="align-self:center">生成走 机器校验 + 重试，草稿进入待审</span>
+        <span class="muted">生成走 机器校验 + 重试，草稿进入待审</span>
       </div>
       <div data-ai-scenarios="procedure lib failure">
         <label class="uplbl">已保存测试行 ID
@@ -69,7 +69,7 @@
         <textarea id="lm-ai-gen-payload" class="term" rows="6" aria-labelledby="lm-ai-gen-payload-name"
           placeholder='{"source_files": {"engine.c": "源码摘录…"}}'></textarea>
       </details>
-      <div class="row" style="margin-top:10px">
+      <div class="row mt-3">
         <button class="btn primary" id="lm-ai-gen-submit" type="button" disabled>提交生成</button>
         <span id="lm-ai-gen-status" class="muted" role="status" aria-live="polite"></span>
       </div>
@@ -79,15 +79,15 @@
   {% if user.is_system_admin or user.is_bootstrap_admin %}
   {# LLM gateway settings. Admin-only; the key never echoes back (masked), and
      a masked/empty value on submit leaves the stored key untouched. #}
-  <details id="lm-ai-settings" class="panel" style="margin-top:16px">
-    <summary style="cursor:pointer">LLM 网关设置（系统管理员）</summary>
-    <div class="row wrap" style="margin-top:12px">
+  <details id="lm-ai-settings" class="panel mt-4">
+    <summary>LLM 网关设置（系统管理员）</summary>
+    <div class="row wrap mt-3">
       <label class="uplbl">API Base <input id="lm-ai-set-base" class="inbox" placeholder="https://llm-gateway.example.com/v1"></label>
       <label class="uplbl">API Key <input id="lm-ai-set-key" class="inbox" type="password" autocomplete="off" placeholder="***set***（留空保持不变）"></label>
       <label class="uplbl">模型 <input id="lm-ai-set-model" class="inbox" placeholder="glm-4.7"></label>
       <label class="uplbl">超时(秒) <input id="lm-ai-set-timeout" class="inbox" type="number" min="10" max="600"></label>
     </div>
-    <div class="row" style="margin-top:10px">
+    <div class="row mt-3">
       <button class="btn small" id="lm-ai-set-save" type="button">保存设置</button>
       <span id="lm-ai-set-status" class="muted"></span>
     </div>
@@ -97,12 +97,12 @@
   {# Project signal dictionary — the one hand-curated registry source. It only
      matters for cold-start projects or supplier code without comments, so it
      lives collapsed; bulk text keeps this a single round-trip. #}
-  <details id="lm-ai-signals" class="panel" style="margin-top:16px">
-    <summary id="lm-ai-signals-text-name" style="cursor:pointer">项目信号字典（可选 · 人工维护 · 最高优先级）</summary>
-    <p class="muted" style="margin:10px 0 6px">每行一条：<code>表示名, 路径, 类型(可选)</code>。留空 = 完全自动组装（clang 注释 / SBS / 历史）。此处条目覆盖一切自动来源。</p>
+  <details id="lm-ai-signals" class="panel mt-4">
+    <summary id="lm-ai-signals-text-name">项目信号字典（可选 · 人工维护 · 最高优先级）</summary>
+    <p class="muted lm-ai-signals-hint">每行一条：<code>表示名, 路径, 类型(可选)</code>。留空 = 完全自动组装（clang 注释 / SBS / 历史）。此处条目覆盖一切自动来源。</p>
     <textarea id="lm-ai-signals-text" class="term" rows="6" aria-labelledby="lm-ai-signals-text-name"
       placeholder="車速センサ値, engine.veh_speed, uint16_t&#10;警告フラグ, warn_flag"></textarea>
-    <div class="row" style="margin-top:8px">
+    <div class="row mt-2">
       <button class="btn small" id="lm-ai-signals-save" type="button">保存字典</button>
       <span id="lm-ai-signals-status" class="muted" role="status"></span>
     </div>
@@ -110,14 +110,14 @@
 
   {# Token usage, aggregated from each draft's meta.usage. Sits above the list
      because cost is the first question every admin asks about AI features. #}
-  <div class="panel" id="lm-ai-usage" style="margin-top:16px" hidden>
+  <div class="panel mt-4" id="lm-ai-usage" hidden>
     <div class="panel-bar">
-      <h4 style="margin:0">用量统计 <span class="submuted" id="lm-ai-usage-range"></span></h4>
+      <h4>用量统计 <span class="submuted" id="lm-ai-usage-range"></span></h4>
     </div>
     <div id="lm-ai-usage-body" class="muted">加载中…</div>
   </div>
 
-  <div class="toolbar" style="margin-top:16px">
+  <div class="toolbar mt-4">
     <select id="lm-ai-f-scenario" class="selbox" title="按场景筛选" aria-label="按场景筛选">
       <option value="">全部场景</option>
       <option value="viewpoint">观点抽取</option>
@@ -138,7 +138,7 @@
   </div>
 
   <div class="tablecard">
-    <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-ai-page-title">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ai-page-title">
       <table class="dt">
         <caption class="lm-sr-only">AI 草稿列表</caption>
         <thead>
@@ -149,7 +149,7 @@
             <th scope="col">校验轮次</th>
             <th scope="col">创建时间</th>
             <th scope="col">错误 / 说明</th>
-            <th scope="col" style="width:1%"><span class="lm-sr-only">操作</span></th>
+            <th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th>
           </tr>
         </thead>
         <tbody id="lm-ai-rows">
@@ -158,7 +158,7 @@
       </table>
     </div>
   </div>
-  <div class="state" id="lm-ai-empty" hidden style="margin-top:16px">
+  <div class="state mt-4" id="lm-ai-empty" hidden>
     <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10l-5 3.6 1.7 6L12 16l-4.7 3.6L9 13.6 4 10l6.1-1.2z"/></svg></span>
     <h3>没有符合条件的草稿</h3>
     <p>调整筛选条件，或点击「生成草稿」创建一个。</p>
@@ -193,10 +193,10 @@
 
   {# Partial approval: which batch entries land. Only rendered for procedure
      drafts with a procedures[] output; single-output drafts approve whole. #}
-  <div class="panel" id="lm-ai-d-refs" style="margin-top:16px" hidden>
+  <div class="panel mt-4" id="lm-ai-d-refs" hidden>
     <div class="panel-bar">
-      <h4 style="margin:0">部分通过 <span class="submuted">· 勾选要落库的手顺</span></h4>
-      <div style="flex:1"></div>
+      <h4>部分通过 <span class="submuted">· 勾选要落库的手顺</span></h4>
+      <div class="grow"></div>
       <label class="jchk"><input type="checkbox" id="lm-ai-refs-all" checked><span>全选</span></label>
     </div>
     <div id="lm-ai-refs-list" class="lm-checklist"></div>
@@ -215,16 +215,16 @@
         <dt>落库结果</dt><dd id="lm-ai-d-applied"></dd>
         <dt>错误</dt><dd id="lm-ai-d-error"></dd>
       </dl>
-      <h4 style="margin-top:18px">逐轮校验日志 <span class="submuted">· 机器校验记录</span></h4>
-      <pre id="lm-ai-d-log" class="term" style="max-height:260px"></pre>
+      <h4 class="mt-4">逐轮校验日志 <span class="submuted">· 机器校验记录</span></h4>
+      <pre id="lm-ai-d-log" class="term lm-ai-log"></pre>
     </div>
     <div class="panel">
       <div class="panel-bar">
-        <h4 style="margin:0">生成输出 <span class="submuted">· 审核内容</span></h4>
+        <h4>生成输出 <span class="submuted">· 审核内容</span></h4>
       </div>
       <pre id="lm-ai-d-output" class="term"></pre>
-      <div class="panel-bar" style="margin-top:8px">
-        <h4 style="margin:0">生成输入 <span class="submuted">· 当时的上下文</span></h4>
+      <div class="panel-bar mt-2">
+        <h4>生成输入 <span class="submuted">· 当时的上下文</span></h4>
       </div>
       <pre id="lm-ai-d-input" class="term"></pre>
     </div>

@@ -59,11 +59,11 @@
         <div class="spacer"></div>
         <button class="btn small primary" id="lm-user-new">新建账号</button>
       </div>
-      <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-admin-users-title">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-admin-users-title">
         <table class="dt">
           <caption class="lm-sr-only">账号列表</caption>
           <thead><tr><th scope="col">用户名</th><th scope="col">邮箱</th><th scope="col">状态</th>
-            <th scope="col">系统管理员</th><th scope="col">参与项目</th><th scope="col" style="width:1%"><span class="lm-sr-only">操作</span></th></tr></thead>          <tbody id="lm-user-rows"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody>
+            <th scope="col">系统管理员</th><th scope="col">参与项目</th><th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th></tr></thead>          <tbody id="lm-user-rows"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -76,15 +76,15 @@
         <div class="ring" id="lm-ring" style="--p:0">
           <div class="hole"><b id="lm-ring-pct">0%</b><span>使用率</span></div>
         </div>
-        <div class="muted" id="lm-license-info" style="text-align:center;font-size:12.5px">加载中…</div>
+        <div class="muted text-small lm-license-info" id="lm-license-info">加载中…</div>
       </div>
       <!-- 并发上限 + hot-reloadable runtime configuration share one card so the
            related controls read as a single group (applied live, no restart).
            A single 保存 / 还原 at the card head commits both. -->
       <div class="ctrl-card" id="lm-rtc-card">
-        <div class="tc-head" style="padding:0 0 6px">
-          <h2 style="margin:0">运行时配置（热重载）</h2>
-          <span class="muted" style="font-size:12.5px">保存后无需重启即对 Web 与 Worker 生效</span>
+        <div class="tc-head lm-rtc-cardhead">
+          <h2 class="lm-rtc-title">运行时配置（热重载）</h2>
+          <span class="muted text-small">保存后无需重启即对 Web 与 Worker 生效</span>
           <div class="spacer"></div>
           <button class="btn small" id="lm-rtc-reset" title="放弃未保存的修改">还原</button>
           <button class="btn small primary" id="lm-rtc-save">保存</button>
@@ -103,7 +103,7 @@
             </div>
           </div>
         </div>
-        <div id="lm-rtc-rows"><div class="muted" style="padding:8px 0">加载中…</div></div>
+        <div id="lm-rtc-rows"><div class="muted lm-rtc-loading">加载中…</div></div>
       </div>
     </div>
   </section>
@@ -113,17 +113,17 @@
     <div class="tablecard">
       <div class="tc-head">
         <h2 id="lm-admin-tasks-title">全部任务</h2>
-        <span class="muted" style="font-size:12.5px">Silver 运行任务（所有项目及未归属项目）；单元测试作业在各项目的「任务与运行」与工作台查看</span>
+        <span class="muted text-small">Silver 运行任务（所有项目及未归属项目）；单元测试作业在各项目的「任务与运行」与工作台查看</span>
         <div class="spacer"></div>
         <button class="btn small" id="lm-admin-tasks-prune"
           title="清理各任务的历史事件日志，仅保留最近的记录（按“任务事件保留条数”设置）">清理事件日志</button>
         <button class="btn small" id="lm-admin-tasks-refresh">刷新</button>
       </div>
-      <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-admin-tasks-title">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-admin-tasks-title">
         <table class="dt">
           <caption class="lm-sr-only">全部任务</caption>
           <thead><tr><th scope="col">任务</th><th scope="col">项目</th><th scope="col">test id</th><th scope="col">提交者</th>
-            <th scope="col">状态 / 结果</th><th scope="col">进度</th><th scope="col">完成时间</th><th scope="col" style="width:1%"><span class="lm-sr-only">操作</span></th></tr></thead>          <tbody id="lm-admin-task-rows"><tr><td colspan="8" class="muted">加载中…</td></tr></tbody>
+            <th scope="col">状态 / 结果</th><th scope="col">进度</th><th scope="col">完成时间</th><th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th></tr></thead>          <tbody id="lm-admin-task-rows"><tr><td colspan="8" class="muted">加载中…</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -131,17 +131,17 @@
 </div>
 
 <dialog id="lm-user-dialog" class="lm-dialog" aria-labelledby="lm-user-dlg-title">
-  <form method="dialog" class="lm-card" style="padding:22px;min-width:400px;display:flex;flex-direction:column;gap:12px">
-    <h3 id="lm-user-dlg-title" style="font-size:17px">新建账号</h3>
+  <form method="dialog" class="lm-card dialog-form">
+    <h3 id="lm-user-dlg-title" class="dialog-title">新建账号</h3>
     <input type="hidden" id="lm-user-id">
     <div class="field"><label for="lm-user-username">用户名</label><input id="lm-user-username" autocomplete="username" required></div>
     <div class="field"><label for="lm-user-display">姓名</label><input id="lm-user-display" autocomplete="name"></div>
     <div class="field"><label for="lm-user-email">邮箱</label><input id="lm-user-email" type="email" autocomplete="email"></div>
     <div class="field"><label for="lm-user-password">密码</label><input id="lm-user-password" type="password" autocomplete="new-password" placeholder="新建必填 / 修改留空不变"></div>
-    <label for="lm-user-admin" class="lm-check" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="lm-user-admin"> <span>系统管理员</span></label>
-    <label for="lm-user-active" class="lm-check" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="lm-user-active" checked> <span>启用</span></label>
+    <label for="lm-user-admin" class="lm-check check-field"><input type="checkbox" id="lm-user-admin"> <span>系统管理员</span></label>
+    <label for="lm-user-active" class="lm-check check-field"><input type="checkbox" id="lm-user-active" checked> <span>启用</span></label>
     <div class="login-err" id="lm-user-error" role="alert"></div>
-    <menu style="display:flex;gap:10px;justify-content:flex-end;margin:0;padding:0">
+    <menu class="dialog-actions">
       <button value="cancel" formnovalidate class="btn">取消</button>
       <button value="ok" id="lm-user-ok" class="btn primary">保存</button>
     </menu>

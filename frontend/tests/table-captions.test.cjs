@@ -23,6 +23,7 @@ const read = (file) => fs.readFileSync(path.join(templates, file), "utf8");
 const EXPECTED = {
   "admin.html": ["账号列表", "全部任务"],
   "audit.html": ["审计日志记录"],
+  "books.html": ["式样书列表"],
   "dashboard.html": ["模型修订效果", "版本结果对比", "用例运行历史"],
   "editor.html": ["键盘快捷键", "其他操作方式"],
   "fields.html": ["字段列表"],
@@ -33,7 +34,7 @@ const EXPECTED = {
 const TABLE = /<table\b([^>]*)>([\s\S]*?)<\/table>/g;
 const CAPTION_AT_TOP = /^\s*<caption\b([^>]*)>([\s\S]*?)<\/caption>/;
 
-test("each of the eleven tables opens with a non-empty, unique sr-only caption", () => {
+test("each of the twelve tables opens with a non-empty, unique sr-only caption", () => {
   let tables = 0;
 
   for (const [file, expected] of Object.entries(EXPECTED)) {
@@ -62,7 +63,7 @@ test("each of the eleven tables opens with a non-empty, unique sr-only caption",
 
   // Guard the scan itself: a markup change that stops the regex from matching
   // must not let this test pass by checking nothing.
-  assert.equal(tables, 11, `expected the seven templates to hold exactly 11 tables, found ${tables}`);
+  assert.equal(tables, 12, `expected the eight templates to hold exactly 12 tables, found ${tables}`);
 });
 
 test(".lm-sr-only clips captions from sight without hiding them from assistive tech", () => {

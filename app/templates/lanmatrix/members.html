@@ -40,7 +40,7 @@
      tabs would let an admin appoint reviewers with nothing routed to them. #}
   <div class="lm-rv-policy" id="lm-rv-policy" hidden>
     <div class="mform-cap">评审策略</div>
-    <p class="muted" style="margin:0 0 12px">
+    <p class="muted lm-rv-policy-desc">
       勾选的判定结果需经评审确认后才被认可。仅项目管理员可修改。
     </p>
     <label class="lm-rv-policy-row">
@@ -77,17 +77,17 @@
        by nobody; with a single accountable reviewer (who can reassign) the
        queue always has someone it belongs to. This is now the fallback for 区分
        that no rule claims; without it the chain ends at the project owner. #}
-    <div class="lm-rv-policy-row" style="align-items:center">
+    <div class="lm-rv-policy-row lm-rv-policy-row-center">
       <span>
         <strong id="lm-rv-pol-reviewer-name">默认审核人（兜底）</strong>
         <em>未被上述区分规则覆盖、且行未指定审核人时由 TA 审核；留空则回退到项目负责人。</em>
       </span>
-      <select id="lm-rv-pol-reviewer" class="input" style="max-width:220px" aria-labelledby="lm-rv-pol-reviewer-name">
+      <select id="lm-rv-pol-reviewer" class="selbox lm-rv-reviewer-select" aria-labelledby="lm-rv-pol-reviewer-name">
         <option value="">（未设置 · 回退项目负责人）</option>
       </select>
     </div>
     <datalist id="lm-rv-cat-list"></datalist>
-    <div class="row" style="margin-top:12px">
+    <div class="row mt-3">
       <button type="button" class="btn btn-primary" id="lm-rv-pol-save">保存策略</button>
       <span class="muted" id="lm-rv-pol-msg"></span>
     </div>

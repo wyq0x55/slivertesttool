@@ -77,7 +77,7 @@
   </div>
 
   <div class="tablecard">
-    <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-ut-tasks-title">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-tasks-title">
       <table class="dt ut-table lm-tasks-table">
         <caption class="lm-sr-only">单元测试作业列表</caption>
         <thead>
@@ -212,9 +212,9 @@
     </div>
   </div>
 
-  <div class="panel" style="margin-top:20px">
+  <div class="panel mt-5">
     <div class="panel-bar"><h4 id="lm-ut-attempts-title">版本历史 <span class="submuted">· 每个候选的来源、执行与机器判定</span></h4></div>
-    <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-ut-attempts-title">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-attempts-title">
       <table class="dt ut-table ut-attempts lm-tasks-table">
         <caption class="lm-sr-only">版本历史</caption>
         <thead><tr><th scope="col">#</th><th scope="col">来源</th><th scope="col">机器判定</th><th scope="col">主要问题</th><th scope="col">覆盖率</th><th scope="col">说明</th><th scope="col">时间</th><th scope="col" class="lm-row-actions"><span class="lm-sr-only">操作</span></th></tr></thead>
@@ -225,7 +225,7 @@
 
   {# One host panel: execution result, its coverage report, and the stub
      evidence folded away. None of it counts as target or delivery evidence. #}
-  <div class="panel ut-host-evidence" id="ut-d-host" hidden style="margin-top:20px">
+  <div class="panel ut-host-evidence mt-5" id="ut-d-host" hidden>
     <div class="panel-bar"><h4>主机执行与覆盖率 <span class="submuted">· Clang/LLVM，HOST_EXECUTION</span></h4></div>
     <div id="ut-d-host-summary"></div>
     <div class="ut-coverage" id="ut-d-coverage" hidden>
@@ -238,7 +238,7 @@
       <div id="ut-d-host-artifacts"></div>
     </details>
   </div>
-  <div class="panel" style="margin-top:20px">
+  <div class="panel mt-5">
     <div class="panel-bar">
       <h4><span id="ut-d-issues-title">校验问题</span> <span class="submuted" id="ut-d-issues-sum"></span></h4>
     </div>
@@ -246,8 +246,8 @@
   </div>
 </section>
 <dialog id="ut-cfg-dialog" class="lm-dialog" aria-labelledby="ut-cfg-dlg-title">
-  <form id="ut-cfg-form" method="dialog" class="lm-card">
-    <h3 id="ut-cfg-dlg-title">单元测试工具链与编译配置</h3>
+  <form id="ut-cfg-form" method="dialog" class="dialog-form">
+    <h3 id="ut-cfg-dlg-title" class="dialog-title">单元测试工具链与编译配置</h3>
     <div class="ut-fields">
       <div class="field">
         <label for="ut-cfg-toolchain-profile">工具链配置档</label>
@@ -273,7 +273,7 @@
       </div>
     </div>
     <p id="ut-cfg-status" class="muted" role="status" aria-live="polite"></p>
-    <menu>
+    <menu class="dialog-actions">
       <button type="button" value="cancel" id="ut-cfg-cancel" class="btn">取消</button>
       <button type="button" id="ut-cfg-save" class="btn btn-primary">保存配置</button>
     </menu>

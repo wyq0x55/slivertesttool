@@ -55,23 +55,20 @@
   function skeleton() {
     const cards = Array.from({ length: 6 }, () => el("div", { className: "skcard" }, [
       el("div", { className: "row" }, [
-        el("span", { className: "sk", style: "width:44px;height:20px" }),
-        el("span", { className: "sk", style: "width:52px;height:16px" }),
+        el("span", { className: "sk sk-chip" }),
+        el("span", { className: "sk sk-chip-sm" }),
       ]),
-      el("span", { className: "sk", style: "width:70%;height:17px;display:block;margin-bottom:9px" }),
-      el("span", { className: "sk", style: "width:100%;height:12px;display:block;margin-bottom:6px" }),
-      el("span", { className: "sk", style: "width:85%;height:12px;display:block" }),
-      el("div", {
-        className: "row",
-        style: "margin:18px 0 16px;padding:14px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)",
-      }, [
-        el("span", { className: "sk", style: "width:40px;height:28px" }),
-        el("span", { className: "sk", style: "width:40px;height:28px" }),
-        el("span", { className: "sk", style: "width:40px;height:28px" }),
+      el("span", { className: "sk sk-title" }),
+      el("span", { className: "sk sk-line" }),
+      el("span", { className: "sk sk-line-short" }),
+      el("div", { className: "row sk-metrics" }, [
+        el("span", { className: "sk sk-metric" }),
+        el("span", { className: "sk sk-metric" }),
+        el("span", { className: "sk sk-metric" }),
       ]),
-      el("div", { className: "row", style: "margin:0" }, [
-        el("span", { className: "sk", style: "width:80px;height:26px;border-radius:999px" }),
-        el("span", { className: "sk", style: "width:70px;height:12px" }),
+      el("div", { className: "row sk-foot" }, [
+        el("span", { className: "sk sk-badge" }),
+        el("span", { className: "sk sk-meta" }),
       ]),
     ]));
     skelEl.replaceChildren(...cards);
@@ -259,7 +256,7 @@
     show(emptyEl, false); show(errEl, false);
     if (!list.length) {
       show(gridEl, true);
-      gridEl.replaceChildren(el("div", { className: "state", style: "grid-column:1/-1" }, [
+      gridEl.replaceChildren(el("div", { className: "state" }, [
         el("span", { className: "glyph" }, [searchGlyph()]),
         el("h3", { text: "没有匹配的项目" }),
         el("p", { text: "试试调整搜索或筛选条件。" }),

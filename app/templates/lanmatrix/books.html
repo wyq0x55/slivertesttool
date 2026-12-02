@@ -14,7 +14,7 @@
   </div>
 
   <section class="panel" id="lm-book-create-panel" hidden aria-labelledby="lm-book-create-title">
-    <h2 id="lm-book-create-title" style="font-size:15px;margin-bottom:12px">新建式样书</h2>
+    <h2 id="lm-book-create-title">新建式样书</h2>
     <div class="row wrap">
       <input id="lm-book-create-name" class="ipt grow" maxlength="120"
              placeholder="式样书名称" aria-label="式样书名称" autocomplete="off">
@@ -24,14 +24,15 @@
     <div class="login-err" id="lm-book-error" role="alert"></div>
   </section>
 
-  <div class="tablecard" style="margin-top:16px">
+  <div class="tablecard mt-4">
     <div class="tc-head">
-      <h2>式样书列表</h2>
-      <span class="muted" style="font-size:12.5px">删除前需先清空正文、回收站与测试任务</span>
+      <h2 id="lm-books-list-title">式样书列表</h2>
+      <span class="muted text-small">删除前需先清空正文、回收站与测试任务</span>
       <span id="lm-book-status" class="lm-muted" role="status" aria-live="polite"></span>
     </div>
-    <div style="overflow:auto">
-      <table class="lm-table">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-books-list-title">
+      <table class="dt">
+        <caption class="lm-sr-only">式样书列表</caption>
         <thead>
           <tr>
             <th scope="col">式样书</th>
@@ -39,7 +40,7 @@
             <th scope="col">固定模型版本</th>
             <th scope="col">测试行</th>
             <th scope="col">IO</th>
-            <th scope="col">操作</th>
+            <th scope="col" class="col-actions">操作</th>
           </tr>
         </thead>
         <tbody id="lm-book-rows">

@@ -60,7 +60,7 @@
 
   {% if not charts_available %}
   {# Says what is missing and how to fix it, rather than leaving blank boxes. #}
-  <div class="state" id="lm-dash-nochart" style="margin-top:16px">
+  <div class="state mt-4" id="lm-dash-nochart">
     <h2>未安装图表组件</h2>
     <p>上方统计数据仍然有效。要显示图表，请将 ECharts 放到
       <code>app/static/vendor/charts/echarts.min.js</code> 后刷新本页。</p>
@@ -93,7 +93,7 @@
         <span class="muted">每轮调用模型的结果；"有效"指产出了进入 Clang/LLVM 执行的候选</span>
       </div>
       <div class="ut-repair-sum" id="ut-repair-sum"></div>
-      <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-ut-repair-title">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-repair-title">
         <table class="dt ut-table ut-repair-table">
           <caption class="lm-sr-only">模型修订效果</caption>
           <thead><tr><th scope="col">模型</th><th scope="col">作业</th><th scope="col">轮次</th><th scope="col">有效</th><th scope="col">无进展</th>
@@ -126,28 +126,28 @@
 
   {% if not is_ut %}
     {# Read-only left-to-right compare. The link uses row_uuid. #}
-  <section class="lm-chart-card" id="lm-version-compare" style="margin-top:16px">
+  <section class="lm-chart-card mt-4" id="lm-version-compare">
     <div class="lm-chart-head">
       <h2 id="lm-vc-title">版本结果对比</h2>
       <span class="muted">按模型名称和版本比较。没有版本的模型填裸名称。取消的运行不计入。</span>
     </div>
-    <form id="lm-vc-form" class="lm-filters" style="margin:12px 16px">
+    <form id="lm-vc-form" class="lm-filters lm-vc-form" role="search" aria-label="版本结果对比">
       <div class="lm-filter">
         <label for="lm-vc-left">左侧</label>
-        <input id="lm-vc-left" name="left" type="text" maxlength="200" placeholder="name@version" autocomplete="off" style="width:240px">
+        <input id="lm-vc-left" class="lm-vc-input" name="left" type="text" maxlength="200" placeholder="name@version" autocomplete="off">
       </div>
       <div class="lm-filter">
         <label for="lm-vc-right">右侧</label>
-        <input id="lm-vc-right" name="right" type="text" maxlength="200" placeholder="name@version" autocomplete="off" style="width:240px">
+        <input id="lm-vc-right" class="lm-vc-input" name="right" type="text" maxlength="200" placeholder="name@version" autocomplete="off">
       </div>
       <div class="lm-filter lm-filter-actions">
         <button class="btn btn-primary" id="lm-vc-run" type="submit">对比</button>
       </div>
     </form>
-    <p id="lm-vc-summary" class="lm-muted" role="status" style="margin:0 16px 8px"></p>
+    <p id="lm-vc-summary" class="lm-muted lm-vc-summary" role="status"></p>
     <div class="state err" id="lm-vc-err" role="alert" hidden></div>
-    <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-vc-title">
-    <table class="lm-table" id="lm-vc-table">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-vc-title">
+    <table class="dt" id="lm-vc-table">
       <caption class="lm-sr-only">版本结果对比</caption>
       <thead>
         <tr><th scope="col">用例</th><th scope="col">左侧结果</th><th scope="col">右侧结果</th><th scope="col">变化</th></tr>
@@ -155,17 +155,17 @@
       <tbody id="lm-vc-rows"><tr><td colspan="4" class="lm-muted">选择左右模型后对比。</td></tr></tbody>
     </table>
     </div>
-    <div class="lm-more-wrap" style="margin:12px 16px">
+    <div class="lm-more-wrap lm-vc-pager">
       <button type="button" class="btn" id="lm-vc-prev" hidden>上一页</button>
       <button type="button" class="btn" id="lm-vc-next" hidden>下一页</button>
     </div>
-    <section id="lm-vc-history" hidden aria-live="polite" style="margin:16px">
+    <section id="lm-vc-history" class="lm-vc-history" hidden aria-live="polite">
       <h3 id="lm-vc-history-title">用例运行历史</h3>
       <p class="lm-muted">只显示写回矩阵的运行摘要；历史报告文件不按次存档。</p>
       <p id="lm-vc-history-status" class="lm-muted" role="status"></p>
       <div class="state err" id="lm-vc-history-error" role="alert" hidden></div>
-      <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-vc-history-title">
-      <table class="lm-table">
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-vc-history-title">
+      <table class="dt">
         <caption class="lm-sr-only">用例运行历史</caption>
         <thead>
           <tr><th scope="col">执行时间</th><th scope="col">结果</th><th scope="col">模型版本</th><th scope="col">执行者</th><th scope="col">矩阵行</th></tr>
@@ -173,7 +173,7 @@
         <tbody id="lm-vc-history-rows"></tbody>
       </table>
       </div>
-      <div class="lm-more-wrap" style="margin-top:12px">
+      <div class="lm-more-wrap mt-3">
         <button type="button" class="btn" id="lm-vc-history-prev" hidden>上一页</button>
         <button type="button" class="btn" id="lm-vc-history-next" hidden>下一页</button>
       </div>
@@ -181,7 +181,7 @@
   </section>
   {% endif %}
 
-  <div class="state" id="lm-dash-empty" hidden style="margin-top:16px">
+  <div class="state mt-4" id="lm-dash-empty" hidden>
     <h2>还没有数据</h2>
     <p>{% if is_ut %}配置项目绑定并读取函数索引后，这里会显示项目进度。{% else %}导入测试用例并完成一次运行后，这里会显示项目进度。{% endif %}</p>
   </div>

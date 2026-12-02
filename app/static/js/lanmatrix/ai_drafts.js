@@ -121,8 +121,7 @@
         "<td>" + pill(d) + "</td>" +
         "<td>" + (d.meta && d.meta.rounds ? esc(d.meta.rounds) : "—") + "</td>" +
         "<td>" + esc(stamp(d.created_at)) + "</td>" +
-        '<td class="muted" style="max-width:340px;overflow:hidden;' +
-        'text-overflow:ellipsis;white-space:nowrap" title="' +
+        '<td class="muted lm-ai-note-cell" title="' +
         esc(note) + '">' + esc(note || "—") + "</td>" +
         '<td><button class="btn small" data-view="' + esc(d.id) + '">查看</button></td>' +
         "</tr>";
@@ -629,14 +628,14 @@
         "</td></tr>";
     }).join("");
     body.innerHTML =
-      '<p class="muted" style="margin:0 0 8px">合计：输入 ' +
+      '<p class="muted lm-ai-usage-summary">合计：输入 ' +
       fmtTok(stats.totals.input_tokens) + " tokens · 输出 " +
       fmtTok(stats.totals.output_tokens) + " tokens</p>" +
-      '<div class="row wrap" style="gap:24px;align-items:flex-start">' +
-      '<div style="min-width:260px"><table class="dt"><thead><tr>' +
+      '<div class="row wrap">' +
+      '<div><table class="dt"><thead><tr>' +
       '<th scope="col">场景</th><th scope="col">草稿数</th><th scope="col">输入</th><th scope="col">输出</th></tr></thead>' +
       "<tbody>" + byScenario + "</tbody></table></div>" +
-      '<div style="min-width:220px"><table class="dt"><thead><tr>' +
+      '<div><table class="dt"><thead><tr>' +
       '<th scope="col">月份</th><th scope="col">草稿数</th><th scope="col">输入</th><th scope="col">输出</th></tr></thead>' +
       "<tbody>" + byMonth + "</tbody></table></div></div>";
   }

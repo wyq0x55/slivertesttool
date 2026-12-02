@@ -1730,9 +1730,10 @@
           return;
         }
         branch = [];
+        var branchColor = window2.LMTestCsv.markColors().branch;
         model.rows.forEach(function(_row, step) {
           relevantTokens.forEach(function(token) {
-            branch.push({ step, kind: "input", index: Number(token.slice(1)) - 1, color: "#fff0b3" });
+            branch.push({ step, kind: "input", index: Number(token.slice(1)) - 1, color: branchColor });
           });
         });
       } else branch = window2.LMTestCsv.branchMarks(model);

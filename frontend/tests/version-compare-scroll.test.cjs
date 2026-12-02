@@ -36,9 +36,11 @@ function directWrapper(scope, tableOpenIndex, tableCloseIndex) {
 }
 
 function assertScrollAttributes(tag, where) {
+  const classes = (HAS_ATTR(tag, "class")?.[1] ?? "").split(/\s+/);
   const style = HAS_ATTR(tag, "style");
-  assert.ok(style, `${where} needs a style attribute`);
-  assert.equal(style[1].replace(/\s+/g, ""), "overflow-x:auto", `${where} must scroll horizontally`);
+  const scrolls = classes.includes("table-scroll") ||
+    (style !== null && style[1].replace(/\s+/g, "") === "overflow-x:auto");
+  assert.ok(scrolls, `${where} must scroll horizontally via .table-scroll or overflow-x:auto`);
   assert.match(tag, /(?:^|\s)tabindex="0"(?=\s|>)/, `${where} needs tabindex="0" so it can be focused`);
   const role = HAS_ATTR(tag, "role");
   assert.ok(role, `${where} needs role="region"`);

@@ -2,6 +2,19 @@
    this file only adds what those pages need beyond the shared components,
    built from the same tokens so dark mode follows automatically. */
 
+/* CSV step-sheet highlight colours (ut_testcsv.js). Univer stores the string
+   as the cell background and its dark mode re-renders explicit colours with
+   an invert matrix (CanvasColorService), text included. These tokens therefore
+   keep one light tint per meaning instead of a per-theme variant: Univer turns
+   #f9c9c9 / #fff0b3 into dark red-brown backgrounds against white text
+   (13:1+), while a dark value would be inverted back to a pale cell under
+   light text (~1.5:1). They must also stay concrete hex values, because
+   getComputedStyle() cannot resolve a light-dark() token for JS. */
+:root{
+  --ut-mark-mismatch:#f9c9c9;   /* expected value the checker disputes */
+  --ut-mark-branch:#fff0b3;     /* input cell a branch decision reads */
+}
+
 #ut-status, #ut-detail-status{ margin:0 0 12px; min-height:1em; font-size:12.5px; }
 #ut-status:empty, #ut-detail-status:empty{ display:none; }
 #ut-status.is-error, #ut-detail-status.is-error{ color:var(--danger-text); }
@@ -112,6 +125,7 @@
 .ut-visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 /* Execution-server path picker (ut_path_picker.js). */
 .ut-path-dialog{ width:min(640px, calc(100dvw - 32px)); }
+#ut-cfg-dialog{ --dialog-width:640px; }
 .ut-path-bar{ display:flex; align-items:center; gap:8px; }
 .ut-path-bar .lmui-input{ flex:1 1 auto; min-width:0; font-family:var(--mono); font-size:12.5px; }
 .ut-path-bar .btn{ flex:0 0 auto; }

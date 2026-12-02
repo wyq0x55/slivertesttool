@@ -21,7 +21,7 @@
   </div>
   <input type="file" id="lm-import-file" accept=".xlsx" hidden>
 
-  <div class="toolbar" style="display:flex;gap:12px;align-items:center;margin-bottom:20px;flex-wrap:wrap">
+  <div class="toolbar">
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
       <input id="lm-proj-search" type="search" placeholder="搜索项目编码或名称…" aria-label="搜索项目编码或名称…">
@@ -54,8 +54,8 @@
 </div>
 
 <dialog id="lm-new-dialog" class="lm-dialog" aria-labelledby="lm-new-dlg-title">
-  <form method="dialog" class="lm-card" style="padding:22px;min-width:380px;display:flex;flex-direction:column;gap:14px">
-    <h3 id="lm-new-dlg-title" style="font-size:17px">新建空白项目</h3>
+  <form method="dialog" class="lm-card dialog-form">
+    <h3 id="lm-new-dlg-title" class="dialog-title">新建空白项目</h3>
     <div class="field"><label for="lm-np-type">项目类型</label>
       <select id="lm-np-type">
         <option value="unit_test">单元测试（ut-agent / Clang/LLVM）</option>
@@ -67,7 +67,7 @@
     <div class="field"><label for="lm-np-name">项目名称</label><input id="lm-np-name" placeholder="RWS MCU 资格测试"></div>
     <div class="field"><label for="lm-np-desc">描述</label><textarea id="lm-np-desc" rows="2" placeholder="可选"></textarea></div>
     <div class="login-err" id="lm-np-error" role="alert"></div>
-    <menu style="display:flex;gap:10px;justify-content:flex-end;margin:0;padding:0">
+    <menu class="dialog-actions">
       <button value="cancel" formnovalidate class="btn">取消</button>
       <button value="ok" id="lm-np-ok" class="btn primary">创建</button>
     </menu>
@@ -75,8 +75,8 @@
 </dialog>
 
 <dialog id="lm-edit-dialog" class="lm-dialog" aria-labelledby="lm-edit-dlg-title">
-  <form method="dialog" class="lm-card" style="padding:22px;min-width:380px;display:flex;flex-direction:column;gap:14px">
-    <h3 id="lm-edit-dlg-title" style="font-size:17px">编辑项目</h3>
+  <form method="dialog" class="lm-card dialog-form">
+    <h3 id="lm-edit-dlg-title" class="dialog-title">编辑项目</h3>
     <input type="hidden" id="lm-ep-id">
     <div class="field"><label for="lm-ep-name">项目名称</label><input id="lm-ep-name" placeholder="项目名称"></div>
     <div class="field"><label for="lm-ep-desc">描述</label><textarea id="lm-ep-desc" rows="3" placeholder="可选"></textarea></div>
@@ -89,7 +89,7 @@
       </select>
     </div>
     <div class="login-err" id="lm-ep-error" role="alert"></div>
-    <menu style="display:flex;gap:10px;justify-content:flex-end;margin:0;padding:0">
+    <menu class="dialog-actions">
       <button value="cancel" formnovalidate class="btn">取消</button>
       <button value="ok" id="lm-ep-ok" class="btn primary">保存</button>
     </menu>

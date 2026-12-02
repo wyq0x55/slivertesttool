@@ -40,17 +40,17 @@
       <input type="search" id="ut-q" placeholder="搜索函数 / 源文件…" aria-label="搜索函数 / 源文件…" autocomplete="off">
     </div>
     {{ ut_filters(show_unrun=true, show_rejected=true) }}
-    <span style="flex:1"></span>
-    <span class="muted" id="ut-counts" style="font-size:12.5px"></span>
+    <span class="grow"></span>
+    <span class="muted text-small" id="ut-counts"></span>
   </div>
 
   <div class="tablecard">
-    <div style="overflow-x:auto" tabindex="0" role="region" aria-labelledby="lm-ut-page-title">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-page-title">
       <table class="dt ut-table lm-tasks-table">
         <caption class="lm-sr-only">实施任务列表</caption>
         <thead>
           <tr>
-            <th scope="col" style="width:36px"><input type="checkbox" id="ut-all" title="全选/全不选（当前筛选）" aria-label="全选/全不选（当前筛选）"></th>
+            <th scope="col" class="ut-check"><input type="checkbox" id="ut-all" title="全选/全不选（当前筛选）" aria-label="全选/全不选（当前筛选）"></th>
             <th scope="col">No.</th>
             <th scope="col">函数 <span class="submuted">· 源文件</span></th>
             <th scope="col">状态</th>
