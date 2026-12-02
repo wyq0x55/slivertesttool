@@ -26,6 +26,7 @@ function loadTsModule(relPath, customMocks = {}, customGlobals = {}) {
       module: moduleObj,
       require: (id) => {
         if (id in customMocks) return customMocks[id];
+        if (id === "@univerjs/core" || id === "@univerjs/sheets") return require(id);
         if (id === "react") {
           return {
             createElement(tag, props, ...children) {
@@ -54,9 +55,8 @@ function createMockSheet(initialMaxRows = 1000, initialMaxCols = 64) {
   const calls = {
     setRowCount: [],
     setColumnCount: [],
-    clearContent: [],
     setBackgroundColor: [],
-    setValues: [],
+    cellPatches: [],
     getRange: [],
   };
   const sheet = {
@@ -89,15 +89,10 @@ function createMockSheet(initialMaxRows = 1000, initialMaxCols = 64) {
       }
       calls.getRange.push({ row, col, numRows, numCols });
       return {
-        clearContent() {
-          calls.clearContent.push({ row, col, numRows, numCols });
-        },
         setBackgroundColor(color) {
           calls.setBackgroundColor.push({ row, col, numRows, numCols, color });
         },
-        setValues(matrix) {
-          calls.setValues.push({ row, col, numRows, numCols, rowsWritten: matrix.length });
-        },
+        setValues() {},
         setValue() {},
         setFontWeight() {},
         setHorizontalAlignment() {},
@@ -181,6 +176,11 @@ function createAdapterHarness(optsOverrides = {}, itemsInput = null) {
       };
     },
     createWorkbook: () => fWorkbook,
+    syncExecuteCommand(id, params) {
+      assert.equal(id, "sheet.mutation.set-range-values");
+      fSheet.calls.cellPatches.push(toHostRealm(params.cellValue));
+      return true;
+    },
     createMenu(spec) {
       const entry = { spec, targets: [] };
       createdMenus.push(entry);
@@ -422,7 +422,7 @@ test("BeforeCommandExecute routes remove-row variants, protects header row 0, an
   assert.equal(h.adapter.structuralPending, false);
 
   // Explicit single-row range -> calls onDelete, holds structuralPending while confirm is open, clears on cancel
-  const rangeCallsBefore = h.fSheet.calls.clearContent.length + h.fSheet.calls.setValues.length;
+  const rangeCallsBefore = h.fSheet.calls.cellPatches.length;
   ev = h.fireBeforeCommand("sheet.command.remove-row", {
     range: { startRow: 1, endRow: 1 },
   });
@@ -433,7 +433,7 @@ test("BeforeCommandExecute routes remove-row variants, protects header row 0, an
   await confirmPromise;
   await Promise.resolve();
   assert.equal(h.adapter.structuralPending, false);
-  const rangeCallsAfter = h.fSheet.calls.clearContent.length + h.fSheet.calls.setValues.length;
+  const rangeCallsAfter = h.fSheet.calls.cellPatches.length;
   assert.equal(rangeCallsAfter, rangeCallsBefore, "Canvas must remain untouched when confirm is cancelled");
 
   // Multi-range with header row 0 included -> skips row 0 and deduplicates
@@ -523,26 +523,70 @@ test("setRowFormats 1-arg and 2-arg overloads, >1000 dynamic row expansion, and 
   assert.ok(h.fSheet.calls.setRowCount.includes(1221));
   assert.equal(h.fSheet.getMaxRows(), 1221);
 
-  // 1-arg setRowFormats overload (targets active sheet) + preserves errCells
   h.adapter.setCellErrors({ 2: { cells: ["title"], message: "Invalid" } });
-  h.fSheet.calls.setBackgroundColor.length = 0;
+  const patches = h.fSheet.calls.cellPatches;
+  const before = patches.length;
   h.adapter.setRowFormats({ 1: "#e6ffed", 2: "#ffeef0" });
-  assert.equal(h.fSheet.calls.setBackgroundColor[0].numRows, 1200);
-  assert.equal(h.fSheet.calls.setBackgroundColor[0].color, null);
-  assert.ok(h.fSheet.calls.setBackgroundColor.some((c) => c.row === 1 && c.color === "#e6ffed"));
-  assert.ok(h.fSheet.calls.setBackgroundColor.some((c) => c.row === 2 && c.color === "#ffeef0"));
-  assert.ok(h.fSheet.calls.setBackgroundColor.some((c) => c.row === 2 && c.col === 1 && c.color === "#fff4f4"));
+  assert.equal(patches.length, before + 1);
+  assert.equal(patches.at(-1)[1][0].s.bg.rgb, "#e6ffed");
+  assert.equal(patches.at(-1)[2][0].s.bg.rgb, "#ffeef0");
+  assert.equal(patches.at(-1)[2][1], undefined);
+  h.adapter.setRowFormats({ 1: "#e6ffed", 2: "#ffeef0" });
+  assert.equal(patches.length, before + 1);
 
-  // 2-arg setRowFormats overload clears previous 1200 formatted rows even with empty map
-  h.fSheet.calls.setBackgroundColor.length = 0;
   h.adapter.setRowFormats("test", { 3: "#fffbdd" });
-  assert.equal(h.fSheet.calls.setBackgroundColor[0].numRows, 1200);
-  assert.ok(h.fSheet.calls.setBackgroundColor.some((c) => c.row === 3 && c.color === "#fffbdd"));
+  assert.equal(patches.at(-1)[1][0].s.bg.rgb, null);
+  assert.equal(patches.at(-1)[2][0].s.bg.rgb, null);
+  assert.equal(patches.at(-1)[3][0].s.bg.rgb, "#fffbdd");
+  assert.deepEqual(Object.keys(patches.at(-1)), ["1", "2", "3"]);
 
-  // Shrinking from 1200 rows to 5 rows clears all 1200 stale rows (clamped to maxRows - 1)
-  h.fSheet.calls.clearContent.length = 0;
   h.adapter.setSheetData("test", bigItems.slice(0, 5));
-  assert.equal(h.fSheet.calls.clearContent[0].numRows, 1200);
+  assert.equal(patches.at(-1)[5][0].v, "TC-5");
+  assert.equal(patches.at(-1)[6][0].v, null);
+  assert.equal(patches.at(-1)[1200][0].v, null);
+});
+
+test("Univer model accepts a single initial data write with rich text and row colors", (t) => {
+  const { Univer, LocaleType } = require("@univerjs/core");
+  const { FUniver } = require("@univerjs/core/facade");
+  const { UniverSheetsPlugin, SetRangeValuesMutation } = require("@univerjs/sheets");
+  const locale = require("@univerjs/sheets/locale/en-US").default;
+  require("@univerjs/sheets/facade");
+
+  const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: locale } });
+  t.after(() => univer.dispose());
+  univer.registerPlugin(UniverSheetsPlugin);
+  const api = FUniver.newAPI(univer);
+  const workbook = api.createWorkbook({ name: "Matrix" });
+  const sheet = workbook.getActiveSheet();
+  const { exports } = loadTsModule("../src/adapter.ts");
+  const adapter = new exports.UniverGridAdapter({}, { host: {} });
+  const context = { key: "test", fSheet: sheet, fields: [], items: [], selected: new Set() };
+  Object.assign(adapter, { univerAPI: api, fWorkbook: workbook, active: context, ctxs: [context] });
+  adapter.setSheetFields("test", [
+    { field_key: "case_id", display_name: "Test ID", data_type: "text" },
+    { field_key: "title", display_name: "Title", data_type: "text" },
+  ]);
+  const writes = [];
+  api.onCommandExecuted((command) => {
+    if (command.id === SetRangeValuesMutation.id) writes.push(command.params.cellValue);
+  });
+  const first = { id: 1, version: 1, case_id: "TC-1", title: "Line 1\nLine 2" };
+  const second = { id: 2, version: 1, case_id: "TC-2", title: "Line 3" };
+  adapter.setSheetData("test", [first, second], { 1: "#e6ffed" });
+  assert.equal(writes.filter((cells) => cells[1]).length, 1);
+  assert.equal(sheet.getRange(1, 0, 1, 1).getValue(), "TC-1");
+  assert.equal(sheet.getRange(1, 1, 1, 1).getBackground(), "#e6ffed");
+  assert.equal(exports.cellReadToText(sheet.getRange(1, 1, 1, 1).getValueAndRichTextValue()), first.title);
+
+  adapter.patchSheetData("test", [{ ...first, title: "Updated\nTitle" }, { ...second, title: "" }]);
+  assert.equal(exports.cellReadToText(sheet.getRange(1, 1, 1, 1).getValueAndRichTextValue()), "Updated\nTitle");
+  assert.equal(sheet.getRange(2, 1, 1, 1).getValue() || "", "");
+
+  adapter.setSheetData("test", [{ ...first, title: "" }], {});
+  assert.equal(sheet.getRange(1, 1, 1, 1).getValueAndRichTextValue() || "", "");
+  assert.equal(sheet.getRange(2, 0, 1, 1).getValue() || "", "");
+  assert.notEqual(sheet.getRange(1, 1, 1, 1).getBackground(), "#e6ffed");
 });
 
 test("createMenu registers Ribbon/ContextMenu entries, _runAtRendered handles already-Rendered stage, setSuspended, and dispose", () => {
@@ -1008,6 +1052,10 @@ test("UniverGridAdapter temporarily restores workbook editability during program
     addEvent: () => ({ dispose() {} }),
     onCommandExecuted: () => ({ dispose() {} }),
     createWorkbook: () => fWorkbook,
+    syncExecuteCommand(id) {
+      recordCommand(id);
+      return true;
+    },
     newDataValidation: () => {
       const builder = {
         requireValueInList: () => builder,

@@ -23,6 +23,8 @@
  */
 
 import { createElement } from "react";
+import { covertCellValue, type ICellData, type IObjectMatrixPrimitiveType } from "@univerjs/core";
+import { SetRangeValuesMutation } from "@univerjs/sheets";
 import { CollabOverlay } from "./collab_overlay";
 import type { OverlaySelection } from "./collab_overlay";
 import { CellTooltip } from "./cell_tooltip";
@@ -201,10 +203,7 @@ export interface UniverDeps {
   LocaleService?: any;
 }
 
-// Per-worksheet context: each native tab owns its field set, its rows and its
-// selection. All rendering / diffing / selection logic operates on the ACTIVE
-// context (this.active); other contexts are written into their own worksheet
-// eagerly so switching tabs is instant.
+// Each native tab owns its fields, rows, and selection.
 interface SheetCtx {
   key: string;
   name: string;
@@ -223,7 +222,8 @@ interface SheetCtx {
   // re-applied after every full render (see setRowFormats).
   rowFmt?: Record<number, string>;
   lastRenderedRows?: number;
-  lastFormattedRows?: number;
+  lastRenderedColumns?: number;
+  paintedRowColors?: (string | null)[];
 }
 
 const HEADER_ROWS = 1; // row 0 is the header; data starts at row 1
@@ -399,11 +399,7 @@ export class UniverGridAdapter {
     });
 
     this._bindEvents();
-    // Initial paint for every worksheet (headers now; data arrives via setSheetData).
-    this.ctxs.forEach((ctx) => {
-      this._renderHeader(ctx);
-      this._renderRows(ctx);
-    });
+    if (this.active.fields.length) this._renderHeader(this.active);
     this._applyFreeze(this.active);
   }
 
@@ -920,8 +916,8 @@ export class UniverGridAdapter {
 
   setSheetFields(key: string, fields: Field[]): void {
     const ctx = this._ctx(key);
-    if (!ctx) return;
-    ctx.fields = (fields || []).slice();
+    if (!ctx || ctx.fields === fields) return;
+    ctx.fields = fields || [];
     this._withApplying(() => {
       this._renderHeader(ctx);
       this._applyValidations(ctx);
@@ -929,13 +925,14 @@ export class UniverGridAdapter {
     });
   }
 
-  setSheetData(key: string, items: Item[]): void {
+  setSheetData(key: string, items: Item[], colors?: Record<number, string>): void {
     // A reload is the authoritative end of any native row insert/remove we
     // intercepted, so lift the sync-suppression guard here.
     this._endStructural();
     const ctx = this._ctx(key);
     if (!ctx) return;
     ctx.items = items || [];
+    if (colors) ctx.rowFmt = colors;
     const present = new Set(ctx.items.map((i) => i.id));
     ctx.selected.forEach((id) => { if (!present.has(id)) ctx.selected.delete(id); });
     this._withApplying(() => {
@@ -1105,7 +1102,7 @@ export class UniverGridAdapter {
         if (r >= ctx.items.length) return;
         try {
           const rng = ctx.fSheet.getRange(HEADER_ROWS + r, c, 1, 1);
-          rng.setBackgroundColor(null);
+          rng.setBackgroundColor(ctx.rowFmt?.[ctx.items[r].id] || null);
           if (typeof rng.setNote === "function") {
             try { rng.setNote(""); } catch (_e) { /* note optional */ }
           }
@@ -1142,42 +1139,33 @@ export class UniverGridAdapter {
 
   private _applyRowFormats(ctx: SheetCtx): void {
     if (!ctx.fSheet) return;
-    const vis = this._visibleFields(ctx);
-    const width = Math.max(vis.length, 1);
+    const width = this._visibleFields(ctx).length;
+    if (!width) return;
     const map = ctx.rowFmt || {};
-    this._withApplying(() => {
-      let band = Math.max(
-        ctx.items.length,
-        ctx.lastFormattedRows || 0,
-        ctx.lastRenderedRows || 0,
-        1
-      );
-      const maxRows = this._getMaxRows(ctx.fSheet);
-      if (maxRows > HEADER_ROWS) {
-        band = Math.min(band, maxRows - HEADER_ROWS);
+    const previous = ctx.paintedRowColors || [];
+    const colors = ctx.items.map((item) => map[item.id] || null);
+    const cells: IObjectMatrixPrimitiveType<ICellData> = {};
+    for (let row = 0; row < colors.length; row++) {
+      const color = colors[row];
+      if (color === (previous[row] ?? null)) continue;
+      const patch = { s: { bg: { rgb: color } } };
+      const columns: Record<number, ICellData> = {};
+      for (let col = 0; col < width; col++) {
+        if (!ctx.errCells?.has(`${row},${col}`)) columns[col] = patch;
       }
-      try {
-        ctx.fSheet.getRange(HEADER_ROWS, 0, band, width).setBackgroundColor(null);
-      } catch (_e) { /* best-effort clear */ }
+      cells[HEADER_ROWS + row] = columns;
+    }
+    if (this._withApplying(() => this._writeCells(ctx, cells))) {
+      ctx.paintedRowColors = colors;
+    }
+  }
 
-      ctx.items.forEach((it, idx) => {
-        const color = map[it.id as number];
-        if (!color) return;
-        try {
-          ctx.fSheet.getRange(HEADER_ROWS + idx, 0, 1, width).setBackgroundColor(color);
-        } catch (_e) { /* per-row best-effort */ }
-      });
-      ctx.lastFormattedRows = ctx.items.length;
-
-      if (ctx.errCells && ctx.errCells.size) {
-        ctx.errCells.forEach((key) => {
-          const [r, c] = key.split(",").map(Number);
-          if (r < 0 || r >= ctx.items.length || c < 0 || c >= width) return;
-          try {
-            ctx.fSheet.getRange(HEADER_ROWS + r, c, 1, 1).setBackgroundColor("#fff4f4");
-          } catch (_e) { /* best-effort */ }
-        });
-      }
+  private _writeCells(ctx: SheetCtx, cells: IObjectMatrixPrimitiveType<ICellData>): boolean {
+    if (Object.keys(cells).length === 0) return true;
+    return this.univerAPI.syncExecuteCommand(SetRangeValuesMutation.id, {
+      unitId: this.fWorkbook.getId(),
+      subUnitId: ctx.fSheet.getSheetId(),
+      cellValue: cells,
     });
   }
 
@@ -1209,21 +1197,21 @@ export class UniverGridAdapter {
     if (structural) { this.setSheetData(key, items); return; }
 
     this._withApplying(() => {
+      const cells: IObjectMatrixPrimitiveType<ICellData> = {};
       for (let r = 0; r < next.length; r++) {
         const a = prev[r];
         const b = next[r];
         for (let c = 0; c < vis.length; c++) {
           const f = vis[c];
-          const nv = this._normalize(this._displayValue(b[f.field_key], f), f);
+          const value = this._displayValue(b[f.field_key], f);
+          const nv = this._normalize(value, f);
           const ov = this._normalize(this._displayValue(a[f.field_key], f), f);
           if (String(nv) === String(ov)) continue;
-          try {
-            ctx.fSheet.getRange(HEADER_ROWS + r, c, 1, 1)
-              .setValue(this._toCellData(this._displayValue(b[f.field_key], f)));
-          } catch (_e) { /* a single-cell failure must not abort the batch */ }
+          const columns = cells[HEADER_ROWS + r] ??= {};
+          columns[c] = { v: null, p: null, f: null, ...covertCellValue(this._toCellData(value)) };
         }
       }
-      ctx.items = next;
+      if (this._writeCells(ctx, cells)) ctx.items = next;
     });
     // Row-id sequence is unchanged, so the current selection ids stay valid and
     // there is no need to re-emit selection or re-freeze.
@@ -1391,28 +1379,46 @@ export class UniverGridAdapter {
       this._ensureWidth(ctx.fSheet, vis.length + 1);
       try {
         this._ensureHeight(ctx.fSheet, HEADER_ROWS + ctx.items.length + 20);
-        let clearRows = Math.max(ctx.items.length + 50, ctx.lastRenderedRows || 0, 50);
         const maxRows = this._getMaxRows(ctx.fSheet);
-        if (maxRows > HEADER_ROWS) {
-          clearRows = Math.min(clearRows, maxRows - HEADER_ROWS);
+        const clearRows = ctx.lastRenderedRows === undefined ? 0 : Math.min(
+          Math.max(ctx.items.length + 50, ctx.lastRenderedRows),
+          maxRows > HEADER_ROWS ? maxRows - HEADER_ROWS : Infinity
+        );
+        const width = Math.max(vis.length, ctx.lastRenderedColumns ?? 0);
+        const height = Math.max(ctx.items.length, clearRows);
+        const rowColors = ctx.items.map((item) => ctx.rowFmt?.[item.id] || null);
+        const empty: ICellData = { v: null, p: null, f: null, si: null, custom: null };
+        const clearBackground = { rgb: null };
+        const clearedCell: ICellData = { ...empty, s: { bg: clearBackground } };
+        const cells: IObjectMatrixPrimitiveType<ICellData> = {};
+        for (let row = 0; row < height; row++) {
+          const item = ctx.items[row];
+          const color = rowColors[row] ?? null;
+          const background = { rgb: color };
+          const coloredCell: ICellData = color === null ? clearedCell : { ...empty, s: { bg: background } };
+          const clear = row < clearRows;
+          const columns: Record<number, ICellData> = {};
+          for (let col = 0; col < width; col++) {
+            const field = vis[col];
+            const value = item && field ? this._displayValue(item[field.field_key], field) : "";
+            const colored = color !== null && !!field;
+            if (value === "") {
+              if (clear || colored) columns[col] = colored ? coloredCell : clearedCell;
+            } else if (clear || colored) {
+              const cell = covertCellValue(this._toCellData(value));
+              const style = typeof cell.s === "object" ? cell.s : undefined;
+              columns[col] = { ...empty, ...cell, s: { ...style, bg: colored ? background : clearBackground } };
+            } else {
+              columns[col] = covertCellValue(this._toCellData(value));
+            }
+          }
+          if (Object.keys(columns).length) cells[HEADER_ROWS + row] = columns;
         }
-        try {
-          const clearRange = ctx.fSheet.getRange(HEADER_ROWS, 0, clearRows, Math.max(vis.length, 1));
-          clearRange.clearContent();
-          // clearContent keeps cell formatting, so any collaborator cell-error mark
-          // from a previous render would linger on now-stale rows. Wipe the
-          // data-region background too; error marks are re-applied afterwards by the
-          // editor (applyCellErrors).
-          try { clearRange.setBackgroundColor && clearRange.setBackgroundColor(null); } catch (_e) { /* optional */ }
-          ctx.errCells = new Set();
-        } catch (_e) { /* older facade: skip clear */ }
-
-        if (ctx.items.length && vis.length) {
-          const matrix = ctx.items.map((it) =>
-            vis.map((f) => this._toCellData(this._displayValue(it[f.field_key], f))));
-          ctx.fSheet.getRange(HEADER_ROWS, 0, matrix.length, vis.length).setValues(matrix);
-        }
+        if (!this._writeCells(ctx, cells)) return;
+        ctx.errCells = new Set();
+        ctx.paintedRowColors = rowColors;
         ctx.lastRenderedRows = ctx.items.length;
+        ctx.lastRenderedColumns = vis.length;
         vis.forEach((f, col) => {
           if (!this._isStepsField(f)) return;
           try { ctx.fSheet.setColumnWidth && ctx.fSheet.setColumnWidth(col, 130); } catch (_e) { /* best-effort */ }
@@ -1428,7 +1434,6 @@ export class UniverGridAdapter {
         // (see engine-render calculateAutoHeightInRange). Re-applied on every full
         // render so a reload never leaves a stretched row behind.
         this._lockRowHeights(ctx);
-        this._applyRowFormats(ctx);   // reload cleared backgrounds → repaint row colours
         this._applyValidations(ctx);
         this._applyFilter(ctx, vis.length);
         // Record the columns this full render was drawn with, so a later

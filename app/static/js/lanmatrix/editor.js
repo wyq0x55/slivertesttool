@@ -92,13 +92,11 @@
   // Native Univer with the incremental patch API (rebuilt bundle, design §1.3).
   const hasIncrementalPatch = () =>
     hasNativeSheets() && typeof grid.patchSheetData === "function";
-  // `incremental` is only set for real-time collab remote syncs: it writes just
-  // the changed cells so scroll/selection/active-edit survive. Every other push
-  // (initial load, tab switch, pagination, defensive repaint) does a full render.
-  function pushData(key, items, incremental) {
+  // Incremental updates keep the current scroll, selection, and active edit.
+  function pushData(key, items, incremental, colors) {
     if (hasNativeSheets()) {
       if (incremental && hasIncrementalPatch()) grid.patchSheetData(key, items);
-      else grid.setSheetData(key, items);
+      else grid.setSheetData(key, items, colors);
     } else if (grid) {
       grid.setData(items);
     }
@@ -108,6 +106,8 @@
   let quick = "";
   let categoryPages = [];       // [{ key, label, items }] — one entry per テスト区分
   let total = 0;                // total row count across all categories
+  let sheetLoad = null;
+  let collabReady = null;
 
   // --- Background silent sync (multi-user collaboration) ---
   // The server stays authoritative and every edit PATCHes with an optimistic
@@ -133,7 +133,7 @@
   // flight, when the tab is hidden, or when a modal (batch/import) is open —
   // those flows own their own reloads. Skipping keeps edits from being clobbered.
   function refreshUnsafe() {
-    if (!grid) return true;
+    if (!grid || sheetLoad) return true;
     if (savingCount > 0) return true;
     if (document.hidden) return true;
     if (document.querySelector("dialog[open]")) return true;
@@ -259,24 +259,21 @@
   // a full render whenever the structure differs, so passing it is always safe.
   function renderView(incremental) {
     const items = sheetItems[currentSheet] || [];
-    total = isBookScopedSheet(currentSheet)
-      ? items.filter(rowInCurrentBook).length : items.length;
-    let shown = items;
+    const scoped = isBookScopedSheet(currentSheet) ? items.filter(rowInCurrentBook) : items;
+    total = scoped.length;
+    let shown = scoped;
     if (currentSheet === "test") {
-      const scoped = IS_BOOKS ? items.filter(rowInCurrentBook) : items;
       categoryPages = buildCategoryPages(scoped, "test");
       if (page > categoryPages.length) page = categoryPages.length;
       if (page < 1) page = 1;
       const cur = categoryPages[page - 1];
       shown = cur ? cur.items : [];
-    } else if (currentSheet === "io" && IS_BOOKS) {
-      shown = items.filter(rowInCurrentBook);
-      categoryPages = buildCategoryPages(shown, currentSheet);
     } else {
-      categoryPages = buildCategoryPages(items, currentSheet);
+      categoryPages = buildCategoryPages(scoped, currentSheet);
     }
+    const colors = currentSheet === "test" ? rowColorMapById(shown) : {};
     pushFields(currentSheet, sheetFields[currentSheet] || fields);
-    pushData(currentSheet, applyResultOverlay(currentSheet, shown), incremental);
+    pushData(currentSheet, applyResultOverlay(currentSheet, shown), incremental, colors);
     document.getElementById("lm-count").textContent = `共 ${total} 条`;
     if (isBookScopedSheet(currentSheet)) renderBookPager();
     else {
@@ -285,40 +282,21 @@
     }
     if (currentSheet === "test") renderPager();
     else document.getElementById("lm-pager").replaceChildren();
-    applyRowFormats();             // repaint drops row colours → re-apply (result/priority)
+    applyRowFormats(colors);
     applyCollabPresence();         // repaint drops overlay/highlight → re-apply (§6.1)
     applyCellErrors();             // repaint drops cell error marks → re-apply (§12.2)
-  }
-
-  // Re-push the current sheet's rows to the grid after the engine settles, to
-  // recover from Univer builds that swallow setValues issued before the workbook
-  // has rendered (visible symptom: correct row count but empty cells). Runs a few
-  // times on animation frames + short timeouts; each pass is a cheap idempotent
-  // re-render, so a working build simply repaints identical data.
-  let repaintTimer = null;
-  let repaintRaf = 0;
-  function scheduleRepaint() {
-    let passes = 0;
-    const tick = () => {
-      repaintTimer = null;
-      repaintRaf = 0;
-      if (_tornDown) return;
-      try { renderView(); } catch (_e) { /* best-effort repaint */ }
-      if (++passes < 3) repaintTimer = setTimeout(tick, 250);
-    };
-    if (typeof requestAnimationFrame === "function") repaintRaf = requestAnimationFrame(tick);
-    else repaintTimer = setTimeout(tick, 0);
   }
 
   async function silentPoll() {
     if (refreshUnsafe()) return;
     try {
-      const items = await fetchAllItems();
+      const sheet = currentSheet;
+      const items = await fetchAllItems(sheet);
       const sig = dataSignature(items, items.length);
       if (sig === lastSig) return;            // nothing changed → no re-render
-      if (refreshUnsafe()) return;            // re-check after the await
+      if (sheet !== currentSheet || refreshUnsafe()) return;
       lastSig = sig;
-      sheetItems[currentSheet] = items;
+      sheetItems[sheet] = items;
       renderView();
       toast("表格已同步他人的最新修改", true);
     } catch (_e) { /* polling is silent: never surface transient errors */ }
@@ -381,48 +359,19 @@
   }
 
   async function loadFields() {
-    const data = await LMApi.listFields(pid, { sheet: currentSheet });
+    const sheet = currentSheet;
+    const data = await LMApi.listFields(pid, { sheet });
+    if (sheet !== currentSheet || _tornDown) return;
     fields = data.fields;
-    sheetFields[currentSheet] = fields;
-    pushFields(currentSheet, fields);
+    sheetFields[sheet] = fields;
   }
 
   async function loadItems() {
-    const items = await fetchAllItems();
-    sheetItems[currentSheet] = items;
+    const sheet = currentSheet;
+    const items = await fetchAllItems(sheet);
+    if (sheet !== currentSheet || _tornDown) return;
+    sheetItems[sheet] = items;
     lastSig = dataSignature(items, items.length);
-    document.getElementById("lm-grid-engine").textContent =
-      grid.engine === "univer" ? "· Univer 引擎" : "· 内置表格";
-    renderView();
-  }
-
-  // Native-multi-sheet Univer: load field set + all rows for every worksheet up
-  // front so switching tabs is instant. Called once at init for the Univer engine.
-  async function loadAllUniverSheets() {
-    for (const key of SHEET_KEYS) {
-      const fd = await LMApi.listFields(pid, { sheet: key });
-      sheetFields[key] = fd.fields;
-      pushFields(key, fd.fields);
-      const items = await fetchAllItems(key);
-      sheetItems[key] = items;
-      // The test worksheet shows one テスト区分 page at a time; const/lib flat.
-      if (key === "test") {
-        const scoped = IS_BOOKS ? items.filter(rowInCurrentBook) : items;
-        const pages = buildCategoryPages(scoped, "test");
-        pushData("test", pages.length ? pages[0].items : scoped);
-      } else if (key === "io" && IS_BOOKS) {
-        pushData("io", items.filter(rowInCurrentBook));
-      } else {
-        pushData(key, items);
-      }
-      if (key === currentSheet) {
-        lastSig = dataSignature(items, items.length);
-        fields = fd.fields;
-      }
-    }
-    document.getElementById("lm-grid-engine").textContent = "· Univer 引擎";
-    // Sync the count + category pager for the initially active sheet.
-    page = 1;
     renderView();
   }
 
@@ -803,31 +752,31 @@
   // native tabs (stale Univer or the builtin grid), a fallback tab bar
   // (``#lm-sheet-tabs``) is shown so const/lib stay reachable.
   // ``applySheetContext`` syncs editor-side state to the active sheet.
-  async function applySheetContext(sheet, reload) {
+  async function applySheetContext(sheet) {
     currentSheet = sheet;
     page = 1;
-    fields = sheetFields[sheet] || fields;
-    if (reload) {
-      await loadFields();
-      await loadItems();
-    } else {
-      // Univer tab switch: re-fetch this worksheet's fields + rows from the
-      // server so the grid always reflects the database, never a stale in-memory
-      // cache (const/lib rows that were imported after page load must reappear).
-      try {
-        const fd = await LMApi.listFields(pid, { sheet });
-        sheetFields[sheet] = fd.fields;
-        fields = fd.fields;
-        const items = await fetchAllItems(sheet);
-        sheetItems[sheet] = items;
-        lastSig = dataSignature(items, items.length);
-      } catch (_e) {
-        // Transient network error: fall back to the cache so the tab still shows.
-      }
-      renderView();
-    }
     syncFallbackTabs();
     syncRunButton();
+    const load = Promise.all([
+      LMApi.listFields(pid, { sheet }),
+      collabReady ? collabReady.then(() => fetchAllItems(sheet)) : fetchAllItems(sheet),
+    ]);
+    sheetLoad = load;
+    try {
+      const [data, items] = await load;
+      if (sheetLoad !== load || _tornDown) return;
+      sheetFields[sheet] = data.fields;
+      sheetItems[sheet] = items;
+    } catch (ex) {
+      if (sheetLoad !== load || _tornDown) return;
+      if (!Object.hasOwn(sheetItems, sheet)) throw ex;
+    } finally {
+      if (sheetLoad === load) sheetLoad = null;
+    }
+    fields = sheetFields[sheet] || [];
+    const items = sheetItems[sheet];
+    lastSig = dataSignature(items, items.length);
+    renderView();
   }
 
   // ---- 行操作工具栏 + 帮助面板 (#11) ---------------------------------------
@@ -1115,11 +1064,8 @@
   // Paint whole-row backgrounds for the current sheet via the grid's public
   // setRowFormats API. Runs BEFORE applyCellErrors so a red error cell always
   // paints on top of the row colour.
-  function applyRowFormats() {
+  function applyRowFormats(colorMap) {
     if (!grid || typeof grid.setRowFormats !== "function") return;
-    const isTest = currentSheet === "test";
-    const items = sheetItems[currentSheet] || [];
-    const colorMap = isTest ? rowColorMapById(items) : {};
     try {
       if (grid.setRowFormats.length >= 2) grid.setRowFormats(currentSheet, colorMap);
       else grid.setRowFormats(colorMap);
@@ -1162,7 +1108,7 @@
       syncResultsToDoc();
       // Re-render so the fresh verdict shows in the 結果 column cells (and rows
       // recolour). Incremental: only changed cells repaint.
-      renderView(true);
+      if (!sheetLoad && sheetItems[currentSheet]) renderView(true);
     }
   }
   // Persist finished-run verdicts into the shared Y.Doc (collab only). Idempotent:
@@ -1578,7 +1524,7 @@
       b.dataset.sheet = s.key;
       b.addEventListener("click", () => {
         if (s.key === currentSheet) return;
-        applySheetContext(s.key, true).catch((ex) => toast(ex.message, false));
+        applySheetContext(s.key).catch((ex) => toast(ex.message, false));
       });
       sheetTabsEl.appendChild(b);
     });
@@ -1710,7 +1656,7 @@
         const blob = silverArchive
           ? await LMApi.exportSilverTestcases(
               pid, format,
-              IS_BOOKS ? (sheetItems["test"] || []).filter(rowInCurrentBook)
+              IS_BOOKS ? (sheetItems.test || await fetchAllItems("test")).filter(rowInCurrentBook)
                 .map((it) => it.uuid).filter(Boolean) : null)
           : await LMApi.exportProject(pid, {});
         const url = URL.createObjectURL(blob);
@@ -2108,7 +2054,7 @@
         if (isUniver() && typeof grid.setActiveSheetKey === "function") {
           grid.setActiveSheetKey(targetSheet);
         }
-        await applySheetContext(targetSheet, false);
+        await applySheetContext(targetSheet);
       }
       await loadFields();
       if (collabActive()) await resyncSheetFromDb(targetSheet);
@@ -2169,7 +2115,7 @@
         if (isUniver() && typeof grid.setActiveSheetKey === "function") {
           grid.setActiveSheetKey("io");
         }
-        await applySheetContext("io", false);
+        await applySheetContext("io");
       }
       await loadFields();
       if (collabActive()) await resyncSheetFromDb("io");
@@ -2406,8 +2352,16 @@
   let gridResizeRaf = 0;
 
   async function init() {
-    await window.LMReady;
-    await loadConfig();
+    try {
+      await window.LMReady;
+      await Promise.all([loadConfig(), loadProject(), loadBooks()]);
+    } catch (ex) {
+      if (ex.status === 401) { window.location = LM.urls.login; return; }
+      toast(ex.message, false);
+      return;
+    }
+    if (_tornDown) return;
+    collabReady = tryStartCollab();
     const stepsDialog = document.getElementById("lm-steps-dialog");
     if (stepsDialog && typeof stepsDialog.addEventListener === "function") {
       stepsDialog.addEventListener("close", () => {
@@ -2430,9 +2384,7 @@
       toolbarLeft: document.getElementById("lm-toolbar-left"),
       toolbarRight: null,
       onSheetChange: (key) => {
-        // User clicked a native Univer worksheet tab: sync editor state. Data is
-        // already loaded in the worksheet, so no reload needed.
-        applySheetContext(key, false).catch((ex) => toast(ex.message, false));
+        applySheetContext(key).catch((ex) => toast(ex.message, false));
       },
       onSave: saveCell,
       onSelectionChange: updateSelectionUI,
@@ -2659,21 +2611,11 @@
       }
     } catch (_e) { /* best-effort */ }
     try {
-      await loadProject();
-      await loadBooks();
-      // Bring up real-time collaboration before the first data load so the
-      // initial render already reads from the shared Y.Doc when it is active.
-      await tryStartCollab();
-      if (hasNativeSheets()) {
-        // Native multi-sheet Univer: load every worksheet's fields + rows once.
-        await loadAllUniverSheets();
-      } else {
-        // Stale Univer bundle (no native tabs) or builtin grid: show the
-        // fallback tab bar and load only the active sheet.
-        buildFallbackTabs();
-        await loadFields();
-        await loadItems();
-      }
+      if (!hasNativeSheets()) buildFallbackTabs();
+      document.getElementById("lm-grid-engine").textContent =
+        isUniver() ? "· Univer 引擎" : "· 内置表格";
+      await applySheetContext(currentSheet);
+      if (_tornDown) return;
       // Pause polling when the tab is hidden; resume (and sync at once) on return.
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) { stopPolling(); stopResultsPolling(); }
@@ -2691,12 +2633,6 @@
       // outcomes recolour rows in every mode.
       startResultsPolling();
       installForceSaveShortcut();
-      // Defensive re-paint: some Univer builds drop cell values written before the
-      // workbook finishes its first render (headers stick, data rows come up blank
-      // — "shows the row count but no content"). Re-push the active sheet's rows a
-      // couple of times after the engine has settled. Idempotent; needs no bundle
-      // rebuild. No-op for the builtin grid, which renders synchronously.
-      if (isUniver()) scheduleRepaint();
       syncRunButton();
     } catch (ex) {
       if (ex.status === 401) { window.location = LM.urls.login; return; }
@@ -2744,11 +2680,6 @@
     try { stopPolling(); } catch (_e) {}
     try { stopResultsPolling(); } catch (_e) {}
     if (remoteRetryTimer) { clearInterval(remoteRetryTimer); remoteRetryTimer = null; }
-    if (repaintTimer) { clearTimeout(repaintTimer); repaintTimer = null; }
-    if (repaintRaf && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(repaintRaf);
-      repaintRaf = 0;
-    }
     if (footerFallbackTimer) { clearTimeout(footerFallbackTimer); footerFallbackTimer = null; }
     if (toolbarFallbackTimer) { clearTimeout(toolbarFallbackTimer); toolbarFallbackTimer = null; }
     if (gridResizeRaf && typeof cancelAnimationFrame === "function") {
