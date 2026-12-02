@@ -57,6 +57,7 @@ from ..lanmatrix.errors import ServiceError, VersionConflict
 from ..lanmatrix.permissions import PermissionDenied
 from . import (
     binding,
+    branch_inputs,
     diagnostic,
     handoff,
     host,
@@ -701,7 +702,8 @@ def _run_generation(batch_id: int, on_ready: Callable[[int], None] | None) -> li
     handed: dict[str, dict] = {}
     ready = []
 
-    def accept(unit: dict, provenance: dict | None, expected_sha: str | None = None) -> None:
+    def accept(unit: dict, provenance: dict | None, *,
+               csv_sha: str | None = None, intent_sha: str | None = None) -> None:
         name = unit.get("function")
         if name not in by_function:
             raise BridgeError("Completed unit is outside the requested batch")
@@ -739,10 +741,13 @@ def _run_generation(batch_id: int, on_ready: Callable[[int], None] | None) -> li
                 data = Path(unit["testcsv"]).read_bytes()
             except OSError as exc:
                 raise BridgeError("Completed TestCsv could not be read: " + str(exc)) from exc
-            if expected_sha is not None and hashlib.sha256(data).hexdigest() != expected_sha:
+            if csv_sha is not None and hashlib.sha256(data).hexdigest() != csv_sha:
                 raise BridgeError("Completed TestCsv changed after receipt verification")
             attempt = _new_attempt(job, UtAttempt.ORIGIN_GENERATOR, data,
-                                   note=f"generation status {job.generation_status}")
+                                   note=f"generation status {job.generation_status}",
+                                   reviser={"branch_input_evidence": {
+                                       "csv_sha256": csv_sha, "intent_sha256": intent_sha,
+                                   }} if csv_sha and intent_sha else None)
             job.reference_csv = attempt.csv_path
             if job.stop_requested_at is not None:
                 _halt(job)
@@ -768,10 +773,12 @@ def _run_generation(batch_id: int, on_ready: Callable[[int], None] | None) -> li
         if receipt.get("contract") != "ut-agent.generated-unit/1":
             raise BridgeError("Unknown completed-unit receipt contract")
         unit = receipt["unit"]
-        digest = ((receipt.get("artifacts") or {}).get("testcsv") or {}).get("sha256")
-        if unit.get("testcsv") and not digest:
+        artifacts = receipt.get("artifacts") or {}
+        csv_sha = (artifacts.get("testcsv") or {}).get("sha256")
+        intent_sha = (artifacts.get("intent_manifest") or {}).get("sha256")
+        if unit.get("testcsv") and not csv_sha:
             raise BridgeError("Completed TestCsv receipt has no digest")
-        accept(unit, receipt["provenance"], digest)
+        accept(unit, receipt["provenance"], csv_sha=csv_sha, intent_sha=intent_sha)
 
     # Declared before the attempt: a constraint failure precedes the frozen read.
     limit: Optional[int] = None
@@ -2072,10 +2079,32 @@ def attempt_csv(project_id: int, job_id: int, attempt_id: int) -> tuple[bytes, s
     attempt = _csv_attempt(project_id, job_id, attempt_id)
     data = _read_attempt_csv(attempt)
     job = db.session.get(UtJob, job_id)
-    function = job.target.function
-    if not _C_IDENTIFIER.fullmatch(function):
+    return data, _candidate_csv_name(job)
+
+
+def _candidate_csv_name(job: UtJob) -> str:
+    if not _C_IDENTIFIER.fullmatch(job.target.function):
         raise ServiceError("Invalid target function name", code="INTEGRITY_ERROR")
-    return data, f"{function}.csv"
+    return f"{job.target.function}.csv"
+
+
+def attempt_csv_preview(project_id: int, job_id: int, attempt_id: int) -> dict[str, Any]:
+    attempt = _csv_attempt(project_id, job_id, attempt_id)
+    data = _read_attempt_csv(attempt)
+    job = db.session.get(UtJob, job_id)
+    preview: dict[str, Any] = {"name": _candidate_csv_name(job), "text": data.decode("cp932", "replace")}
+    reviser = getattr(attempt, "reviser", None)
+    evidence = (reviser or {}).get("branch_input_evidence") if isinstance(reviser, dict) else None
+    if (getattr(attempt, "origin", None) == UtAttempt.ORIGIN_GENERATOR
+            and isinstance(evidence, dict)
+            and evidence.get("csv_sha256") == getattr(attempt, "csv_sha256", None)):
+        mapping = branch_inputs.read_mapping(
+            _batch_dir(job.project_id, job.batch_id) / "generation",
+            (job.generation or {}).get("intent_manifest"), evidence.get("intent_sha256"),
+        )
+        if mapping is not None:
+            preview["branch_input_mapping"] = mapping
+    return preview
 
 
 def _csv_attempt(project_id: int, job_id: int, attempt_id: int) -> UtAttempt:

@@ -13,8 +13,6 @@ function lib() {
   return window.LMTestCsv;
 }
 
-// Mirrors the generator's layout: stub call counters first, then the ROM
-// constants and globals a decision reads, then outputs.
 const CSV = 'mod,"a.c/f","f",6,1\r\n' +
   '#COMMENT,"AMSTB_SrcFile.c/AMSTB_g@CALLCNT_g","cu1_valid","a.c/xs[0].byte",' +
   '"a.c/xs[1].mode","a.c/other","a.c/cu1_valid_old","a.c/f@@"\r\n' +
@@ -23,6 +21,8 @@ const CSV = 'mod,"a.c/f","f",6,1\r\n' +
   ";$L$,組合せ(FALSE(1))\r\n,0,2,0,0,0,0,0\r\n" +
   ";$L$,else if ( (((u1)0) == xs[1].mode) && (other == 2U) )\r\n,0,0,0,1,2,0,1\r\n" +
   ";$L$,T&&T => T\r\n,0,0,0,1,2,0,1\r\n";
+const COLUMNS = ["AMSTB_SrcFile.c/AMSTB_g@CALLCNT_g", "cu1_valid", "a.c/xs[0].byte",
+  "a.c/xs[1].mode", "a.c/other", "a.c/cu1_valid_old"];
 
 function cellsByStep(marks) {
   const out = {};
@@ -30,27 +30,64 @@ function cellsByStep(marks) {
   return out;
 }
 
-test("a decision marks the inputs it reads until the next decision", () => {
-  const T = lib();
-  const marks = T.branchMarks(T.parse(CSV));
-  assert.ok(marks.every((m) => m.kind === "input" && m.color === "#fff0b3"));
-  assert.deepEqual(cellsByStep(marks), {
-    0: [1], 1: [1], 2: [1],     // if ... cu1_valid, its FALSE and MC/DC rows
-    3: [3, 4], 4: [3, 4],       // compound else-if: xs[1].mode and other
-  });
-});
+function mapping(rows) {
+  return { contract: "ut-agent.branch-input-mapping/1", columns: COLUMNS, rows };
+}
 
-test("casts, keywords, similar names and stubs are not mistaken for the variable", () => {
+test("typed metadata marks exactly the projected input cells and labels the condition", () => {
   const T = lib();
   const model = T.parse(CSV);
-  const indexes = new Set(T.branchMarks(model).map((m) => m.index));
-  assert.ok(!indexes.has(0), "the AMSTB_ stub counter is not read by the decision");
-  assert.ok(!indexes.has(5), "cu1_valid_old only shares a prefix");
-  assert.ok(!indexes.has(2), "xs[0].byte is another element than xs[1].mode");
+  const preview = T.branchPreview(model, mapping([
+    { status: "PROVEN", condition: "cu1_valid", operands: [
+      { name: "local", condition_index: 0, status: "PROVEN", input_columns: [2] }] },
+    { status: "PROVEN", condition: "xs[1].mode && other", operands: [
+      { name: "xs[1].mode", condition_index: 0, status: "PROVEN", input_columns: [4] },
+      { name: "other", condition_index: 1, status: "PROVEN", input_columns: [5] }] },
+    null, null, null,
+  ]));
+  assert.deepEqual(cellsByStep(preview.marks), { 0: [1], 1: [3, 4] });
+  assert.ok(preview.marks.every((m) => m.kind === "input" && m.color === "#fff0b3"));
+  assert.match(preview.labels[0], /cu1_valid.*local → cu1_valid/);
+  assert.match(preview.labels[1], /xs\[1\]\.mode.*other/);
+  assert.equal(preview.labels[2], undefined);
 });
 
-test("rows before any decision, and a CSV without decisions, get no marks", () => {
+test("partial evidence highlights only proven columns and names unresolved input", () => {
   const T = lib();
-  const plain = 'mod,"a.c/f","f",1,1\r\n#COMMENT,"a.c/x","a.c/f@@"\r\n;$L$,境界値\r\n,0,1\r\n';
-  assert.equal(T.branchMarks(T.parse(plain)).length, 0);  // array from the vm realm
+  const preview = T.branchPreview(T.parse(CSV), mapping([
+    { status: "PARTIAL", condition: "local >= threshold", operands: [
+      { name: "local", condition_index: 0, status: "PROVEN", input_columns: [1, 2] },
+      { name: "threshold", condition_index: 1, status: "UNKNOWN", input_columns: [] }] },
+    null, null, null, null,
+  ]));
+  assert.deepEqual(cellsByStep(preview.marks), { 0: [0, 1] });
+  assert.match(preview.labels[0], /输入来源待确认（threshold）/);
+});
+
+test("older, malformed or row-mismatched metadata is suppressed", () => {
+  const T = lib();
+  const model = T.parse(CSV);
+  const rows = [{ status: "UNKNOWN", condition: "x", operands: [] }, null, null, null, null, null];
+  const old = { ...mapping(rows), contract: "ut-agent.branch-input-mapping/0" };
+  assert.equal(T.branchPreview(model, old).marks.length, 0);
+  assert.equal(T.branchPreview(model, mapping(rows.slice(1))).marks.length, 0);
+  assert.equal(T.branchPreview(model, { ...mapping(rows), columns: COLUMNS.slice(1) }).marks.length, 0);
+  assert.equal(T.branchPreview(model, { ...mapping(rows),
+    rows: [{ status: "PROVEN", condition: "x", operands: [
+      { name: "x", condition_index: 0, status: "PROVEN", input_columns: [99] }] },
+    null, null, null, null, null] }).marks.length, 0);
+  assert.equal(T.branchPreview(model, { ...mapping(rows),
+    rows: [{ status: "PROVEN", condition: "x", operands: "broken" }, null, null, null, null, null] }).marks.length, 0);
+  assert.equal(T.branchPreview(model, { ...mapping(rows),
+    rows: [{ status: "MAYBE", condition: "x", operands: [] }, null, null, null, null, null] }).marks.length, 0);
+});
+
+test("display metadata never marks expected values", () => {
+  const T = lib();
+  const preview = T.branchPreview(T.parse(CSV), mapping([
+    { status: "PROVEN", condition: "x", operands: [
+      { name: "x", condition_index: 0, status: "PROVEN", input_columns: [2] }] },
+    null, null, null, null, null,
+  ]));
+  assert.ok(preview.marks.every((m) => m.kind === "input"));
 });

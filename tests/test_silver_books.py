@@ -247,6 +247,53 @@ def test_requeue_uses_row_uuid_not_shared_test_id(app_ctx, tmp_path):
         assert running.status == TaskStatus.RUNNING.value
 
 
+def test_task_detail_shows_matrix_purpose(app_ctx, tmp_path):
+    from app.extensions import db
+    from app.models import Task, TaskStatus, TestBook, TestItemRow
+
+    with app_ctx.app_context():
+        user, project, model = _setup(app_ctx, tmp_path)
+        purpose = "verify over-speed cutoff\nat the configured limit"
+        _import_book(
+            user, project, model,
+            filename="purpose.xlsx", book_name="PURPOSE",
+            items=[_item("QTS-001", purpose)])
+        book = TestBook.query.filter_by(project_id=project.id).one()
+        row = TestItemRow.query.filter_by(
+            project_id=project.id, book_id=book.id, sheet="test",
+            deleted_at=None).one()
+        # Legacy tasks fall back to the matrix ``test_id`` field, which can
+        # differ from the row's display ``case_id``.
+        row.case_id = "LEGACY-CASE"
+        db.session.add_all([
+            Task(
+                task_key="T000001", task_name="QTS-001", file_name="x",
+                submitter=user.username, test_id="QTS-001",
+                sil_relpath=str(tmp_path / "plant.sil"), sil_name="plant",
+                sil_version="v1", status=TaskStatus.FAILED.value,
+                workspace=str(tmp_path), project_id=project.id,
+                book_id=book.id, row_uuid=row.uuid,
+            ),
+            Task(
+                task_key="T000002", task_name="QTS-001", file_name="x",
+                submitter=user.username, test_id="QTS-001",
+                sil_relpath=str(tmp_path / "plant.sil"), sil_name="plant",
+                sil_version="v1", status=TaskStatus.FAILED.value,
+                workspace=str(tmp_path), project_id=project.id,
+            ),
+        ])
+        db.session.commit()
+
+        client = app_ctx.test_client()
+        with client.session_transaction() as session:
+            session["lm_user_id"] = user.id
+        for task_key in ("T000001", "T000002"):
+            response = client.get(
+                f"/api/v1/projects/{project.id}/tasks/{task_key}/detail")
+            assert response.status_code == 200
+            assert response.get_json()["data"]["task"]["purpose"] == purpose
+
+
 def test_dashboard_compare_and_history_are_book_scoped(app_ctx, tmp_path):
     from app.extensions import db
     from app.models import TestBook, TestItemRow, TestRunRecord

@@ -28,7 +28,7 @@
   // light hex serves both themes. The literals are the fallback for a page
   // without the stylesheet and for unit tests, which run without a DOM.
   var MARK_FALLBACK = { mismatch: "#f9c9c9", branch: "#fff0b3" };
-  var DECISION = /^\s*(?:else\s+)?(?:if|switch|while|for)\s*\(/;
+  var BRANCH_MAPPING = "ut-agent.branch-input-mapping/1";
 
   function markColors() {
     var colors = { mismatch: MARK_FALLBACK.mismatch, branch: MARK_FALLBACK.branch };
@@ -43,11 +43,6 @@
     } catch (_e) { /* stylesheet unavailable → light-theme literals */ }
     return colors;
   }
-  // C keywords and the project's scalar type aliases (casts such as (u1)1).
-  var NOT_A_VARIABLE = {};
-  ("if else switch case while for do return sizeof unsigned signed char short int long float double " +
-   "void const volatile struct union enum u1 u2 u4 u8 s1 s2 s4 s8 f4 f8 bl b1 TRUE FALSE NULL")
-    .split(" ").forEach(function (word) { NOT_A_VARIABLE[word] = true; });
 
   function splitLine(line) {
     var fields = [], cur = "", quoted = false;
@@ -80,11 +75,14 @@
       if (lines[i].indexOf("#COMMENT") === 0) { at = i; break; }
     }
     if (at < 0) return null;
-    var columns = splitLine(lines[at]).slice(1);
+    var header = splitLine(lines[at]);
+    var columns = header.slice(1);
     var mod = null;
     for (var j = 0; j < at; j++) if (lines[j].indexOf("mod,") === 0) { mod = splitLine(lines[j]); break; }
     var ni = mod ? parseInt(mod[3], 10) : NaN;
     var no = mod ? parseInt(mod[4], 10) : NaN;
+    var declaredLayout = !!mod && /^\d+$/.test(mod[3]) && /^\d+$/.test(mod[4]) &&
+      header[0] === "#COMMENT" && ni + no === columns.length;
     // Without usable counts every column is shown as an input.
     if (!(ni >= 0 && no >= 0 && ni + no <= columns.length)) { ni = columns.length; no = 0; }
     var rows = [], pending = [];
@@ -94,7 +92,7 @@
         pending = [];
       } else pending.push(line);
     });
-    return { preamble: lines.slice(0, at + 1), columns: columns, ni: ni, no: no,
+    return { preamble: lines.slice(0, at + 1), columns: columns, ni: ni, no: no, declaredLayout: declaredLayout,
              rows: rows, tail: pending };
   }
 
@@ -110,14 +108,15 @@
   }
 
   /* The step document the drawer renders. */
-  function toDoc(model) {
+  function toDoc(model, labels) {
     function signal(column) { return [shortName(column), column]; }
     return {
       input_signals: model.columns.slice(0, model.ni).map(signal),
       expected_signals: model.columns.slice(model.ni, model.ni + model.no).map(signal),
       steps: model.rows.map(function (row, i) {
         return {
-          no: i + 1, purpose: commentOf(row.lead), operation: "", subroutine: "", args: "",
+          no: i + 1, purpose: [commentOf(row.lead), labels && labels[i]].filter(Boolean).join("\n"),
+          operation: "", subroutine: "", args: "",
           inputs: row.fields.slice(0, model.ni),
           expecteds: row.fields.slice(model.ni, model.ni + model.no), timing: "",
         };
@@ -159,61 +158,63 @@
     return out.join("\r\n") + "\r\n";
   }
 
-  // An access path such as cu1_valid, xs[1].mode or p->state.
-  var PATH = /[A-Za-z_]\w*(?:\s*(?:\[[^\]]*\]|\.\s*[A-Za-z_]\w*|->\s*[A-Za-z_]\w*))*/g;
-  function escapeRe(text) { return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function branchPreview(model, mapping) {
+    var preview = { marks: [], labels: [] };
+    if (!mapping || !branchMappingValid(mapping, model) ||
+        mapping.columns.some(function (name, index) { return name !== model.columns[index]; }) ||
+        model.rows.some(function (row) { return row.fields.length < model.ni + model.no; })) return preview;
 
-  /* Paths a decision comment reads, e.g. "if ( ((u1)1) == cu1_psd_slsw_valid )",
-     each as a pattern over column names: a literal index must match, a
-     computed one ([i]) stands for any element. */
-  function decisionPaths(line) {
-    if (!DECISION.test(line)) return null;
-    var seen = {}, out = [];
-    (line.match(PATH) || []).forEach(function (raw) {
-      var path = raw.replace(/\s+/g, "");
-      var root = path.match(/^[A-Za-z_]\w*/)[0];
-      if (NOT_A_VARIABLE[root] && path === root) return;   // keyword or cast type
-      if (seen[path]) return;
-      seen[path] = true;
-      var pattern = path.split(/(\[[^\]]*\])/).map(function (part) {
-        if (part.charAt(0) !== "[") return escapeRe(part);
-        return /^\[\s*\d+[uUlL]*\s*\]$/.test(part) ? escapeRe(part.replace(/[uUlL\s]/g, "")) : "\\[\\d+\\]";
-      }).join("");
-      // The path itself, or one of its members / elements / stub returns.
-      out.push(new RegExp("^" + pattern + "(?:$|[.\\[@]|->)"));
+    var branchColor = markColors().branch;
+    mapping.rows.forEach(function (row, step) {
+      if (!row) return;
+      if (row.status === "NO_INPUT") {
+        var names = row.operands.map(function (operand) { return operand.name; }).filter(Boolean);
+        preview.labels[step] = "分支输入 · " + row.condition + " · 当前视点无可标记输入" +
+          (names.length ? "（" + names.join("、") + "）" : "");
+        return;
+      }
+      var columns = new Set();
+      var sources = [], unresolved = [];
+      row.operands.forEach(function (operand) {
+        if (operand.status === "UNKNOWN" && operand.name) unresolved.push(operand.name);
+        if (operand.status !== "PROVEN") return;
+        operand.input_columns.forEach(function (index) { columns.add(index - 1); });
+        sources.push(operand.name + " → " + operand.input_columns.map(function (index) {
+          return mapping.columns[index - 1];
+        }).join("、"));
+      });
+      columns.forEach(function (index) {
+        preview.marks.push({ step: step, kind: "input", index: index, color: branchColor });
+      });
+      if (row.status === "PARTIAL" || row.status === "UNKNOWN") {
+        sources.push("输入来源待确认" + (unresolved.length ? "（" + unresolved.join("、") + "）" : ""));
+      }
+      preview.labels[step] = "分支输入 · " + row.condition + " · " + sources.join("；");
     });
-    return out;
+    return preview;
   }
 
-  function columnReads(column, pattern) { return pattern.test(shortName(column)); }
-
-  /* Input cells of the variables each branch decision reads, from the decision's
-     row up to the next decision (its outcome and MC/DC rows included). */
-  function branchMarks(model) {
-    var inputs = model.columns.slice(0, model.ni);
-    var cache = {};
-    function columnsOf(patterns) {
-      var key = patterns.map(String).join(" ");
-      if (!cache[key]) {
-        cache[key] = [];
-        inputs.forEach(function (column, index) {
-          if (patterns.some(function (pattern) { return columnReads(column, pattern); })) cache[key].push(index);
-        });
-      }
-      return cache[key];
-    }
-    var branchColor = markColors().branch;
-    var found = [], current = [];
-    model.rows.forEach(function (row, step) {
-      commentOf(row.lead).split("\n").forEach(function (line) {
-        var paths = decisionPaths(line);
-        if (paths) current = columnsOf(paths);
-      });
-      current.forEach(function (index) {
-        found.push({ step: step, kind: "input", index: index, color: branchColor });
+  function branchMappingValid(mapping, model) {
+    if (mapping.contract !== BRANCH_MAPPING || !model.declaredLayout ||
+        !Array.isArray(mapping.columns) || mapping.columns.length !== model.ni ||
+        !Array.isArray(mapping.rows) || mapping.rows.length !== model.rows.length) return false;
+    return mapping.rows.every(function (row) {
+      if (row === null) return true;
+      if (!row || typeof row !== "object" || typeof row.condition !== "string" ||
+          ["PROVEN", "PARTIAL", "UNKNOWN", "NO_INPUT"].indexOf(row.status) < 0 ||
+          !Array.isArray(row.operands)) return false;
+      return row.operands.every(function (operand) {
+        return operand && typeof operand === "object" && typeof operand.name === "string" &&
+          (operand.condition_index === null ||
+            (typeof operand.condition_index === "number" && operand.condition_index >= 0)) &&
+          ["PROVEN", "UNKNOWN", "NO_INPUT"].indexOf(operand.status) >= 0 &&
+          Array.isArray(operand.input_columns) &&
+          (operand.input_columns.length > 0) === (operand.status === "PROVEN") &&
+          operand.input_columns.every(function (index) {
+            return typeof index === "number" && index % 1 === 0 && index >= 1 && index <= model.ni;
+          });
       });
     });
-    return found;
   }
 
   /* Cells the checker disputes (ORACLE_MISMATCH: 0-based data row + output column). */
@@ -234,6 +235,6 @@
   }
 
   window.LMTestCsv = { LAYOUT: LAYOUT, parse: parse, toDoc: toDoc, serialize: serialize,
-                       marks: marks, branchMarks: branchMarks, shortName: shortName,
+                       marks: marks, branchPreview: branchPreview, shortName: shortName,
                        markColors: markColors };
 })(window);

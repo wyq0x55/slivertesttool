@@ -2009,40 +2009,40 @@ export interface UtJobItem {
     select(attemptId, true);
     if (!window.LMStepsEditor || !window.LMTestCsv) { say("表格组件未加载", true); return; }
     var epoch = ++previewEpoch, id = job.id, t = job.target || {};
-    var text;
+    var preview;
     try {
-      text = (await LMApi.utAttemptText(pid, id, attemptId)).text;
+      preview = await LMApi.utAttemptText(pid, id, attemptId);
     } catch (e: any) {
       if (epoch === previewEpoch && openJobId === id) say(e.message, true);
       return;
     }
     if (epoch !== previewEpoch || openJobId !== id) return;
-    var model = window.LMTestCsv.parse(text);
+    var model = window.LMTestCsv.parse(preview.text);
     if (!model) {
       LMUI.alert({ title: "无法以表格显示", body: "该版本缺少 #COMMENT 列头，不是有效 TestCsv。请下载后查看原文。" });
       return;
     }
-    var unchanged = window.LMTestCsv.serialize(model, window.LMTestCsv.toDoc(model));
-    // Inputs each branch reads (yellow) and disputed expected values (red)
-    // sit in different columns, so the two kinds never overlap.
-    var branch: any[];
+    var projection = window.LMTestCsv.branchPreview(model, edit || relevantTokens ? null : preview.branch_input_mapping);
+    var doc = window.LMTestCsv.toDoc(model, projection.labels);
+    var unchanged = edit ? window.LMTestCsv.serialize(model, doc) : null;
+    var branch: any[] = projection.marks;
     if (relevantTokens) {
       var columns = typedColumns(a);
       if (!columns || columns.length !== model.ni || columns.some(function (c, i) { return c.column !== model.columns[i]; })) {
         say("CSV 列与类型化映射不一致，不能定位输入", true); return;
       }
-      branch = [];
       var branchColor = window.LMTestCsv.markColors().branch;
       model.rows.forEach(function (_row, step) {
         relevantTokens.forEach(function (token) {
           branch.push({ step: step, kind: "input", index: Number(token.slice(1)) - 1, color: branchColor });
         });
       });
-    } else branch = window.LMTestCsv.branchMarks(model);
-    window.LMStepsEditor.open({ id: a.id, title: t.function || ("作业 #" + id), steps: window.LMTestCsv.toDoc(model) }, {
+    }
+    window.LMStepsEditor.open({ id: a.id, title: t.function || ("作业 #" + id), steps: doc }, {
       heading: "CSV · " + versionLabel(a) + (edit ? " · 人工修订" : "") +
         (relevantTokens ? " · 黄色：类型化路径对应输入列（所有现有行）；缺用例无行位置" :
-          branch.length ? " · 黄色：分支判定读取的输入（点击判定行跳转）" : ""),
+          branch.length ? " · 黄色：已证实的分支输入，来源见各行说明" :
+          projection.labels.length ? " · 分支输入来源见各行说明" : ""),
       layout: window.LMTestCsv.LAYOUT, readOnly: !edit, references: false,
       marks: window.LMTestCsv.marks(model, a.check).concat(branch),
       saveLabel: "提交修订并执行", closeOnSave: true,

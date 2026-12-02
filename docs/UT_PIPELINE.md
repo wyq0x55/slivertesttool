@@ -218,6 +218,16 @@ the proven typed implementation oracle. The resulting child must run with its
 own SHA before approval. Expected-value disagreements in original rows require
 review; no execution-capture overwrite path exists in platform jobs.
 
+The TestCase preview reads optional branch-input display metadata from the
+generator's hash-verified `test-intents.json`. A mapping is shown only for the
+GENERATOR attempt whose CSV hash equals the receipt's `testcsv` artifact and
+whose stored manifest hash still matches `intent_manifest`; the preview also
+requires the receipt contract, exact input headers and the same number of data
+rows. It marks only the listed input cells and puts the condition and source
+operands in the row comment. Missing, older, malformed or stale metadata adds
+no marks. Revised, appended and non-GENERATOR attempts keep their own CSV and
+do not inherit a mapping from an earlier generator version.
+
 Every machine outcome ends at a human gate. Approving a non-PASS candidate
 requires a review note; approval does not change its machine verdict. Stop waits
 for the current external call, preserving results. Retry preserves candidate

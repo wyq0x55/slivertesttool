@@ -18,7 +18,6 @@
   const IS_BOOKS = PROJECT_TYPE === "silver_books";
   let books = [];
   let currentBookId = null;
-  const currentBook = () => books.find((b) => b.id === currentBookId) || null;
   function rowInCurrentBook(item) {
     if (!IS_BOOKS) return true;
     return currentBookId != null && item && Number(item.book_id) === Number(currentBookId);
@@ -395,11 +394,13 @@
 
   // Two-level navigation: first choose the specification book, then the
   // テスト区分 page inside it. The book control only appears for multi-book
-  // projects and sits before the 区分 pager in the same footer.
+  // projects and sits before the 区分 pager in the same footer. A project with
+  // one book needs no switcher: the name is already in the page context and the
+  // row count + 区分 pager carry the navigation that is actually used.
   function renderBookPager() {
     const el = document.getElementById("lm-book-pager");
     if (!el) return;
-    if (!IS_BOOKS) {
+    if (!IS_BOOKS || books.length === 1) {
       el.replaceChildren();
       return;
     }
@@ -411,35 +412,36 @@
       hint.textContent = "尚未导入式样书";
       wrap.appendChild(hint);
     } else {
-      const label = document.createElement("span");
-      label.className = "lm-muted";
-      label.textContent = "式样书";
       const select = document.createElement("select");
       select.id = "lm-book-select";
       select.setAttribute("aria-label", "选择式样书");
+      const setTitle = () => {
+        const info = books.find((b) => String(b.id) === select.value);
+        const model = info && info.model;
+        select.title = model
+          ? (model.version ? `${model.name}@${model.version}` : String(model.name || ""))
+          : "";
+      };
       books.forEach((book) => {
         const opt = document.createElement("option");
         opt.value = String(book.id);
         opt.textContent = `${book.name}（${book.test_count || 0}）`;
+        if (book.model) {
+          opt.title = book.model.version
+            ? `${book.model.name}@${book.model.version}`
+            : String(book.model.name || "");
+        }
         select.appendChild(opt);
       });
       select.value = currentBookId == null ? "" : String(currentBookId);
+      setTitle();
       select.addEventListener("change", () => {
         currentBookId = Number(select.value) || null;
+        setTitle();
         page = 1;
         renderView();
       });
-      wrap.appendChild(label);
       wrap.appendChild(select);
-    }
-    const info = currentBook();
-    if (info) {
-      const model = document.createElement("span");
-      model.className = "lm-muted";
-      model.textContent = info.model
-        ? `模型 ${info.model.version ? info.model.name + "@" + info.model.version : info.model.name}`
-        : "未绑定模型";
-      wrap.appendChild(model);
     }
     el.replaceChildren(wrap);
   }

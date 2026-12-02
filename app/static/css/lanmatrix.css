@@ -59,11 +59,15 @@ html:has(.lm-editor), body:has(.lm-editor) { height: 100%; overflow: hidden; }
 /* Footer slot: count + テスト区分 pager + dirty indicator. Default styling suits
    living INSIDE Univer's native footer (compact, transparent, on one line). The
    fallback grid reveals it as a thin bottom bar via .lm-footer-slot--bottom. */
-.lm-footer-slot { display: flex; gap: 12px; align-items: center; font-size: 12px;
+.lm-footer-slot { display: flex; gap: 8px; align-items: center; font-size: 12px;
   color: var(--brand-text); white-space: nowrap; padding: 0 10px; }
 .lm-footer-slot[hidden] { display: none; }
 .lm-footer-slot--bottom { padding: 6px 16px; background: var(--surface);
   border-top: 1px solid var(--border); font-size: 13px; }
+.lm-book-pager { display: inline-flex; align-items: center; min-width: 0; }
+.lm-book-pager select { max-width: 240px; height: 22px; box-sizing: border-box;
+  padding: 0 4px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font-size: 12px; }
 /* ── Pager adopted into Univer's native footer ─────────────────────────────
    Univer's <footer> renders each registered FOOTER component as a plain block
    sibling, so our pager <div.lm-univer-footerpager> dropped onto its own row

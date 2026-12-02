@@ -16,7 +16,9 @@ from flask import (
 )
 
 from ...extensions import db
-from ...models import DataJob, FieldDefinition, LMUser, Project, Task, TaskStatus
+from ...models import (
+    DataJob, FieldDefinition, LMUser, Project, Task, TaskStatus, TestItemRow,
+)
 from ...services import (
     event_service, license_service, project_model_service,
     report_service, task_service, upload_service,
@@ -194,6 +196,37 @@ def _attach_book_names(project_id: int, tasks: list, payload: list) -> list:
         if task.book_id:
             data["book_name"] = names.get(task.book_id, "")
     return payload
+
+
+def _attach_case_purpose(project_id: int, task: Task, data: dict) -> dict:
+    """Attach the matrix row's ``purpose`` to a task detail payload.
+
+    A task stores only the row identity; the human-readable test purpose stays
+    on the matrix row and is what the detail page needs to say what the run is
+    for. Rows are matched by ``row_uuid`` when present (book-independent), with
+    the legacy test-id fallback for tasks created before rows carried uuids.
+    """
+    row = None
+    query = TestItemRow.query.filter_by(
+        project_id=project_id, sheet="test", deleted_at=None)
+    row_uuid = (task.row_uuid or "").strip()
+    if row_uuid:
+        row = query.filter_by(uuid=row_uuid).first()
+    else:
+        test_id = (task.test_id or "").strip()
+        if test_id:
+            if task.book_id:
+                query = query.filter_by(book_id=task.book_id)
+            row = (
+                query.filter(db.or_(
+                    TestItemRow.case_id == test_id,
+                    TestItemRow.custom_values["test_id"].as_string() == test_id,
+                ))
+                .order_by(TestItemRow.row_order, TestItemRow.id)
+                .first()
+            )
+    data["purpose"] = row.get_field("purpose") if row is not None else ""
+    return data
 
 
 def _require_task(project_id: int, task_key: str, capability: str):
@@ -838,6 +871,7 @@ def project_task_detail(project_id, task_key):
     # column), so it is also where the sign-off has to be readable in full.
     review_service.attach_reviews([task], [data], _task_reviews([task]))
     _attach_book_names(project_id, [task], [data])
+    _attach_case_purpose(project_id, task, data)
     return ok({"task": data})
 
 @bp.get("/projects/<int:project_id>/tasks/<task_key>/stream")

@@ -1706,21 +1706,23 @@
         return;
       }
       var epoch = ++previewEpoch, id = job.id, t = job.target || {};
-      var text;
+      var preview;
       try {
-        text = (await LMApi.utAttemptText(pid, id, attemptId)).text;
+        preview = await LMApi.utAttemptText(pid, id, attemptId);
       } catch (e) {
         if (epoch === previewEpoch && openJobId === id) say(e.message, true);
         return;
       }
       if (epoch !== previewEpoch || openJobId !== id) return;
-      var model = window2.LMTestCsv.parse(text);
+      var model = window2.LMTestCsv.parse(preview.text);
       if (!model) {
         LMUI.alert({ title: "无法以表格显示", body: "该版本缺少 #COMMENT 列头，不是有效 TestCsv。请下载后查看原文。" });
         return;
       }
-      var unchanged = window2.LMTestCsv.serialize(model, window2.LMTestCsv.toDoc(model));
-      var branch;
+      var projection = window2.LMTestCsv.branchPreview(model, edit || relevantTokens ? null : preview.branch_input_mapping);
+      var doc = window2.LMTestCsv.toDoc(model, projection.labels);
+      var unchanged = edit ? window2.LMTestCsv.serialize(model, doc) : null;
+      var branch = projection.marks;
       if (relevantTokens) {
         var columns = typedColumns(a);
         if (!columns || columns.length !== model.ni || columns.some(function(c, i) {
@@ -1729,24 +1731,23 @@
           say("CSV 列与类型化映射不一致，不能定位输入", true);
           return;
         }
-        branch = [];
         var branchColor = window2.LMTestCsv.markColors().branch;
         model.rows.forEach(function(_row, step) {
           relevantTokens.forEach(function(token) {
             branch.push({ step, kind: "input", index: Number(token.slice(1)) - 1, color: branchColor });
           });
         });
-      } else branch = window2.LMTestCsv.branchMarks(model);
-      window2.LMStepsEditor.open({ id: a.id, title: t.function || "作业 #" + id, steps: window2.LMTestCsv.toDoc(model) }, {
-        heading: "CSV · " + versionLabel(a) + (edit ? " · 人工修订" : "") + (relevantTokens ? " · 黄色：类型化路径对应输入列（所有现有行）；缺用例无行位置" : branch.length ? " · 黄色：分支判定读取的输入（点击判定行跳转）" : ""),
+      }
+      window2.LMStepsEditor.open({ id: a.id, title: t.function || "作业 #" + id, steps: doc }, {
+        heading: "CSV · " + versionLabel(a) + (edit ? " · 人工修订" : "") + (relevantTokens ? " · 黄色：类型化路径对应输入列（所有现有行）；缺用例无行位置" : branch.length ? " · 黄色：已证实的分支输入，来源见各行说明" : projection.labels.length ? " · 分支输入来源见各行说明" : ""),
         layout: window2.LMTestCsv.LAYOUT,
         readOnly: !edit,
         references: false,
         marks: window2.LMTestCsv.marks(model, a.check).concat(branch),
         saveLabel: "提交修订并执行",
         closeOnSave: true,
-        onSave: edit ? function(_json, doc) {
-          var csv = window2.LMTestCsv.serialize(model, doc);
+        onSave: edit ? function(_json, doc2) {
+          var csv = window2.LMTestCsv.serialize(model, doc2);
           if (csv === unchanged) return Promise.reject(new Error("表格没有改动，无需提交"));
           var note = $("ut-d-revision-note").value;
           return act(

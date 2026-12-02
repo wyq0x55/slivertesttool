@@ -6,6 +6,8 @@ const vm = require("node:vm");
 
 const scripts = path.resolve(__dirname, "../../app/static/js/lanmatrix");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+const csvWindow = {};
+vm.runInNewContext(fs.readFileSync(path.join(scripts, "ut_testcsv.js"), "utf8"), { window: csvWindow });
 function deferred() {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -57,6 +59,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
     URL: { createObjectURL(blob) { downloads.push(blob); return "blob:diagnostic"; }, revokeObjectURL() {} },
     setTimeout: (callback) => timers.push(callback),
     LMStepsEditor: { open(item, opts) { sheets.push({ item, opts }); }, close() {} },
+    LMTestCsv: csvWindow.LMTestCsv,
   };
   const context = vm.createContext({
     window, document, Event,
@@ -1001,6 +1004,31 @@ test("gap input drawer refuses different CSV headers instead of name matching", 
   h.previews[0].resolve({ text: "mod,a.c/f,f,2,1\r\n#COMMENT,other.c/x,a.c/y,a.c/f@@\r\n,1,2,\r\n" });
   await settle();
   assert.equal(h.sheets.length, 0);
+});
+
+test("normal preview highlights only hash-bound branch input cells and labels sources", async () => {
+  const h = harness();
+  await ready(h);
+  h.pin(10, "view");
+  h.previews[0].resolve({
+    text: "mod,a.c/f,f,2,1\r\n#COMMENT,a.c/x,a.c/y,a.c/f@@\r\n,1,2,\r\n,3,4,\r\n",
+    branch_input_mapping: {
+      contract: "ut-agent.branch-input-mapping/1",
+      columns: ["a.c/x", "a.c/y"],
+      rows: [
+        { status: "PROVEN", condition: "local >= 10", operands: [
+          { name: "local", condition_index: 0, status: "PROVEN", input_columns: [1, 2] }] },
+        { status: "UNKNOWN", condition: "other", operands: [
+          { name: "other", condition_index: 0, status: "UNKNOWN", input_columns: [] }] },
+      ],
+    },
+  });
+  await settle();
+  const sheet = h.sheets[0];
+  assert.deepEqual(Array.from(sheet.opts.marks, m => [m.step, m.kind, m.index]), [[0, "input", 0], [0, "input", 1]]);
+  assert.match(sheet.opts.heading, /已证实的分支输入.*来源见各行说明/);
+  assert.match(sheet.item.steps.steps[0].purpose, /分支输入 · local >= 10 · local → a\.c\/x、a\.c\/y/);
+  assert.match(sheet.item.steps.steps[1].purpose, /分支输入 · other · 输入来源待确认（other）/);
 });
 
 test("delayed diagnostic download stays tied to selected historical version and includes rows", async () => {

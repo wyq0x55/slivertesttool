@@ -702,6 +702,7 @@
       const data = await LMApi.projectTaskDetail(pid, key);
       const t = data.task;
       $("lm-d-testid").textContent = t.test_id || "";
+      $("lm-d-purpose").textContent = t.purpose || "—";
       $("lm-d-submitter").textContent = t.submitter || "";
       $("lm-d-model").textContent = t.sil_name || t.sil_relpath || "";
       $("lm-d-verdict").textContent = t.result || "—";
