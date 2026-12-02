@@ -10,7 +10,7 @@
 .lm-card input[type=text], .lm-card input[type=password], .lm-card input:not([type]),
 .lm-card input[type=search], .lm-card select, .lm-card textarea {
   width: 100%; padding: 8px 10px; margin-top: 4px; border: 1px solid var(--border-strong);
-  border-radius: 6px; font: inherit; box-sizing: border-box;
+  border-radius: var(--radius-xs); font: inherit; box-sizing: border-box;
 }
 .lm-card label.lm-inline input { width: auto; margin-right: 6px; }
 
@@ -42,7 +42,7 @@ html:has(.lm-editor), body:has(.lm-editor) { height: 100%; overflow: hidden; }
    (self-CSS replica), space-between keeps status left / actions right. No
    horizontal scroll — the page must not scroll sideways. */
 .lm-toolbar { display: flex; width: 100%; align-items: center; justify-content: space-between;
-  gap: 4px; overflow: hidden; border-radius: 6px; background: var(--surface);
+  gap: 4px; overflow: hidden; border-radius: var(--radius-xs); background: var(--surface);
   padding: 6px 12px; margin: 6px 8px 0; flex: 0 0 auto; }
 .lm-tb-left { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .lm-tb-right { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
@@ -51,7 +51,7 @@ html:has(.lm-editor), body:has(.lm-editor) { height: 100%; overflow: hidden; }
   border-bottom: 1px solid var(--border); }
 .lm-sheet-tabs[hidden] { display: none; }
 .lm-sheet-tab { padding: 6px 16px; border: 1px solid var(--border); border-bottom: none;
-  border-radius: 6px 6px 0 0; background: var(--surface); color: var(--brand-text); cursor: pointer;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0; background: var(--surface); color: var(--brand-text); cursor: pointer;
   font-size: 13px; }
 .lm-sheet-tab.active { background: var(--surface); color: var(--text); font-weight: 600;
   box-shadow: inset 0 2px 0 var(--brand); }
@@ -174,7 +174,7 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-row:last-child { border-bottom: none; }
 .lm-queue-row:hover { background: var(--brand-soft); }
 .lm-queue-row input[type=checkbox] { margin-top: 3px; }
-.lm-queue-row .lm-queue-tid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--brand-text); font-weight: 600; }
+.lm-queue-row .lm-queue-tid { font-family: var(--mono); color: var(--brand-text); font-weight: 600; }
 .lm-queue-row .lm-queue-desc { color: var(--text-2); font-size: 13px; }
 .lm-queue-res { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 3px;
   font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: middle; color: var(--text); }
@@ -196,8 +196,6 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 /* Toast */
 .lm-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
   padding: 10px 18px; border-radius: 8px; color: #fff; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
-.lm-toast.lm-ok { background: var(--ok); }
-.lm-toast.lm-err { background: var(--danger); }
 .lm-toast .btn { margin-left: 10px; background: rgba(255,255,255,.2); color: #fff; border-color: rgba(255,255,255,.5); }
 
 /* --- Row operations toolbar + context menu (v2.9.0) ------------------- */
@@ -284,32 +282,31 @@ body.lm-refpanel-resizing { cursor: col-resize; user-select: none; }
 .lm-steps-json-hintbar { flex: 0 0 auto; }
 .lm-steps-json-hint { font-size: 12px; }
 .lm-steps-json-body { flex: 1; min-height: 0; border: 1px solid var(--border);
-  border-radius: 8px; overflow: hidden; background: #1e1e1e; }
+  border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-code); }
 .lm-steps-json-body:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
 
 /* Self-contained CodeMirror-style code editor (json_editor.js). */
-.lm-ce { display: flex; height: 100%; width: 100%; font: 13px/20px
-  ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  background: #1e1e1e; color: #d4d4d4; }
-.lm-ce.lm-ce-invalid { outline: 2px solid #e0564b; outline-offset: -2px; }
-.lm-ce-gutter { flex: 0 0 auto; overflow: hidden; background: #23242a;
-  color: #7c8494; text-align: right; user-select: none; }
+.lm-ce { display: flex; height: 100%; width: 100%; font: var(--font-sm)/20px var(--mono);
+  color-scheme: dark; background: var(--surface-code); color: var(--text-code); }
+.lm-ce.lm-ce-invalid { outline: 2px solid var(--danger); outline-offset: -2px; }
+.lm-ce-gutter { flex: 0 0 auto; overflow: hidden; background: var(--surface-code-gutter);
+  color: var(--text-code-muted); text-align: right; user-select: none; }
 .lm-ce-gutter-inner { padding: 8px 8px 8px 10px; white-space: pre;
   will-change: transform; }
 .lm-ce-scroll { position: relative; flex: 1 1 auto; min-width: 0; }
 .lm-ce-hl, .lm-ce-ta { margin: 0; padding: 8px 10px; border: 0;
   position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box;
-  font: inherit; line-height: 20px; white-space: pre; overflow: auto;
+  font: inherit; font-variant-ligatures: none; line-height: 20px; white-space: pre; overflow: auto;
   tab-size: 2; -moz-tab-size: 2; }
 .lm-ce-hl { pointer-events: none; overflow: hidden; z-index: 1;
-  color: #d4d4d4; }
+  color: var(--text-code); }
 .lm-ce-ta { z-index: 2; resize: none; background: transparent;
   color: transparent; caret-color: #ffffff; outline: none; }
 .lm-ce-key   { color: #9cdcfe; }
 .lm-ce-str   { color: #ce9178; }
 .lm-ce-num   { color: #b5cea8; }
 .lm-ce-kw    { color: #569cd6; }
-.lm-ce-punct { color: #d4d4d4; }
+.lm-ce-punct { color: var(--text-code); }
 #lm-steps-json-error { margin-top: 8px; }
 #lm-steps-json-error:empty { margin-top: 0; margin-bottom: 0; padding: 0; border-radius: 0; background: transparent; }
 @media (max-width: 760px) {
@@ -656,7 +653,7 @@ dialog.lm-modal::backdrop {
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border-radius: var(--radius-overlay);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-floating);
   max-width: 95vw;
   max-height: 90dvh;

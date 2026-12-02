@@ -1,0 +1,101 @@
+---
+version: alpha
+name: Test Platform
+description: A compact LAN testing console for tracking runs, editing matrices, and reviewing evidence.
+colors:
+  primary: "#5E6AD2"
+  on-primary: "#FFFFFF"
+  primary-hover: "#505BC0"
+  primary-pressed: "#454FAD"
+  light-canvas: "#F7F8FA"
+  light-surface: "#FFFFFF"
+  light-subdued: "#FCFCFD"
+  light-border: "#E3E5E8"
+  light-text: "#17181C"
+  light-accent-text: "#5461CF"
+  dark-canvas: "#0B0C0E"
+  dark-surface: "#141518"
+  dark-subdued: "#191B1F"
+  dark-border: "#26282E"
+  dark-text: "#EDEDEF"
+  dark-accent-text: "#8B96F0"
+  dark-danger-text: "#FF7B80"
+  dark-running-text: "#6EB5F0"
+  code-surface: "#0C0D10"
+  code-text: "#D4D4D4"
+typography:
+  caption:
+    fontSize: 12px
+  compact:
+    fontSize: 13px
+  body:
+    fontSize: 14px
+    lineHeight: 1.5
+  section-title:
+    fontSize: 16px
+  metric:
+    fontSize: 20px
+  page-title:
+    fontSize: 24px
+    fontWeight: 650
+rounded:
+  compact: 6px
+  control: 8px
+  panel: 12px
+  pill: 999px
+spacing:
+  xxs: 4px
+  xs: 8px
+  sm: 12px
+  md: 16px
+  lg: 20px
+  xl: 24px
+---
+
+# Test Platform
+
+## Overview
+
+The console helps engineers answer three questions quickly. What is running? What needs a decision? Where is the evidence? A neutral canvas, thin borders and compact tables give status and test data room to stand out.
+
+[design-system.css](app/static/css/design-system.css) defines the shared tokens and primitives. The rules here describe the baseline for new work and the shared components already using it. Existing dense feature views may have additional sizes.
+
+## Colors
+
+Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use `--border` for dividers and reserve shadows for elevation. Keep `--brand` (`#5E6AD2`) for primary actions, selection and focus. Use `--brand-text` and `--brand-text-hover` for readable accent text on each theme.
+
+Keep status fills, text colors and chart series independent. Pair the `--ok-*`, `--warn-*`, `--danger-*` and `--run-*` text and soft-fill tokens and include a status label. Use `--danger-solid` with white text for destructive confirmations. Charts read concrete `--chart-*` values so JavaScript can use the same palette.
+
+Logs, raw output and the JSON editor use `--surface-code` and `--text-code` in both themes. The editor gutter uses `--surface-code-gutter`. Univer transforms CSV evidence tints for its own dark mode, so pass the fixed `--ut-mark-*` values defined in [lanmatrix-ut.css](app/static/css/lanmatrix-ut.css).
+
+## Typography
+
+Inter and JetBrains Mono are served as local, variable Latin WOFF2 subsets from [the fonts directory](app/static/fonts). CJK uses the system stack, including PingFang SC and Microsoft YaHei. Use `--font` for interface copy and `--mono` for code, test IDs and logs. Align comparable numbers with `tabular-nums`.
+
+Use `--font-xs` for labels and metadata, `--font-sm` for dense tables, `--font-base` for body and normal controls, `--font-lg` for section titles, `--font-xl` for card metrics and `--font-page` for page headings and headline KPIs.
+
+## Layout and Shape
+
+Prefer the shared 4px spacing scale. Use 6px corners on small tags and segments, 8px on controls, 12px on panels and dialogs, and pills on state labels. Use a circle for avatars and status dots. Keep the page heading, controls and main data in reading order. Give wide tables a local scroll region.
+
+## Components
+
+| Component | Existing pattern | Design rule |
+| --- | --- | --- |
+| Navigation | `.side`, `.topbar`, `.nav` | Identify the current destination with a soft accent fill and readable accent text. |
+| Actions | `.btn`, `.btn.primary`, `.btn.small` | Use one primary action per action group. Use a labeled secondary button for related actions. |
+| Test data | `.dt`, `.dt--compact`, `.table-scroll` | Use compact rows only where additional density helps comparison. Keep headings and status labels visible. |
+| Status | `.pill`, `.st-*`, `.tag` | Use labeled pills for execution states and tags for metadata. Keep execution and review verdicts distinct. |
+| Panels and dialogs | `.tablecard`, `.panel`, `.lm-dialog`, `.lmui` | Use the shared surface and panel radius. Pair destructive actions with an explicit label. |
+
+## Accessibility and Offline Use
+
+Check normal text against a 4.5:1 minimum in both themes. Test status labels on their actual soft fills and verify that keyboard focus and selection remain visible. Respect the saved theme and the operating-system preference used for initial display. Keep runtime fonts and other assets local.
+
+## Implementation
+
+Reuse existing primitives before adding page-specific CSS. Prefer shared tokens for new interface text, surfaces, corners and status colors. Check changes in the workspace, projects and task tables at desktop and narrow widths. Confirm that the matrix editor and CSV evidence sheet retain their own sizing and theme behavior.
+
+## Prompt for UI Changes
+
+Build for the Test Platform LAN testing console. Use the neutral light and dark surfaces in `design-system.css`, retain indigo `#5E6AD2` for the main action, and pair every test status with a text label. Reuse the 8px controls, 12px panels and compact tables. Make the test evidence and the next available action easy to find.
