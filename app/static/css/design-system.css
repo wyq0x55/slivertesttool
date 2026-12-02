@@ -1,7 +1,7 @@
 /* ============================================================================
    Test Platform — Design System (Linear / Stripe / Vercel style)
    ----------------------------------------------------------------------------
-   Full structural design system. Loaded AFTER app.css + lanmatrix.css.
+   Full structural design system. Loaded AFTER lanmatrix.css.
    Redesigned pages (projects / tasks / admin / fields / members / login) use
    the new semantic classes below. Non-redesigned pages (editor / db-admin /
    models / audit / register-body) keep their lm-* markup and are bridged at the
@@ -53,12 +53,27 @@
   --border:light-dark(var(--n-200), #26282e); --border-strong:light-dark(var(--n-300), #32353c);
   --text:light-dark(var(--n-900), #ededef); --text-2:light-dark(var(--n-600), #a1a5ad); --text-3:light-dark(#6d717a, #8b8f98);  /* 4.5:1 on --bg */
 
+  /* Strato-style surface/container hierarchy: page, card, raised well, and
+     emphasized header strip. Components should use these names rather than
+     inventing another neutral layer. */
+  --surface-page:var(--bg);
+  --surface-card:var(--surface);
+  --container-subdued:var(--surface-2);
+  --container-default:var(--surface);
+  --container-emphasized:light-dark(var(--n-150), #1f2227);
+
   /* effects */
   --shadow-sm:0 1px 2px rgba(16,18,24,.05);
   --shadow-md:0 4px 14px -4px rgba(16,18,24,.10),0 2px 6px -2px rgba(16,18,24,.06);
   --shadow-lg:0 12px 32px -8px rgba(16,18,24,.16);
+  /* Elevation contract: flat = border only, raised = card, floating = overlay. */
+  --shadow-flat:0 0 0 1px var(--border);
+  --shadow-raised:var(--shadow-sm);
+  --shadow-floating:var(--shadow-lg);
   --ease:cubic-bezier(.4,0,.2,1); --dur:170ms;
-  --radius:12px; --radius-sm:8px; --radius-lg:16px;
+  --radius:12px; --radius-sm:8px; --radius-lg:16px; --radius-overlay:12px;
+  /* 4px spacing scale for compact console layouts. */
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:20px; --space-6:24px;
   --font:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
   --mono:'SF Mono',ui-monospace,SFMono-Regular,'JetBrains Mono',Menlo,Consolas,monospace;
 
@@ -75,7 +90,7 @@
   --ds-radius:var(--radius); --ds-radius-sm:var(--radius-sm); --ds-radius-lg:var(--radius-lg);
   --ds-font:var(--font); --ds-mono:var(--mono);
 
-  /* --- remap legacy app.css / lanmatrix.css variables onto new tokens --- */
+  /* --- remap legacy lanmatrix.css variables onto new tokens --- */
   --card:var(--surface); --ink:var(--text); --muted:var(--text-3); --line:var(--border);
   --primary:var(--brand); --primary-dark:var(--brand-hover);
 }
@@ -99,12 +114,14 @@
   --bg:#f7f8fa; --surface:#fff; --surface-2:#fcfcfd;
   --border:#e3e5e8; --border-strong:#d3d6db;
   --text:#17181c; --text-2:#565a63; --text-3:#6d717a;
+  --container-emphasized:#e8eaed;
 }
 
 [data-theme="dark"]{
   --bg:#0b0c0e; --surface:#141518; --surface-2:#191b1f;
   --border:#26282e; --border-strong:#32353c;
   --text:#ededef; --text-2:#a1a5ad; --text-3:#8b8f98;
+  --container-emphasized:#1f2227;
   --brand-soft:#20223a; --brand-ring:rgba(94,106,210,.45);
   --ok-soft:#12241a; --warn-soft:#2a2113; --danger-soft:#2c1717; --run-soft:#14202c;
   --ok-text:var(--ok); --warn-text:var(--warn); --danger-text:var(--danger);
@@ -126,6 +143,17 @@
    otherwise beat the UA `[hidden]{display:none}` rule, which would leave the
    skeleton / empty / error containers permanently visible. */
 [hidden]{ display:none !important; }
+/* Utilities migrated from the retired app.css shim. */
+td.num, th.num{ text-align:right; font-variant-numeric:tabular-nums; }
+.hidden{ display:none !important; }
+/* Visually hidden but still exposed to assistive technology. Used by table
+   captions and the toast live region; both must stay in the accessibility
+   tree even though they render no visible box. */
+.lm-sr-only,.lm-visually-hidden{
+  position:absolute; width:1px; height:1px; margin:-1px; padding:0;
+  overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%);
+  white-space:nowrap; border:0;
+}
 html{ -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
 body, body.lm-body{
   margin:0; font-family:var(--font); background:var(--bg); color:var(--text);
@@ -677,6 +705,10 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 .dt th.lm-sortable{ cursor:pointer; user-select:none; padding:0; }
 .dt th.lm-sortable:hover{ color:var(--text-2); }
 .dt th.lm-sorted{ color:var(--brand-text); }
+/* Compact density for console tables that carry many columns/rows. */
+.dt.dt--compact thead th{ padding:8px 12px; font-size:11px; }
+.dt.dt--compact .lm-sort-btn{ padding:8px 12px; }
+.dt.dt--compact tbody td{ padding:8px 12px; font-size:12.5px; }
 /* A sortable header is a real <button>, not a bare clickable cell: the cell
    drops its padding and the button supplies it, so the whole header stays the
    target while the sort becomes reachable and operable from the keyboard. The
@@ -830,7 +862,7 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 .lm-model-failures pre{ max-height:220px; overflow:auto; white-space:pre-wrap; }
 /* inline label wrapping a control (e.g. 模型 select) inside the upload addbar */
 .uplbl{ display:inline-flex; align-items:center; gap:8px; height:36px; font-size:12.5px; color:var(--text-2); }
-#lm-open-upload.active{ background:var(--brand-strong, var(--brand)); }
+#lm-open-upload.active{ background:var(--brand-active); }
 
 /* Version label. `tag-nover` is deliberately warn-tinted, not muted grey: an
    unversioned model still runs fine but its results fall into the dashboard's
@@ -888,9 +920,12 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 
 /* ===== PART 12 · DIALOGS / TOAST (shared) ============================== */
 dialog:modal{ overscroll-behavior:contain; }
-dialog.lm-dialog, .lm-dialog{ border:1px solid var(--border); border-radius:var(--radius-lg);
-  box-shadow:var(--shadow-lg); background:var(--surface); color:var(--text); padding:0; }
+dialog.lm-dialog, .lm-dialog{ border:1px solid var(--border); border-radius:var(--radius-overlay);
+  box-shadow:var(--shadow-floating); background:var(--surface); color:var(--text); padding:0; }
 dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-filter:blur(2px); overflow:hidden; overscroll-behavior:contain; }
+.lm-dialog .lm-card{ border:none; box-shadow:none; min-width:380px; }
+.lm-dialog-wide .lm-card{ min-width:640px; max-width:820px; }
+.lm-dialog menu{ display:flex; justify-content:flex-end; gap:8px; padding:0; margin:16px 0 0; }
 .lm-modal-panel,.lm-modal-head,.lm-modal-foot{ background:var(--surface); color:var(--text); }
 .lm-modal-head,.lm-modal-foot{ border-color:var(--border); }
 .lm-toast{ border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); font-weight:550; color:#fff; }
@@ -923,6 +958,11 @@ dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-f
 .login-card .alt{ margin-top:20px; text-align:center; font-size:13px; color:var(--text-3); }
 .login-err{ background:var(--danger-soft); color:var(--danger-text); border-radius:var(--radius-sm);
   padding:9px 12px; font-size:13px; font-weight:550; margin-bottom:16px; }
+/* Empty mounted live regions must collapse: they stay in the DOM so text
+   changes are announced, but must not render a bare box before the first
+   message. */
+.login-err:empty{ margin:0; padding:0; background:transparent; border-radius:0; }
+.login-ok{ background:var(--ok-soft); color:var(--ok-text); }
 @media (max-width:860px){ .login-wrap{ grid-template-columns:1fr; } .login-aside{ display:none; } }
 
 /* ===== PART 14 · RESPONSIVE ============================================ */
@@ -1046,7 +1086,6 @@ dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-f
 .lm-err,.lm-error,.login-err{ color:var(--danger-text); font-size:13px; }
 .lm-error,.login-err{ margin-top:8px; }
 .lm-error:empty{ margin-top:0; }
-.login-err:empty{ margin-top:0; padding:0; background:transparent; }
 .lm-req{ color:var(--danger-text); margin-left:2px; }
 .lm-page-head,.page-head{ display:flex; align-items:flex-end; justify-content:space-between;
   gap:24px; margin-bottom:24px; }
@@ -1144,9 +1183,9 @@ dialog::backdrop, .lm-dialog::backdrop{ background:rgba(10,12,16,.5); backdrop-f
      .lmui--critical  same, plus a type-to-confirm field in the markup
    ===================================================================== */
 .lmui{
-  border:1px solid var(--border); border-radius:var(--radius-lg);
+  border:1px solid var(--border); border-radius:var(--radius-overlay);
   background:var(--surface); color:var(--text);
-  box-shadow:var(--shadow-lg); padding:0;
+  box-shadow:var(--shadow-floating); padding:0;
   width:min(440px, calc(100dvw - 32px)); max-height:calc(100dvh - 64px);
 }
 .lmui::backdrop{ background:rgba(16,18,24,.45); backdrop-filter:blur(2px); overflow:hidden; overscroll-behavior:contain; }

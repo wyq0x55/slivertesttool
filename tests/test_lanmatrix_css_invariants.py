@@ -1,0 +1,59 @@
+"""Static CSS invariants for the LAN Matrix styling contract.
+
+The templates load plain CSS files, so a misspelled custom property fails
+silently at runtime. These checks catch that class of regression without
+starting Flask, PostgreSQL, or a browser.
+"""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CSS_DIR = ROOT / "app" / "static" / "css"
+TEMPLATE_DIR = ROOT / "app" / "templates" / "lanmatrix"
+
+# Properties written at runtime rather than declared in a stylesheet.
+RUNTIME_CSS_VARS = {
+    "--p": "license ring progress set by admin_console.js",
+    "--lm-collab-color": "per-peer collaboration colour set by grid.js",
+}
+
+
+def _css_texts():
+    return {path.name: path.read_text(encoding="utf-8") for path in sorted(CSS_DIR.glob("*.css"))}
+
+
+def _strip_comments(text):
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+
+
+def test_custom_properties_are_defined():
+    texts = {name: _strip_comments(text) for name, text in _css_texts().items()}
+    defined = set()
+    for text in texts.values():
+        defined.update(re.findall(r"(--[A-Za-z0-9_-]+)\s*:", text))
+
+    missing = []
+    for name, text in texts.items():
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for variable in re.findall(r"var\((--[A-Za-z0-9_-]+)", line):
+                if variable not in defined and variable not in RUNTIME_CSS_VARS:
+                    missing.append(f"{name}:{line_no}: {variable}")
+
+    assert not missing, "undefined CSS custom properties:\n" + "\n".join(missing)
+
+
+def test_templates_have_no_inline_style_blocks():
+    offenders = []
+    for path in sorted(TEMPLATE_DIR.glob("*.html")):
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"<style\b", line, flags=re.I):
+                offenders.append(f"{path.name}:{line_no}")
+    assert not offenders, "inline <style> blocks belong in design-system.css:\n" + "\n".join(offenders)
+
+
+def test_app_css_shim_is_retired():
+    assert not (CSS_DIR / "app.css").exists(), "app.css was merged into design-system.css"
+    base = (TEMPLATE_DIR / "base_lm.html").read_text(encoding="utf-8")
+    assert "css/app.css" not in base
+    assert base.index("css/lanmatrix.css") < base.index("css/design-system.css")

@@ -66,11 +66,11 @@ test("each of the eleven tables opens with a non-empty, unique sr-only caption",
 });
 
 test(".lm-sr-only clips captions from sight without hiding them from assistive tech", () => {
-  const css = fs.readFileSync(path.join(root, "app/static/css/app.css"), "utf8");
-  const blocks = [...css.matchAll(/\.lm-sr-only\s*\{([\s\S]*?)\}/g)];
-  assert.equal(blocks.length, 1, "app.css defines .lm-sr-only exactly once");
+  const css = fs.readFileSync(path.join(root, "app/static/css/design-system.css"), "utf8");
+  const blocks = [...css.matchAll(/(?:^|\n)\s*([^{}]*?\.lm-sr-only[^{}]*?)\{([\s\S]*?)\}/g)];
+  assert.equal(blocks.length, 1, "design-system.css defines .lm-sr-only exactly once");
 
-  const rule = blocks[0][1];
+  const rule = blocks[0][2];
   assert.match(rule, /position:\s*absolute/, ".lm-sr-only is taken out of the layout flow");
   assert.match(rule, /clip-path:\s*inset\(50%\)/, ".lm-sr-only is clipped to zero area");
   assert.match(rule, /white-space:\s*nowrap/, ".lm-sr-only cannot wrap into visible lines");

@@ -1,11 +1,6 @@
 {% extends "lanmatrix/base_lm.html" %}
 {% block title %}登录{% endblock %}
 {% block content %}
-<style>
-  /* The error box is a mounted live region so changing its text is announced;
-     collapse the empty state so no bare styled box shows before the first error. */
-  .login-card .login-err:empty { margin: 0; padding: 0; background: transparent; border-radius: 0; }
-</style>
 <div class="login-wrap">
   <aside class="login-aside">
     <div class="la-brand">

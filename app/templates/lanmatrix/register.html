@@ -1,12 +1,6 @@
 {% extends "lanmatrix/base_lm.html" %}
 {% block title %}注册{% endblock %}
 {% block content %}
-<style>
-  /* Both boxes are mounted live regions so changing their text is announced;
-     collapse the empty state so no bare styled box shows before the first result. */
-  .login-card .login-err:empty { margin: 0; padding: 0; background: transparent; border-radius: 0; }
-  .login-card .login-ok { background: var(--ok-soft); color: var(--ok); }
-</style>
 <div class="login-wrap">
   <aside class="login-aside">
     <div class="la-brand">

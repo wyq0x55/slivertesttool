@@ -426,10 +426,8 @@ choose the `samples/` folder, and tick `TC_SMOKE`.
 
 ## Bootstrap (optional)
 
-The UI ships with a self-contained stylesheet (`app/static/css/app.css`) and is
-fully usable offline as-is. To use the full Bootstrap 5 framework, drop
-`bootstrap.min.css` into `app/static/vendor/`; it is loaded automatically if
-present.
+The UI ships with a self-contained stylesheet
+(`app/static/css/design-system.css`) and is fully usable offline as-is.
 
 ## API
 

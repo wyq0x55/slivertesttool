@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "app" / "templates" / "lanmatrix"
-APP_CSS = Path(__file__).resolve().parents[1] / "app" / "static" / "css" / "app.css"
+DESIGN_SYSTEM_CSS = Path(__file__).resolve().parents[1] / "app" / "static" / "css" / "design-system.css"
 
 JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.DOTALL)
 EXTENDS_BASE = re.compile(r'\{%-?\s*extends\s+"lanmatrix/base_lm.html"\s*-?%\}')
@@ -112,8 +112,8 @@ def test_editor_heading_opens_the_content_block():
 
 
 def test_the_hidden_heading_utility_is_defined():
-    css = APP_CSS.read_text(encoding="utf-8")
+    css = DESIGN_SYSTEM_CSS.read_text(encoding="utf-8")
     assert ".lm-sr-only" in css, (
-        "app.css no longer defines .lm-sr-only; the visually hidden editor "
+        "design-system.css no longer defines .lm-sr-only; the visually hidden editor "
         "heading would render and break the full-bleed grid"
     )

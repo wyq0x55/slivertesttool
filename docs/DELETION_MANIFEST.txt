@@ -14,7 +14,8 @@ app/static/js/app.js | 2235 bytes | 1dd1039b27ad866e219553bbd5d1a685decf6f9ed740
 === RESULT ===
 All 11 files removed from the working copy (app/templates/*, app/static/js/*).
 Verification: py_compile OK on all 44 modules; zero live render_template/extends/url_for references to any removed file.
-Kept on purpose: app/static/css/app.css (still used by lanmatrix/base_lm.html).
+app/static/css/app.css was later merged into design-system.css and removed in
+the Wave 0 UI cleanup (no remaining lanmatrix/base_lm.html reference).
 
 === HOW TO RESTORE ===
 Every removed file is preserved in the original upload (silvetestapp__1_.zip).

@@ -126,7 +126,7 @@
   font-size: 12px;
   cursor: pointer;
 }
-.lm-notif-tab.is-active { color: var(--text-1); border-bottom-color: var(--brand); }
+.lm-notif-tab.is-active { color: var(--text); border-bottom-color: var(--brand); }
 .lm-notif-tab span { opacity: .7; }
 
 .lm-notif-foot {
@@ -166,7 +166,7 @@
 @media (any-pointer: coarse) {
   .lm-notif-x { min-width: 32px; min-height: 32px; opacity: 1; }
 }
-.lm-notif-x:hover { background: var(--surface-2); color: var(--text-1); }
+.lm-notif-x:hover { background: var(--surface-2); color: var(--text); }
 
 /* --------------------------------------------------------------------------
    Review queue

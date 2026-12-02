@@ -128,7 +128,7 @@ test("an empty dialog error box collapses instead of painting an empty bar", () 
   const css = read("app/static/css/design-system.css");
   assert.match(
     css,
-    /\.login-err:empty\s*\{[^}]*margin-top\s*:\s*0[^}]*padding\s*:\s*0[^}]*background\s*:\s*transparent[^}]*\}/,
+    /\.login-err:empty\s*\{[^}]*margin\s*:\s*0[^}]*padding\s*:\s*0[^}]*background\s*:\s*transparent[^}]*\}/,
     "design-system.css must collapse .login-err while it has no text",
   );
 });

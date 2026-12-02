@@ -13,6 +13,8 @@ const test = require("node:test");
 
 const templates = path.resolve(__dirname, "../../app/templates/lanmatrix");
 const read = (file) => fs.readFileSync(path.join(templates, file), "utf8");
+const readCss = (file) => fs.readFileSync(
+  path.resolve(__dirname, "../../app/static/css", file), "utf8");
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -87,28 +89,33 @@ test("inline scripts change the live-region text instead of toggling hidden", ()
 });
 
 test("an empty live region does not leave a styled box behind", () => {
+  const css = readCss("design-system.css");
+  const rule = css.match(/\.login-err:empty\s*\{([^}]*)\}/);
+  assert.ok(rule, "design-system.css must scope a :empty rule to the auth error box");
+  assert.match(rule[1], /margin\s*:\s*0/, "empty auth boxes must collapse their margins");
+  assert.match(rule[1], /padding:\s*0/, "empty auth boxes must collapse their padding");
+  assert.match(
+    rule[1],
+    /background:\s*transparent/,
+    "empty auth boxes must drop their background",
+  );
+  assert.doesNotMatch(
+    rule[1],
+    /display\s*:/,
+    "the region must stay in the accessibility tree (no display:none)",
+  );
+
   for (const file of Object.keys(LIVE_REGIONS)) {
     const html = read(file);
-    const rule = html.match(/\.login-card \.login-err:empty\s*\{([^}]*)\}/);
-    assert.ok(rule, `${file} must scope a :empty rule to the auth card`);
-    assert.match(rule[1], /padding:\s*0/, `${file} must collapse empty padding`);
-    assert.match(
-      rule[1],
-      /background:\s*transparent/,
-      `${file} must drop the empty background`,
-    );
-    assert.doesNotMatch(
-      rule[1],
-      /display\s*:/,
-      `${file} must keep the region in the accessibility tree (no display:none)`,
-    );
+    assert.match(html, /\blogin-err\b/, `${file} must use the shared auth error class`);
   }
 });
 
 test("register success box keeps its success colors without an inline style", () => {
   const html = read("register.html");
+  const css = readCss("design-system.css");
   assert.match(tagFor(html, "lm-register-ok"), /\blogin-ok\b/);
-  assert.match(html, /\.login-card \.login-ok\s*\{[^}]*--ok-soft[^}]*--ok\)/);
+  assert.match(css, /\.login-ok\s*\{[^}]*--ok-soft[^}]*--ok-text/);
   assert.doesNotMatch(
     tagFor(html, "lm-register-ok"),
     /style=/,
