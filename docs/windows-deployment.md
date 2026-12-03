@@ -18,6 +18,21 @@ target host or its internal distribution share. The package contains runtime
 files and Python dependencies. Install Python, PostgreSQL, WinSW and Synopsys
 Silver separately, using your organization's approved installers.
 
+### Build a preview locally
+
+On an x64 Windows build machine with network access, Git, Node.js with npm,
+and uv on `PATH`, run this from a clean repository checkout:
+
+```powershell
+.\deployment\Build-WindowsRelease.ps1
+```
+
+The script uses uv to provision CPython 3.10.18, builds the production
+frontend, and writes the verified preview ZIP and its `.zip.sha256` file to
+`dist\`. To use an existing x64 CPython 3.10.18 installation, pass
+`-Python 'C:\Path\To\python.exe'`. The package uses the current checkout,
+so sync it with the intended branch before building an update.
+
 ## Install a new host
 
 1. Install system-wide **x64 CPython 3.10.18**, PostgreSQL and its client tools,

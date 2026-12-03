@@ -10,6 +10,16 @@
 
 把 ZIP 和同名的 `.zip.sha256` 一起复制到目标主机，或放到内网共享目录分发。目标主机另外安装 Python、PostgreSQL、WinSW 和实际执行所需的 Synopsys Silver，使用单位批准的安装包。
 
+### 本地一键打包
+
+在有网络的 x64 Windows 打包机上，将 Git、Node.js（含 npm）和 uv 加入 `PATH`，然后从干净的仓库根目录执行：
+
+```powershell
+.\deployment\Build-WindowsRelease.ps1
+```
+
+脚本会用 uv 准备 CPython 3.10.18，构建前端，并将校验过的预览 ZIP 和 `.zip.sha256` 文件写入 `dist\`。已有 x64 CPython 3.10.18 时，可传入 `-Python 'C:\Path\To\python.exe'`。脚本使用当前检出的代码，打包前请同步要部署的分支。
+
 ## 首次部署
 
 ### 1. 准备运行环境
