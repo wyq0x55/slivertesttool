@@ -267,11 +267,13 @@ def test_batch_report_download_marks_unselected_project_cases_no_need(report_env
         unselected = Task.query.filter_by(task_key=report_env["second_key"]).one()
         unselected.status, unselected.result = "failed", "FAIL"
         first_row = TestItemRow.query.filter_by(project_id=project_id, case_id="LEGACY-1").one()
-        first_book = TestBook(project_id=project_id, name="First")
-        second_book = TestBook(project_id=project_id, name="Second")
+        first_book = TestBook(project_id=project_id, name="First", sort_order=1)
+        second_book = TestBook(project_id=project_id, name="Second", sort_order=0)
         db.session.add_all([first_book, second_book])
         db.session.flush()
-        first_row.book_id = first_book.id
+        for row in TestItemRow.query.filter_by(project_id=project_id, sheet="test",
+                                               deleted_at=None).all():
+            row.book_id = first_book.id
         selected.book_id, selected.row_uuid = first_book.id, first_row.uuid
         db.session.add_all([
             TestItemRow(project_id=project_id, book_id=second_book.id, sheet="test",
@@ -302,12 +304,11 @@ def test_batch_report_download_marks_unselected_project_cases_no_need(report_env
         assert archive.read("log/TC-1/stdout.log") == b"first"
         assert list(csv.reader(io.StringIO(archive.read("log/all.csv").decode("utf-8-sig")))) == [
             ["Test_No.", "Result", "Path"],
+            ["TC-1", "NoNeed", "-"],
             ["TC-1", "PASS", "TC-1"],
             ["TC-2", "NoNeed", "-"],
             ["TC-4", "NoNeed", "-"],
             ["TC-5", "NoNeed", "-"],
-            ["TC-1", "NoNeed", "-"],
-            ["UPLOADED", "NoNeed", "-"],
         ]
 
 

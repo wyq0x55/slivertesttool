@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
-from ..models import Task, TestItemRow
+from ..models import Task, TestBook, TestItemRow
 
 # Artefacts that must never be folded into an on-demand report archive.
 _SKIP_NAMES = {"report.zip"}
@@ -92,37 +92,55 @@ def build_report_stream(task: Task, run_count=None) -> Optional[io.BytesIO]:
 def build_project_reports_stream(
     project_id: int, tasks: Iterable[Task],
 ) -> tuple[Optional[io.BytesIO], int]:
-    """Export selected runs and list the project's remaining cases as NoNeed."""
-    from . import task_service
+    """Export selected runs in test-matrix order, with remaining rows as NoNeed."""
     from .lanmatrix.silver_json_export import row_test_id
 
     tasks = list(tasks)
     if not tasks:
         return None, 0
 
-    selected_rows = {task.row_uuid for task in tasks if task.row_uuid}
-    selected_legacy_cases = {(task.book_id, task.test_id) for task in tasks if not task.row_uuid}
-    covered_cases = {(task.book_id, task.test_id) for task in tasks}
-    unselected_test_ids = []
+    books = TestBook.query.filter_by(project_id=project_id).all()
+    book_positions = {book.id: (book.sort_order, book.id) for book in books}
     rows = (TestItemRow.query.filter_by(project_id=project_id, sheet="test", deleted_at=None)
-            .order_by(TestItemRow.row_order, TestItemRow.id))
+            .order_by(TestItemRow.row_order, TestItemRow.id).all())
+    rows.sort(key=lambda row: (
+        *book_positions.get(row.book_id, (-1, -1)), row.row_order, row.id))
+
+    tasks_by_row = {task.row_uuid: task for task in tasks if task.row_uuid}
+    legacy_tasks: dict[tuple[Optional[int], str], list[Task]] = {}
+    for task in tasks:
+        if not task.row_uuid:
+            legacy_tasks.setdefault((task.book_id, task.test_id), []).append(task)
+
+    entries = []
+    assigned_tasks = set()
     for row in rows:
         test_id = row_test_id(row)
         if not test_id:
             continue
-        case_key = (row.book_id, test_id)
-        covered_cases.add(case_key)
-        if row.uuid not in selected_rows and case_key not in selected_legacy_cases:
-            unselected_test_ids.append(test_id)
-    for task in task_service.latest_per_test(project_id):
-        if not task.row_uuid and (task.book_id, task.test_id) not in covered_cases:
-            unselected_test_ids.append(task.test_id)
+        task = tasks_by_row.get(row.uuid)
+        if task is None:
+            candidates = legacy_tasks.get((row.book_id, test_id), [])
+            task = next((candidate for candidate in candidates
+                         if id(candidate) not in assigned_tasks), None)
+        if task is None:
+            entries.append(test_id)
+            continue
+        assigned_tasks.add(id(task))
+        entries.append(task)
+    entries.extend(task for task in tasks if id(task) not in assigned_tasks)
 
-    return build_reports_stream(tasks, unselected_test_ids=unselected_test_ids)
+    return _build_reports_stream(entries)
 
 
 def build_reports_stream(
-    tasks: Iterable[Task], run_count=None, *, unselected_test_ids: Iterable[str] = (),
+    tasks: Iterable[Task], run_count=None,
+) -> tuple[Optional[io.BytesIO], int]:
+    return _build_reports_stream(tasks, run_count=run_count)
+
+
+def _build_reports_stream(
+    entries: Iterable[Task | str], run_count=None,
 ) -> tuple[Optional[io.BytesIO], int]:
     """Bundle selected results under ``log/`` with a relative-path CSV index.
 
@@ -140,7 +158,11 @@ def build_reports_stream(
     used_folders = {_SUMMARY_NAME.casefold()}
     added = 0
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for task in tasks:
+        for entry in entries:
+            if isinstance(entry, str):
+                writer.writerow([entry, "NoNeed", "-"])
+                continue
+            task = entry
             base = sanitize_segment(task.test_id, "testcase")
             folder = base
             suffix = 0
@@ -161,7 +183,6 @@ def build_reports_stream(
                     added += 1
                     path = folder
             writer.writerow([task.test_id, verdict, path])
-        writer.writerows((test_id, "NoNeed", "-") for test_id in unselected_test_ids)
         bundle.writestr(f"log/{_SUMMARY_NAME}", summary.getvalue().encode("utf-8-sig"))
     if added == 0:
         return None, 0
