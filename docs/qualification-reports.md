@@ -16,18 +16,18 @@ logo, screen and print layout, Japanese labels, summary statistics, status
 colors, case tables, check details and expand/collapse controls. The nine
 `System Under Test` fields display exactly `-` in both overview and detail pages.
 No owner, version, date, evidence label or parent-report reference is inserted.
-The existing raw-result ZIP download continues to provide the original runner
-artifacts.
 
-Raw-result ZIPs contain `all.csv` at the archive root and runner artifacts under
-`log/<test ID>/`. Export folder names preserve Silver's `ID;;` prefix; unsafe
-path characters are sanitized, and duplicate names receive unique suffixes.
-The CSV columns are `Test_No.`, `Result`, and `Path`. It lists the selected tasks,
-preserves their judge verdicts, and uses paths relative to `all.csv`, such as
-`log/ID;;MWCPD-TY-SWEL.6-TC_ALGO-001001`. Missing verdicts or result directories
-use `-`. Historical exports use the selected attempt's sealed verdict. Downloads
-still return 404 when no selected task has result files. The CSV uses UTF-8 with
-a BOM so spreadsheet applications can open non-ASCII test IDs.
+Raw-result ZIPs contain `log/all.csv` and selected runner artifacts under
+`log/<test ID>/`, excluding `.sil` files. Export folder names preserve Silver's
+`ID;;` prefix, sanitize unsafe path characters and give duplicate names unique
+suffixes. The CSV columns are `Test_No.`, `Result`, and `Path`. Selected tasks
+retain their judge verdicts. In a batch download, the remaining project cases
+have `Result` set to `NoNeed` and `Path` set to `-`, including cases that have
+already run and cases marked as not requiring a test. Paths are relative to the
+CSV, such as `ID;;MWCPD-TY-SWEL.6-TC_ALGO-001001`. Missing verdicts or result
+directories use `-`. Historical exports use the selected attempt's sealed
+verdict. Downloads return 404 when no selected task has downloadable result
+files. The CSV uses UTF-8 with a BOM for non-ASCII test IDs.
 
 The function name is the project name. Cases follow matrix row order, without
 removing duplicate or blank case IDs. Soft-deleted rows and const/lib/io sheets

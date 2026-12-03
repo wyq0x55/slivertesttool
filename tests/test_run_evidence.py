@@ -213,6 +213,7 @@ def test_reports_remain_attempt_specific_for_retest_and_same_case_tasks(tmp_path
         result = root / "results"
         result.mkdir()
         (result / "jdgrslt.log").write_text(verdict, encoding="utf-8")
+        (result / "run.sil").write_bytes(b"runner configuration")
         evidence.seal_attempt(task, status="failed", verdict="FAIL", message=verdict)
         roots.append(root)
     task.task_key, task.run_count = "T000001", 2
@@ -221,9 +222,10 @@ def test_reports_remain_attempt_specific_for_retest_and_same_case_tasks(tmp_path
     assert len(set(roots)) == 3
     assert report_service.jdgrslt_path(task, run_count=1).read_text(encoding="utf-8") == "first"
     with zipfile.ZipFile(report_service.build_report_stream(task, run_count=1)) as archive:
+        assert archive.namelist() == ["log/TC-1/jdgrslt.log", "log/all.csv"]
         assert archive.read("log/TC-1/jdgrslt.log") == b"first"
-        rows = list(csv.reader(io.StringIO(archive.read("all.csv").decode("utf-8-sig"))))
-        assert rows == [["Test_No.", "Result", "Path"], ["TC-1", "FAIL", "log/TC-1"]]
+        rows = list(csv.reader(io.StringIO(archive.read("log/all.csv").decode("utf-8-sig"))))
+        assert rows == [["Test_No.", "Result", "Path"], ["TC-1", "FAIL", "TC-1"]]
     assert evidence.read_evidence(task, run_count=1)["outcome"]["message"] == "first"
 
 
@@ -248,9 +250,9 @@ def test_historical_csv_uses_sealed_verdict_even_without_result_files(tmp_path):
     buffer, added = report_service.build_reports_stream([empty, available, missing], run_count=1)
     assert added == 1
     with zipfile.ZipFile(buffer) as archive:
-        rows = list(csv.reader(io.StringIO(archive.read("all.csv").decode("utf-8-sig"))))
+        rows = list(csv.reader(io.StringIO(archive.read("log/all.csv").decode("utf-8-sig"))))
         assert rows == [["Test_No.", "Result", "Path"], ["TC-1", "FAIL", "-"],
-                        ["TC-1", "PASS", "log/TC-1_1"], ["TC-1", "-", "-"]]
+                        ["TC-1", "PASS", "TC-1_1"], ["TC-1", "-", "-"]]
 
 
 def test_changed_snapshot_is_rejected_and_not_used_as_report_fallback(tmp_path):

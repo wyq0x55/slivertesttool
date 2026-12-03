@@ -8,10 +8,11 @@ import zipfile
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
-from ..models import Task, TaskStatus
+from ..models import Task, TestItemRow
 
 # Artefacts that must never be folded into an on-demand report archive.
 _SKIP_NAMES = {"report.zip"}
+_SUMMARY_NAME = "all.csv"
 
 
 def result_dir(task: Task, run_count=None) -> Optional[Path]:
@@ -50,7 +51,8 @@ def _iter_result_files(log_dir: Path) -> Iterator[Path]:
     from .run_evidence_service import checked_path
     resolved_root = log_dir.resolve()
     for path in sorted(log_dir.rglob("*")):
-        if path.name in _SKIP_NAMES or path.is_symlink() or not path.is_file():
+        if (path.name in _SKIP_NAMES or path.suffix.lower() == ".sil"
+                or path.is_symlink() or not path.is_file()):
             continue
         try:
             checked_path(log_dir, path, exists=True)
@@ -87,7 +89,41 @@ def build_report_stream(task: Task, run_count=None) -> Optional[io.BytesIO]:
     return buffer
 
 
-def build_reports_stream(tasks: Iterable[Task], run_count=None) -> tuple[Optional[io.BytesIO], int]:
+def build_project_reports_stream(
+    project_id: int, tasks: Iterable[Task],
+) -> tuple[Optional[io.BytesIO], int]:
+    """Export selected runs and list the project's remaining cases as NoNeed."""
+    from . import task_service
+    from .lanmatrix.silver_json_export import row_test_id
+
+    tasks = list(tasks)
+    if not tasks:
+        return None, 0
+
+    selected_rows = {task.row_uuid for task in tasks if task.row_uuid}
+    selected_legacy_cases = {(task.book_id, task.test_id) for task in tasks if not task.row_uuid}
+    covered_cases = {(task.book_id, task.test_id) for task in tasks}
+    unselected_test_ids = []
+    rows = (TestItemRow.query.filter_by(project_id=project_id, sheet="test", deleted_at=None)
+            .order_by(TestItemRow.row_order, TestItemRow.id))
+    for row in rows:
+        test_id = row_test_id(row)
+        if not test_id:
+            continue
+        case_key = (row.book_id, test_id)
+        covered_cases.add(case_key)
+        if row.uuid not in selected_rows and case_key not in selected_legacy_cases:
+            unselected_test_ids.append(test_id)
+    for task in task_service.latest_per_test(project_id):
+        if not task.row_uuid and (task.book_id, task.test_id) not in covered_cases:
+            unselected_test_ids.append(task.test_id)
+
+    return build_reports_stream(tasks, unselected_test_ids=unselected_test_ids)
+
+
+def build_reports_stream(
+    tasks: Iterable[Task], run_count=None, *, unselected_test_ids: Iterable[str] = (),
+) -> tuple[Optional[io.BytesIO], int]:
     """Bundle selected results under ``log/`` with a relative-path CSV index.
 
     Keep raw test IDs in the index and preserve filesystem-safe punctuation
@@ -101,7 +137,7 @@ def build_reports_stream(tasks: Iterable[Task], run_count=None) -> tuple[Optiona
     summary = io.StringIO(newline="")
     writer = csv.writer(summary)
     writer.writerow(["Test_No.", "Result", "Path"])
-    used_folders: set[str] = set()
+    used_folders = {_SUMMARY_NAME.casefold()}
     added = 0
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
         for task in tasks:
@@ -123,9 +159,10 @@ def build_reports_stream(tasks: Iterable[Task], run_count=None) -> tuple[Optiona
                     verdict = data["outcome"]["verdict"] or "-"
                 if _add_result_files(bundle, log_dir, arc_root):
                     added += 1
-                    path = arc_root
+                    path = folder
             writer.writerow([task.test_id, verdict, path])
-        bundle.writestr("all.csv", summary.getvalue().encode("utf-8-sig"))
+        writer.writerows((test_id, "NoNeed", "-") for test_id in unselected_test_ids)
+        bundle.writestr(f"log/{_SUMMARY_NAME}", summary.getvalue().encode("utf-8-sig"))
     if added == 0:
         return None, 0
     buffer.seek(0)

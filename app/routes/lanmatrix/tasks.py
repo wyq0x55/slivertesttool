@@ -1089,7 +1089,7 @@ def download_project_tasks_batch(project_id):
     keys = _parse_keys(request.args.getlist("keys"))
     tasks = (task for key in dict.fromkeys(keys)
              if (task := task_service.get_project_task(project_id, key)) is not None)
-    buffer, added = report_service.build_reports_stream(tasks)
+    buffer, added = report_service.build_project_reports_stream(project.id, tasks)
     if buffer is None:
         return err("NOT_FOUND", "所选任务均无可下载的报告", status=404)
     return send_file(buffer, mimetype="application/zip", as_attachment=True,
