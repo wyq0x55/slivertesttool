@@ -594,6 +594,14 @@ export interface UtJobItem {
       if (enabled) items.push(item[1]);
     });
     if (policy && policy.boundary_adjacent) items.push("边界值 ±1");
+    if (policy && policy.version === "2") {
+      if (policy.equality_adjacent) items.push("等值 ±1");
+      if (policy.relational_adjacent === "opposite_truth") items.push("大小比较单侧 ±1");
+      else if (policy.relational_adjacent === "both") items.push("大小比较双侧 ±1");
+      if (policy.switch_adjacent) items.push("switch case ±1");
+      if (policy.assignment_adjacent) items.push("异型代入邻值");
+      if (policy.elseif_priority) items.push("if/else if 优先级");
+    }
     if (policy && policy.arithmetic) items.push("演算式（含按位运算）");
     if (policy && policy.combination_group) items.push("MC/DC「組合せ」分组");
     var identity = constraints.test_rules_ref || (constraints.test_policy_sha256 ? String(constraints.test_policy_sha256).slice(0, 12) : "");

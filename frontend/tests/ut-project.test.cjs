@@ -1638,6 +1638,25 @@ test("job detail identifies the batch by its test rules and lists policy require
   assert.match(h.get("ut-d-requirements").textContent, /universal-test-rules@1/);
 });
 
+test("job detail lists v2 split policy requirements cleanly", async () => {
+  const h = harness();
+  await ready(h, { ...job(), batch: { provenance: {
+    test_rules_ref: "universal-test-rules@2", generator_commit: "0123456789abcdef",
+  }, constraints: {
+    effective_test_policy: {
+      version: "2", equality_adjacent: true, relational_adjacent: "opposite_truth",
+      switch_adjacent: false, assignment_adjacent: true, c1: true, mcdc: true,
+      arithmetic: true, elseif_priority: true, combination_group: false,
+    },
+    coverage_policy: { c0: true }, test_rules_ref: "universal-test-rules@2", test_policy_sha256: "e".repeat(64),
+  } } });
+  const text = h.get("ut-d-requirements").textContent;
+  assert.match(text, /测试要求 v2/);
+  assert.match(text, /C0 · C1 · MC\/DC · 等值 ±1 · 大小比较单侧 ±1 · 异型代入邻值 · if\/else if 优先级 · 演算式（含按位运算）/);
+  assert.doesNotMatch(text, /switch case ±1/);
+  assert.doesNotMatch(text, /边界值 ±1/);
+});
+
 test("budget-exhausted witness panel triggers triage, local-model propose, confirm, and derive from UI", async () => {
   const confirmTitles = [];
   const h = harness(undefined, "ut_tasks.js", {

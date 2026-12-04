@@ -8,6 +8,12 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 const base = path.resolve(__dirname, "../..");
 const clone = value => JSON.parse(JSON.stringify(value));
 const policy = () => ({ version: "1", boundary_adjacent: true, c1: true, mcdc: true, arithmetic: false, combination_group: false });
+const defaultSplitPolicy = () => ({
+  version: "2", equality_adjacent: false, relational_adjacent: "none", switch_adjacent: false,
+  assignment_adjacent: false, c1: false, mcdc: false, arithmetic: false,
+  elseif_priority: false, combination_group: false,
+});
+const splitCheckboxes = Object.keys(defaultSplitPolicy()).filter(key => typeof defaultSplitPolicy()[key] === "boolean");
 const manifest = () => ({ project: { id: "demo" }, build: { profile: "default" }, test_policy: policy() });
 const catalog = () => ({
   contract: "ut-agent.configuration-options/2",
@@ -157,9 +163,10 @@ test("llvm execution controls stay visible and stub options follow the selected 
 
 test("routine settings use checkboxes and omit retired or specialized form fields", () => {
   const html = fs.readFileSync(path.join(base, "app/templates/lanmatrix/ut_binding.html"), "utf8");
-  for (const key of ["boundary_adjacent", "c1", "mcdc", "arithmetic", "combination_group"]) {
+  for (const key of splitCheckboxes) {
     assert.match(html, new RegExp('id="ut-m-test_policy-' + key + '" type="checkbox"'));
   }
+  assert.match(html, /<select id="ut-m-test_policy-relational_adjacent"[^>]* required>/);
   assert.match(html, /id="ut-c-stub_mode" type="checkbox"/);
   assert.match(html, /id="ut-m-execution_contract-const_volatile_single_invocation_stable" type="checkbox"/);
   assert.doesNotMatch(html, /id="ut-m-(rules-project_pack|build-config|profile-approved_exceptions|winams-[^"]+|interfaces-contract)"/);
@@ -366,7 +373,7 @@ test("BOM UTF-8 import populates fields without persisting and roundtrips advanc
 
 test("new checkbox policies save explicit booleans without requiring every option to be clicked", async () => {
   const h = harness(true, null); await settle();
-  for (const key of ["boundary_adjacent", "c1", "mcdc", "arithmetic", "combination_group"]) {
+  for (const key of splitCheckboxes) {
     assert.equal(h.get("ut-m-test_policy-" + key).checked, false);
     assert.equal(h.get("ut-m-test_policy-" + key).indeterminate, false);
   }
@@ -378,13 +385,48 @@ test("new checkbox policies save explicit booleans without requiring every optio
   await h.save();
   assert.deepEqual(h.writes[0].manifest_document, {
     project: { id: "demo" }, build: { abi: { pointer_size: 4 } },
-    test_policy: { version: "1", boundary_adjacent: false, c1: true, mcdc: false, arithmetic: false, combination_group: false },
+    test_policy: { ...defaultSplitPolicy(), c1: true },
   });
+});
+
+test("opening and saving a v1 policy preserves the explicit legacy snapshot", async () => {
+  const h = harness(); await settle();
+  assert.equal(h.get("ut-m-test_policy-equality_adjacent").checked, true);
+  assert.equal(h.get("ut-m-test_policy-relational_adjacent").value, "both");
+  assert.equal(h.get("ut-m-test_policy-switch_adjacent").checked, true);
+  assert.equal(h.get("ut-m-test_policy-assignment_adjacent").checked, true);
+  assert.deepEqual(JSON.parse(h.get("ut-manifest-json").value), manifest());
+  await h.save();
+  assert.deepEqual(h.writes[0].manifest_document.test_policy, policy());
+});
+
+test("editing one split option upgrades v1 and preserves the other effective requirements", async () => {
+  const h = harness(); await settle();
+  h.input("ut-m-test_policy-switch_adjacent", false, "change");
+  await h.save();
+  assert.deepEqual(h.writes[0].manifest_document.test_policy, {
+    ...defaultSplitPolicy(), equality_adjacent: true, relational_adjacent: "both",
+    assignment_adjacent: true, c1: true, mcdc: true,
+  });
+});
+
+test("missing and invalid relational modes block saving", async () => {
+  for (const mode of [undefined, "one"]) {
+    const imported = { ...manifest(), test_policy: { ...defaultSplitPolicy(), relational_adjacent: mode } };
+    const h = harness(true, { manifest_document: imported }); await settle();
+    await h.save();
+    assert.equal(h.writes.length, 0);
+    assert.equal(h.focused(), "ut-m-test_policy-relational_adjacent");
+    assert.match(h.get("ut-binding-error").textContent, /请选择大小比较相邻值模式/);
+  }
 });
 
 test("choosing a workbook template fills the draft and leaves the requirements editable", async () => {
   const options = catalog();
-  const testPolicy = { ...policy(), arithmetic: true, combination_group: true };
+  const testPolicy = {
+    ...defaultSplitPolicy(), equality_adjacent: true, relational_adjacent: "opposite_truth",
+    assignment_adjacent: true, c1: true, mcdc: true, arithmetic: true, combination_group: true,
+  };
   options.test_requirement_templates = [{
     id: "ocs", label: "OCS", test_policy: testPolicy, boundary_note: "Uses workbook examples.",
   }];

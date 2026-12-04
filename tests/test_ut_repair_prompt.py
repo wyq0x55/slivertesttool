@@ -380,6 +380,24 @@ def test_explicit_policy_prompt_names_ruleset_hash_and_choices():
     assert "项目绑定的测试基准" not in system
 
 
+def test_explicit_v2_policy_prompt_lists_split_requirements():
+    explicit = dict(CONSTRAINTS,
+                    effective_test_policy={
+                        "version": "2", "equality_adjacent": True, "relational_adjacent": "opposite_truth",
+                        "switch_adjacent": False, "assignment_adjacent": True, "c1": True, "mcdc": True,
+                        "arithmetic": True, "elseif_priority": True, "combination_group": False,
+                    },
+                    test_policy_sha256="b" * 64, test_rules_ref="universal-test-rules@2")
+    system = repair._system_prompt(explicit)
+    assert "显式测试要求 universal-test-rules@2" in system
+    assert "等值相邻值: True" in system
+    assert "大小相邻值: opposite_truth" in system
+    assert "switch相邻值: False" in system
+    assert "异型代入相邻值: True" in system
+    assert "if/else if 优先级: True" in system
+    assert "边界相邻值" not in system
+
+
 @pytest.mark.parametrize("reply,path", [
     ([], "$"), (None, "$"), (1, "$"), ({}, "$"),
     ({"rows": None}, "$.rows"),

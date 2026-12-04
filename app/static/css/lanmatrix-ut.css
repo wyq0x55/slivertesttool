@@ -110,6 +110,8 @@
 .lm-ut-binding .ut-policy-list .ut-check-option:hover{ border-color:var(--border-strong); }
 .lm-ut-binding .ut-policy-list .ut-check-option:has(input:checked){ border-color:var(--brand); background:var(--brand-soft); }
 .lm-ut-binding .ut-policy-list .ut-check-option:has(input:disabled){ background:var(--surface-2); border-color:var(--border); }
+.lm-ut-binding .ut-policy-list .ut-policy-select{ padding:12px 14px; border:1px solid var(--border);
+  border-radius:var(--radius-sm); background:var(--surface); }
 .ut-settings-more > summary{ display:flex; align-items:center; gap:12px; list-style:none; }
 .ut-settings-more > summary::-webkit-details-marker{ display:none; }
 .ut-settings-more > summary::after{ content:""; flex:0 0 auto; width:8px; height:8px; margin:0 6px 0 auto;

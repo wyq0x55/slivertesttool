@@ -14,6 +14,17 @@ def test_batch_serializes_frozen_test_requirements_without_current_settings():
     assert "config_snapshot" not in data
 
 
+def test_batch_serializes_frozen_v2_split_test_requirements():
+    policy = {"version": "2", "equality_adjacent": True, "relational_adjacent": "opposite_truth",
+              "switch_adjacent": False, "assignment_adjacent": True, "c1": True, "mcdc": True,
+              "arithmetic": True, "elseif_priority": True, "combination_group": False}
+    batch = UtBatch(constraints={"effective_test_policy": policy, "test_policy_sha256": "v2-hash",
+                                 "test_rules_ref": "universal-test-rules@2", "revision_rules": ["bulky"]})
+    data = batch.to_dict()
+    assert data["constraints"] == {"effective_test_policy": policy, "test_policy_sha256": "v2-hash",
+                                   "test_rules_ref": "universal-test-rules@2"}
+
+
 def test_batch_without_frozen_requirements_does_not_invent_switches():
     assert UtBatch().to_dict()["constraints"] == {}
 

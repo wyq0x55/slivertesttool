@@ -60,12 +60,27 @@ def _system_prompt(constraints: dict[str, Any]) -> str:
     revision_rules = "\n".join(f"- {rule}" for rule in constraints.get("revision_rules", ()))
     policies = json.dumps(constraints.get("policies", {}), ensure_ascii=False, sort_keys=True)
     policy = constraints.get("effective_test_policy") or constraints.get("test_policy") or {}
+    if policy.get("version") == "2":
+        detail = (
+            f"等值相邻值: {policy.get('equality_adjacent')} / "
+            f"大小相邻值: {policy.get('relational_adjacent')} / "
+            f"switch相邻值: {policy.get('switch_adjacent')} / "
+            f"异型代入相邻值: {policy.get('assignment_adjacent')} / "
+            f"C1: {policy.get('c1')} / MC/DC: {policy.get('mcdc')} / "
+            f"算术运算: {policy.get('arithmetic')} / "
+            f"if/else if 优先级: {policy.get('elseif_priority')} / "
+            f"MC/DC 组合分组: {policy.get('combination_group')}\n"
+        )
+    else:
+        detail = (
+            f"边界相邻值: {policy.get('boundary_adjacent')} / C1: {policy.get('c1')} / "
+            f"MC/DC: {policy.get('mcdc')} / 算术运算: {policy.get('arithmetic')} / "
+            f"MC/DC 组合分组: {policy.get('combination_group')}\n"
+        )
     identity = (
         f"## 显式测试要求 {constraints.get('test_rules_ref') or ''}\n"
         f"版本: {policy.get('version')} / SHA-256: {constraints.get('test_policy_sha256')}\n"
-        f"边界相邻值: {policy.get('boundary_adjacent')} / C1: {policy.get('c1')} / "
-        f"MC/DC: {policy.get('mcdc')} / 算术运算: {policy.get('arithmetic')} / "
-        f"MC/DC 组合分组: {policy.get('combination_group')}\n"
+        f"{detail}"
     )
     introduction = "You propose input rows for the primary Clang/LLVM execution workflow. "
     output_rule = "Output cells stay blank; only the typed implementation oracle may fill appended outputs."

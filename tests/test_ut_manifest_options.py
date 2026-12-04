@@ -39,8 +39,9 @@ def test_manifest_options_forward_test_requirement_templates(monkeypatch):
     result["test_requirement_templates"] = [{
         "id": "ocs", "label": "OCS",
         "test_policy": {
-            "version": "1", "boundary_adjacent": True, "c1": True, "mcdc": True,
-            "arithmetic": True, "combination_group": False,
+            "version": "2", "equality_adjacent": True, "relational_adjacent": "both",
+            "switch_adjacent": False, "assignment_adjacent": True, "c1": True, "mcdc": True,
+            "arithmetic": True, "elseif_priority": False, "combination_group": False,
         },
     }]
     monkeypatch.setattr(pipeline, "get_bridge", lambda: SimpleNamespace(configuration_options=lambda: result))

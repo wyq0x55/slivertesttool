@@ -10,13 +10,23 @@
   var DEFAULTS = { stub_mode: "deterministic", stub_max_rounds: 2,
     host_clang: "clang", host_llvm_cov: "llvm-cov", host_llvm_profdata: "llvm-profdata", max_repair_rounds: 5 };
   var MODEL = ["stub_model", "stub_max_rounds"];
-  var POLICY = ["boundary_adjacent", "c1", "mcdc", "arithmetic", "combination_group"];
+  var RELATIONAL_MODES = ["none", "opposite_truth", "both"];
+  var POLICY_V1 = ["boundary_adjacent", "c1", "mcdc", "arithmetic", "combination_group"];
+  var POLICY_BOOL = [
+    "equality_adjacent", "switch_adjacent", "assignment_adjacent",
+    "c1", "mcdc", "arithmetic", "elseif_priority", "combination_group",
+  ];
+  var POLICY_V2_ONLY = ["equality_adjacent", "relational_adjacent", "switch_adjacent", "assignment_adjacent", "elseif_priority"];
+  var POLICY = [
+    "equality_adjacent", "relational_adjacent", "switch_adjacent", "assignment_adjacent",
+    "c1", "mcdc", "arithmetic", "elseif_priority", "combination_group",
+  ];
   var CONTRACT_FLAG = "execution_contract.const_volatile_single_invocation_stable";
   var FIELDS = ["project.id", "build.profile", "build.exclude_directories", CONTRACT_FLAG]
     .concat(POLICY.map(function (key) { return "test_policy." + key; }));
   var LINES = ["build.exclude_directories"];
   // Groups whose document carries a schema version next to the form-owned keys.
-  var VERSIONED = { test_policy: true, execution_contract: true };
+  var VERSIONED = { test_policy: "2", execution_contract: "1" };
   var LIMIT = 256 * 1024;
   var draft = {}, snapshots = {}, savedConfig = null, savedState = "", rawSnapshot = "";
   var busy = true, loaded = false;
@@ -30,6 +40,58 @@
   function get(path) {
     var parts = path.split(".");
     return object(draft[parts[0]]) && own(draft[parts[0]], parts[1]) ? draft[parts[0]][parts[1]] : undefined;
+  }
+  function isV1Policy(policy) {
+    return object(policy) && policy.version === "1";
+  }
+  function validPolicyObject(policy) {
+    if (!object(policy)) return false;
+    if (policy.version === "1") {
+      return POLICY_V1.every(function (key) { return typeof policy[key] === "boolean"; }) &&
+        !(policy.combination_group && !policy.mcdc);
+    }
+    if (policy.version === "2") {
+      return POLICY_BOOL.every(function (key) { return typeof policy[key] === "boolean"; }) &&
+        RELATIONAL_MODES.indexOf(policy.relational_adjacent) >= 0 &&
+        !(policy.combination_group && !policy.mcdc);
+    }
+    return false;
+  }
+  function effectivePolicyValue(policy, key) {
+    if (!object(policy)) return undefined;
+    if (policy.version === "1") {
+      var adj = typeof policy.boundary_adjacent === "boolean" ? policy.boundary_adjacent : undefined;
+      if (key === "equality_adjacent" || key === "switch_adjacent" || key === "assignment_adjacent") return adj;
+      if (key === "relational_adjacent") return adj === undefined ? undefined : (adj ? "both" : "none");
+      if (key === "elseif_priority") return false;
+    }
+    return own(policy, key) ? policy[key] : undefined;
+  }
+  function defaultPolicyV2() {
+    return {
+      version: "2",
+      equality_adjacent: false,
+      relational_adjacent: "none",
+      switch_adjacent: false,
+      assignment_adjacent: false,
+      c1: false,
+      mcdc: false,
+      arithmetic: false,
+      elseif_priority: false,
+      combination_group: false,
+    };
+  }
+  function upgradePolicyToV2(policy) {
+    var expanded = {};
+    POLICY.forEach(function (key) {
+      var value = effectivePolicyValue(policy, key);
+      if (value !== undefined) expanded[key] = value;
+    });
+    delete policy.boundary_adjacent;
+    policy.version = "2";
+    POLICY.forEach(function (key) {
+      if (own(expanded, key)) policy[key] = expanded[key];
+    });
   }
   function configValue(key) {
     var node = $("ut-c-" + key);
@@ -107,9 +169,7 @@
     if (Array.isArray(templates)) policyTemplates = templates.filter(function (item) {
       if (!object(item) || typeof item.id !== "string" || !item.id.trim() || ids.has(item.id) ||
           typeof item.label !== "string" || !item.label.trim() || !object(item.test_policy) ||
-          item.test_policy.version !== "1" ||
-          !POLICY.every(function (key) { return typeof item.test_policy[key] === "boolean"; }) ||
-          (item.test_policy.combination_group && !item.test_policy.mcdc)) return false;
+          !validPolicyObject(item.test_policy)) return false;
       ids.add(item.id);
       return true;
     });
@@ -190,6 +250,7 @@
   }
   function kind(p) {
     if (LINES.indexOf(p) >= 0) return "lines";
+    if (p === "test_policy.relational_adjacent") return "select";
     if (p === CONTRACT_FLAG || p.indexOf("test_policy.") === 0) return "boolean";
     return "string";
   }
@@ -205,7 +266,7 @@
     return value;
   }
   function ensure(container, key) {
-    if (!own(container, key)) Object.defineProperty(container, key, { value: VERSIONED[key] ? { version: "1" } : {}, writable: true, enumerable: true, configurable: true });
+    if (!own(container, key)) Object.defineProperty(container, key, { value: VERSIONED[key] ? { version: VERSIONED[key] } : {}, writable: true, enumerable: true, configurable: true });
     return container[key];
   }
   function legacyFields() {
@@ -213,7 +274,8 @@
     if (own(draft, "baseline")) found.push("baseline");
     if (object(draft.rules) && own(draft.rules, "project_pack") && draft.rules.project_pack !== null) found.push("rules.project_pack");
     if (object(draft.profile) && own(draft.profile, "mcdc_enabled")) found.push("profile.mcdc_enabled");
-    if (object(draft.test_policy) && draft.test_policy.version !== "1") found.push("test_policy.version（须为 1）");
+    if (object(draft.test_policy) && draft.test_policy.version !== "1" && draft.test_policy.version !== "2")
+      found.push("test_policy.version（须为 1 或 2）");
     return found;
   }
   function legacyView() {
@@ -225,10 +287,13 @@
     renderAbi();
     renderSelect("build.profile", choices ? choices.build_profiles : [], "默认编译上下文");
     FIELDS.forEach(function (p) {
-      var node = field(p), value = get(p);
+      var node = field(p);
+      var value = p.indexOf("test_policy.") === 0 ? effectivePolicyValue(draft.test_policy, p.slice("test_policy.".length)) : get(p);
       if (kind(p) === "boolean") {
         node.checked = value === true;
         node.indeterminate = p.indexOf("test_policy.") === 0 && typeof value !== "boolean";
+      } else if (kind(p) === "select") {
+        node.value = RELATIONAL_MODES.indexOf(value) >= 0 ? value : "";
       } else node.value = display(p, value);
       snapshots[p] = formValue(p);
     });
@@ -243,7 +308,8 @@
       "此项尚未明确；点击确认不启用，或先启用 MC/DC。" : "仅改变同组用例的呈现方式；需启用 MC/DC。";
     var select = $("ut-policy-template");
     var template = policyTemplates.find(function (item) { return item.id === select.value; });
-    if (template && !POLICY.every(function (key) { return get("test_policy." + key) === template.test_policy[key]; })) {
+    if (template && (!object(draft.test_policy) || draft.test_policy.version !== template.test_policy.version ||
+        !POLICY.every(function (key) { return effectivePolicyValue(draft.test_policy, key) === effectivePolicyValue(template.test_policy, key); }))) {
       select.value = "";
       template = null;
     }
@@ -294,6 +360,9 @@
     }
     edits.forEach(function (edit) {
       var parts = edit[0].split("."), name = group(parts[0]), key = parts[1];
+      if (name === "test_policy" && isV1Policy(draft.test_policy) && POLICY_V2_ONLY.indexOf(key) >= 0) {
+        upgradePolicyToV2(draft.test_policy);
+      }
       if (edit[1] === null) {
         if (own(draft, name)) {
           delete draft[name][key];
@@ -330,9 +399,21 @@
     } else if (profile && profile.pointer_size != null && profile.pointer_size !== abi.pointer_size) {
       throw error("指针宽度与编译器兼容配置不一致。请改成相同宽度，或改用默认编译上下文。", $("ut-m-build-abi"));
     }
-    POLICY.forEach(function (key) {
-      if (typeof get("test_policy." + key) !== "boolean") throw error("存在未声明或无效的测试要求，请勾选或取消该项后保存。", field("test_policy." + key));
-    });
+    if (isV1Policy(draft.test_policy)) {
+      POLICY_V1.forEach(function (key) {
+        if (typeof get("test_policy." + key) !== "boolean") {
+          var target = key === "boundary_adjacent" ? "equality_adjacent" : key;
+          throw error("存在未声明或无效的测试要求，请勾选或取消该项后保存。", field("test_policy." + target));
+        }
+      });
+    } else {
+      POLICY_BOOL.forEach(function (key) {
+        if (typeof get("test_policy." + key) !== "boolean")
+          throw error("存在未声明或无效的测试要求，请勾选或取消该项后保存。", field("test_policy." + key));
+      });
+      if (RELATIONAL_MODES.indexOf(get("test_policy.relational_adjacent")) < 0)
+        throw error("请选择大小比较相邻值模式。", field("test_policy.relational_adjacent"));
+    }
     if (get("test_policy.combination_group") && !get("test_policy.mcdc"))
       throw error("「組合せ」呈现需要启用 MC/DC。", field("test_policy.mcdc"));
   }
@@ -370,7 +451,7 @@
       else $("ut-c-" + k).value = String(value);
     });
     draft = object(c.manifest_document) ? structuredClone(c.manifest_document) : {
-      test_policy: POLICY.reduce(function (policy, key) { policy[key] = false; return policy; }, { version: "1" })
+      test_policy: defaultPolicyV2()
     };
     $("ut-c-manifest_path").value = c.manifest_path || "";
     $("ut-manifest-sha256").textContent = c.manifest_sha256 || "—";
@@ -489,9 +570,7 @@
       parseRaw();
       if (own(draft, "test_policy") && !object(draft.test_policy))
         throw error("test_policy 必须是对象。请先在完整 JSON 中修正。", $("ut-manifest-json"));
-      var policy = ensure(draft, "test_policy");
-      policy.version = template.test_policy.version;
-      POLICY.forEach(function (key) { policy[key] = template.test_policy[key]; });
+      draft.test_policy = structuredClone(template.test_policy);
       renderFields();
       renderRaw();
       LMUt.say("已应用测试要求模板：" + template.label);
@@ -516,7 +595,7 @@
         delete draft.profile.mcdc_enabled;
         if (!Object.keys(draft.profile).length) delete draft.profile;
       }
-      if (object(draft.test_policy)) draft.test_policy.version = "1";
+      if (object(draft.test_policy)) draft.test_policy.version = own(draft.test_policy, "boundary_adjacent") ? "1" : "2";
       renderFields(); renderRaw();
       LMUt.say("已移除旧版字段，请逐项确认测试要求后保存。");
     } catch (e) { fail(e.message, e.node); }
