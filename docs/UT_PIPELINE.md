@@ -47,6 +47,11 @@ root. Clients upload a source zip and the function-index CSV
 (`POST /ut/sources`); the platform stores them under
 `WORKSPACE_DIR/ut_sources/p<id>` and records those paths. `GET /ut/server-paths`
 remains for operators who still bind an existing server directory.
+When both files are uploaded, index paths such as `C:\work\version\src\module\a.c`
+are matched to the uploaded tree by their directory suffix during import and
+generation. For example, the ZIP can contain `version/src/module/a.c`,
+`src/module/a.c`, or `module/a.c`. A path that matches multiple uploaded files
+requires a less ambiguous ZIP layout. The uploaded CSV is kept as received.
 `execution_backend` is not a setting: the server records `clang` for
 every configuration and job, and ignores a submitted value. Configure `host_clang`,
 `host_llvm_cov`, `host_llvm_profdata` and, if the declared ABI requires it,

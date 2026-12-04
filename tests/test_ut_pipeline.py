@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import hashlib
 import sys
+import zipfile
+from io import BytesIO
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -480,6 +482,42 @@ def test_passing_generation_waits_for_review_then_approves(env):
     status, body = env.call("post", f"/jobs/{job_id}/review", json={"decision": "reject",
                                                                      "note": "late"})
     assert status == 400 and body["error"]["code"] == "INVALID_STATE"
+
+
+@pytest.mark.parametrize("source_rel", ["src/apl/a.c", "apl/a.c", "fst_19pfv3_Ver000008/src/apl/a.c"])
+def test_uploaded_index_rebases_client_source_for_import_and_generation(env, monkeypatch, source_rel):
+    status, body = env.call("put", "/config", json={"manifest_path": "m.json"})
+    assert status == 200, body
+    data = (r"1,a.c,f,C:\AMS_work\N-O2611-PRS-131\work\fst_19pfv3_Ver000008\src\apl\a.c,"
+            r"C:\work\WinAMS\src\apl\a.c\f" "\r\n").encode("cp932")
+    zip_data = BytesIO()
+    with zipfile.ZipFile(zip_data, "w") as archive:
+        archive.writestr(source_rel, "int f(void) { return 1; }\n")
+    status, body = env.call("post", "/sources", data={
+        "source": (BytesIO(zip_data.getvalue()), "source.zip"),
+        "index": (BytesIO(data), "index.csv"),
+    })
+    assert status == 200, body
+    uploaded_index = Path(body["data"]["index_csv"])
+    bridge_indices = []
+
+    def index(manifest, index_csv, product_root):
+        path = Path(index_csv)
+        assert f",Soft/{source_rel}," in path.read_text(encoding="cp932")
+        assert (Path(product_root) / source_rel).is_file()
+        bridge_indices.append(path)
+        return [{"row": 1, "callcnt": 1, "source_name": "a.c", "function": "f",
+                 "source_rel": source_rel, "unit_rel": "WinAMS/src/apl/a.c/f"}]
+
+    monkeypatch.setattr(env.bridge, "index", index)
+    status, body = env.call("post", "/targets/import")
+    assert status == 200 and body["data"] == {"total": 1, "added": 1, "removed": 0}
+    _, targets = env.call("get", "/targets")
+    [job_id] = _enqueue(env, targets["data"][0]["id"])
+    assert _job(env, job_id)["state"] == "awaiting_review"
+    assert len(bridge_indices) == 2
+    assert all(not path.exists() for path in bridge_indices)
+    assert uploaded_index.read_bytes() == data
 
 
 def test_generating_job_exposes_ut_agent_live_progress(env, app_ctx):

@@ -65,6 +65,7 @@ from . import (
     repair,
     repair_source,
     server_paths,
+    source_upload,
     timing,
     toolchains,
     witness,
@@ -103,8 +104,7 @@ def config_document(config: Optional[UtPipelineConfig]) -> Optional[dict]:
     if config is None:
         return None
     result = dict(config.to_dict(), manifest_document=None, manifest_sha256=None, manifest_error=None)
-    from .source_upload import upload_status
-    result['source_upload'] = upload_status(config.project_id)
+    result['source_upload'] = source_upload.upload_status(config.project_id)
     if config.manifest_path:
         try:
             result.update(binding.read_manifest(config.manifest_path, bridge=get_bridge()))
@@ -298,7 +298,8 @@ def import_targets(project_id: int, user_id: Optional[int] = None) -> dict[str, 
     """Mirror the project index; rows that disappeared are kept but flagged."""
     config = require_config(project_id)
     try:
-        rows = get_bridge().index(config.manifest_path, config.index_csv, config.product_root)
+        with source_upload.bridge_index(project_id, config.index_csv, config.product_root) as index_csv:
+            rows = get_bridge().index(config.manifest_path, index_csv, config.product_root)
     except BridgeError as exc:
         raise ServiceError(f"索引读取失败：{exc}", code="UT_BRIDGE_ERROR") from exc
     existing = {(target.source_rel, target.function): target
@@ -801,18 +802,20 @@ def _run_generation(batch_id: int, on_ready: Callable[[int], None] | None) -> li
                                _forecast_record(report, _iso(_utcnow())))
 
         try:
-            document = bridge.generate(
-                config["manifest_path"], config["index_csv"], config["product_root"],
-                generation_dir,
-                list(by_function),
-                progress_dir=progress_dir,
-                on_unit=completed,
-                on_forecast=observe_forecast,
-                history_dir=history_dir,
-                function_step_limit=limit,
-                budget_stop_observations=stop_observations,
-                stop_file=None if stop_file is None else str(stop_file),
-            )
+            with source_upload.bridge_index(batch.project_id, config["index_csv"], config["product_root"],
+                                            functions=by_function) as index_csv:
+                document = bridge.generate(
+                    config["manifest_path"], index_csv, config["product_root"],
+                    generation_dir,
+                    list(by_function),
+                    progress_dir=progress_dir,
+                    on_unit=completed,
+                    on_forecast=observe_forecast,
+                    history_dir=history_dir,
+                    function_step_limit=limit,
+                    budget_stop_observations=stop_observations,
+                    stop_file=None if stop_file is None else str(stop_file),
+                )
         finally:
             # A finished attempt must not stop the next one.
             _clear_stop_file(stop_file)

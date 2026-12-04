@@ -8,14 +8,18 @@ at that private copy. The rest of the pipeline keeps reading those two paths.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
 import shutil
 import stat
 import zipfile
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
 
 from flask import current_app
 from werkzeug.datastructures import FileStorage
@@ -25,6 +29,7 @@ from ...models import UtPipelineConfig
 from ..lanmatrix import audit
 from ..lanmatrix.errors import ServiceError
 from ..run_evidence_service import EvidenceError, checked_path
+from .bridge import BridgeError
 
 _MAX_MEMBERS = 10_000
 _MAX_INDEX_BYTES = 32 * 1024 * 1024
@@ -73,6 +78,58 @@ def upload_status(project_id: int) -> dict | None:
         "source_files": source_files if isinstance(source_files, int) else 0,
         "index_name": str(data.get("index_name") or ""),
     }
+
+
+def _rebase_source(path: str, root: Path, row: int) -> str:
+    original = PureWindowsPath(path.strip())
+    parts = original.parts[1:] if original.anchor else original.parts
+    lowered = [part.lower() for part in parts]
+    if ("src" not in lowered or "soft" in lowered or ".." in parts
+            or any(lowered[offset:offset + 2] == ["product", "src"]
+                   for offset in range(len(parts) - 1))
+            or any(_BAD_PART.search(part) for part in parts)):
+        return path
+
+    matches = set()
+    for offset in range(lowered.index("src") + 2):
+        candidate = root.joinpath(*parts[offset:]).resolve()
+        if candidate.is_relative_to(root) and candidate.is_file():
+            matches.add(candidate)
+    if len(matches) > 1:
+        raise BridgeError(f"索引 CSV 第 {row} 行对应多个已上传的源码文件：{path}")
+    if matches:
+        return f"Soft/{matches.pop().relative_to(root).as_posix()}"
+    return path
+
+
+@contextmanager
+def bridge_index(project_id: int, index_csv: str, product_root: str,
+                 *, functions: Collection[str] | None = None) -> Iterator[str]:
+    """Supply a bridge-compatible copy of a client index against its uploaded tree."""
+    sandbox = _workspace() / "ut_sources" / f"p{project_id}"
+    resolved = sandbox.resolve()
+    if Path(index_csv) != resolved / "index.csv" or Path(product_root) != resolved / "source":
+        yield index_csv
+        return
+
+    with TemporaryDirectory(prefix="ut-index-") as directory:
+        temporary = Path(directory) / "index.csv"
+        changed = False
+        try:
+            root = checked_path(sandbox, sandbox / "source", exists=True)
+            index = checked_path(sandbox, sandbox / "index.csv", exists=True)
+            with (index.open(encoding="cp932", newline="") as source,
+                  temporary.open("w", encoding="cp932", newline="") as target):
+                writer = csv.writer(target)
+                for row, values in enumerate(csv.reader(source), start=1):
+                    if len(values) >= 5 and (functions is None or values[2].strip() in functions):
+                        rebased = _rebase_source(values[3], root, row)
+                        changed |= rebased != values[3]
+                        values[3] = rebased
+                    writer.writerow(values)
+        except (OSError, ValueError, csv.Error) as exc:
+            raise BridgeError(f"无法处理上传的函数索引：{exc}") from exc
+        yield str(temporary) if changed else index_csv
 
 
 def _limit() -> int:
