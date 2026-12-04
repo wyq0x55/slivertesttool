@@ -277,11 +277,15 @@ def _pin_model(task, source, root, workspace):
         text = execution_text.decode("utf-8")
     except UnicodeError as exc:
         raise EvidenceError("Only text saved .sil configurations can be pinned safely") from exc
-    from .project_model_service import ModelError, rewrite_model_module_paths, submodule_refs
+    from .project_model_service import (
+        ModelError, is_runtime_module, relocate_uploaded_sil, rewrite_model_module_paths, submodule_refs,
+    )
     from ..config import BASE_DIR
 
     def replace(match):
         raw = match.group("path")
+        if is_runtime_module(raw):
+            return raw
         ref = Path(raw)
         candidates = [ref] if ref.is_absolute() else [
             Path(BASE_DIR) / ref, dependency_root / ref, model_root / ref]
@@ -305,6 +309,7 @@ def _pin_model(task, source, root, workspace):
         execution = rewrite_model_module_paths(text, replace)
     except ModelError as exc:
         raise EvidenceError(str(exc)) from exc
+    execution = relocate_uploaded_sil(execution, dependency_root)
     executable.write_bytes(execution.encode("utf-8"))
 
     # Silver sub_module() references inside a copied .sbs are invisible to the

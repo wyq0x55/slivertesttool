@@ -185,6 +185,13 @@ def test_bundle_extra_children_are_saved_and_pinned(app, project, tmp_path, symb
     assert_pinned_children(tmp_path, saved, child, symbols=symbols)
 
 
+def test_uploaded_sbs_retargets_absolute_child_to_uploaded_dependency(app, project, tmp_path):
+    extra = [upload("dsp.dll", b"child"), upload("dsp.pdb", b"symbols")]
+    saved = bundle(app, project, sbs=b'sub_module("C:\\client folder\\dsp.dll")\r\n', extra=extra)
+    assert_pinned_children(tmp_path, saved, "dsp.dll")
+    assert (Path(saved["path"]).parent / "host.sbs").read_bytes() == b'sub_module("dsp.dll")\r\n'
+
+
 @pytest.mark.parametrize("refs", [
     ("children/dsp.dll", "other/dsp.dll"),
     ("dsp.dll", "children/dsp.dll"),

@@ -47,6 +47,26 @@ def test_read_refuses_values_the_editor_would_round(tmp_path):
         read_manifest(str(source), bridge=SimpleNamespace(constraints=lambda path: {}))
 
 
+def test_manifest_validation_keeps_existing_relative_witness_ledger(tmp_path):
+    from app.services.ut_pipeline.binding import prepare_manifest
+
+    directory = tmp_path / "p1/manifests"
+    ledger = directory / "audit/ledger.json"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text('{"entries":[]}', encoding="utf-8")
+    document = {**DOCUMENT, "witness_ledger": {"path": "audit/ledger.json"}}
+
+    def validate(manifest):
+        snapshot = Path(manifest).parent / "audit/ledger.json"
+        assert snapshot != ledger
+        assert snapshot.read_bytes() == ledger.read_bytes()
+        return {}
+
+    bridge = SimpleNamespace(constraints=validate)
+    saved = prepare_manifest(1, document, bridge=bridge, workspace=tmp_path, persist=True)
+    assert read_manifest(saved["path"], bridge=bridge)["manifest_document"] == document
+
+
 def _save(case, document):
     status, body = case.call("put", "/config", json={"manifest_document": document})
     assert status == 200, body

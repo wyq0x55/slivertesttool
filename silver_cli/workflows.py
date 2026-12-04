@@ -172,14 +172,14 @@ def register(command, group):
     command("model", "list", "List the project's saved models and versions.", "list 1",
             handler=simple("models.list_project_models"))
     upload = command("model", "upload", "Upload dll, sbs, pdb and optional .sil. An uploaded .sil becomes the runnable configuration.",
-                     "upload 1 --name plant --version v1 --dll plant.dll --sbs plant.sbs --sil plant.sil --confirm",
+                     "upload 1 --name plant --version v1 --dll plant.dll --sbs plant.sbs --pdb plant.pdb --sil plant.sil --confirm",
                      write=True, handler=model_upload)
     upload.add_argument("--name", required=True)
     upload.add_argument("--version", required=True)
     upload.add_argument("--note", default="", help="Version note.")
     upload.add_argument("--dll", type=Path, required=True)
     upload.add_argument("--sbs", type=Path, required=True)
-    upload.add_argument("--pdb", type=Path)
+    upload.add_argument("--pdb", type=Path, required=True)
     upload.add_argument("--sil", type=Path, help="Existing .sil configuration. Paths inside it are retargeted at the uploaded files.")
     upload.add_argument("--extra", type=Path, action="append", default=[], help="Additional dependency file; repeat as needed.")
     use = command("model", "use", "Make a saved model the project's current model.", "use 1 --name plant --confirm",
@@ -773,9 +773,7 @@ def row_set(args):
 # Models
 # --------------------------------------------------------------------------- #
 def model_upload(args):
-    files = [("dll", _input_file(args.dll)), ("sbs", _input_file(args.sbs))]
-    if args.pdb is not None:
-        files.append(("pdb", _input_file(args.pdb)))
+    files = [("dll", _input_file(args.dll)), ("sbs", _input_file(args.sbs)), ("pdb", _input_file(args.pdb))]
     if args.sil is not None:
         files.append(("sil", _input_file(args.sil)))
     files += [("extra", _input_file(path)) for path in args.extra]

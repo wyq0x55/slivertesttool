@@ -81,7 +81,7 @@
   border-radius:var(--radius-sm); color:var(--danger-text); overflow-wrap:anywhere; white-space:pre-wrap; }
 .ut-validation{ margin:16px 0 0; font-size:var(--font-xs); color:var(--text-2); overflow-wrap:anywhere; }
 .ut-validation:empty{ display:none; }
-.lm-ut-binding :is(#ut-c-index_csv,#ut-c-product_root,#ut-c-host_profile_runtime){ font-family:var(--mono); }
+.lm-ut-binding #ut-c-host_profile_runtime{ font-family:var(--mono); }
 /* Section heads carry an icon tile so the three blocks scan at a glance. */
 .ut-section-title{ display:flex; align-items:flex-start; gap:14px; min-width:0; }
 .ut-section-icon{ flex:0 0 36px; display:grid; place-items:center; width:36px; height:36px;

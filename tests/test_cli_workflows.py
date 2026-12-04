@@ -57,6 +57,20 @@ def task(key, status, test_id="TC-1"):
             "sil_version": "v1", "message": "", "events": []}
 
 
+def test_model_upload_requires_symbols_before_sending_multipart(cli, tmp_path):
+    dll, sbs, pdb = [tmp_path / ("plant." + suffix) for suffix in ("dll", "sbs", "pdb")]
+    for path in (dll, sbs, pdb):
+        path.write_bytes(b"fixture")
+    arguments = ("model", "upload", "7", "--name", "plant", "--version", "v1",
+                 "--dll", str(dll), "--sbs", str(sbs), "--confirm")
+    code, output, calls = cli(*arguments)
+    assert code == 2 and output["error"]["code"] == "ARGUMENT_ERROR"
+    assert calls == []
+    code, _, calls = cli(*arguments, "--pdb", str(pdb), responses=[{"model": {"id": 1}}])
+    assert code == 0
+    assert calls[0][2]["files"] == [("dll", dll), ("sbs", sbs), ("pdb", pdb)]
+
+
 def test_project_search_filters_code_name_and_description(cli):
     projects = [{"id": 1, "code": "BRK", "name": "Brake"}, {"id": 2, "code": "X", "description": "brake ecu"},
                 {"id": 3, "code": "Y", "name": "Door"}]

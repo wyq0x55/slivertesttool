@@ -45,13 +45,18 @@ The model endpoint and credentials use the existing global AI settings.
 The project configuration requires only the manifest, index and Product/source
 root. Clients upload a source zip and the function-index CSV
 (`POST /ut/sources`); the platform stores them under
-`WORKSPACE_DIR/ut_sources/p<id>` and records those paths. `GET /ut/server-paths`
+`WORKSPACE_DIR/ut_sources/p<id>` and records those paths. Every successful upload
+creates a new revision for the supplied files. Queued batches retain the paths
+they originally captured. `GET /ut/server-paths`
 remains for operators who still bind an existing server directory.
-When both files are uploaded, index paths such as `C:\work\version\src\module\a.c`
+When the source tree is uploaded, index paths such as `C:\work\version\src\module\a.c`
 are matched to the uploaded tree by their directory suffix during import and
 generation. For example, the ZIP can contain `version/src/module/a.c`,
 `src/module/a.c`, or `module/a.c`. A path that matches multiple uploaded files
-requires a less ambiguous ZIP layout. The uploaded CSV is kept as received.
+requires a less ambiguous ZIP layout. `Product/src` and `Soft` layouts and
+CP932 or UTF-8-with-BOM indexes are supported. The uploaded CSV is kept as
+received. A manifest that declares a witness ledger still requires the ledger
+file at the declared path relative to the server-side manifest.
 `execution_backend` is not a setting: the server records `clang` for
 every configuration and job, and ignores a submitted value. Configure `host_clang`,
 `host_llvm_cov`, `host_llvm_profdata` and, if the declared ABI requires it,

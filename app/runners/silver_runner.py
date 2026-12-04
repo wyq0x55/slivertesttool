@@ -448,6 +448,7 @@ class RunnerCancelled(Exception):
 
 #: Modules a run injects itself; any copy already saved in the model is disabled.
 _INJECTED_MARKERS = ("judge.py", "silver_json_runner.py", "output.csv")
+_INJECTED_PARAMETERS = ("${JUDGEPY}", "${RUNNERPY}", "${OUTPUTCSV}")
 
 
 def compose_run_sil(model: bytes, module_lines: list[str], params: dict[str, str],
@@ -491,11 +492,14 @@ def compose_run_sil(model: bytes, module_lines: list[str], params: dict[str, str
     values = {param.findtext("name"): param.findtext("value") or ""
               for param in parameters.findall("param")}
     for module in modules.findall("module"):
+        template = module.findtext("sil-line") or ""
         line = re.sub(r"\$\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)),
-                      module.findtext("sil-line") or "")
-        enabled = module.find("enabled")
+                      template)
         if (any(marker in line for marker in _INJECTED_MARKERS)
-                and enabled is not None and enabled.text == "true"):
+                or any(parameter in template for parameter in _INJECTED_PARAMETERS)):
+            enabled = module.find("enabled")
+            if enabled is None:
+                enabled = ET.SubElement(module, "enabled")
             enabled.text = "false"
     gui = modules.find("gui-module")
     position = list(modules).index(gui) + 1 if gui is not None else 0

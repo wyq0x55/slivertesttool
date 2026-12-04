@@ -2242,7 +2242,9 @@
    "path_params": {
     "project_id": "int"
    },
-   "query_params": [],
+   "query_params": [
+    "include_upload_failures"
+   ],
    "response_kind": "json",
    "summary": "list project models"
   },
@@ -3041,6 +3043,44 @@
    "summary": "export approved"
   },
   {
+   "body_fields": [
+    "job_ids"
+   ],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "ut_pipeline.export_stubs.get",
+   "path": "/api/v1/projects/<int:project_id>/ut/stubs/export",
+   "path_params": {
+    "project_id": "int"
+   },
+   "query_params": [
+    "job_ids"
+   ],
+   "response_kind": "download",
+   "summary": "export stubs"
+  },
+  {
+   "body_fields": [
+    "job_ids"
+   ],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "POST",
+   "mutating": true,
+   "name": "ut_pipeline.export_stubs.post",
+   "path": "/api/v1/projects/<int:project_id>/ut/stubs/export",
+   "path_params": {
+    "project_id": "int"
+   },
+   "query_params": [
+    "job_ids"
+   ],
+   "response_kind": "download",
+   "summary": "export stubs"
+  },
+  {
    "body_fields": [],
    "file_fields": [],
    "form_fields": [],
@@ -3116,7 +3156,8 @@
    },
    "query_params": [
     "batch_id",
-    "state"
+    "state",
+    "stub_candidates"
    ],
    "response_kind": "json",
    "summary": "list jobs"

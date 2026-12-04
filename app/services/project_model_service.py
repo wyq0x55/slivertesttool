@@ -32,9 +32,10 @@ import json
 import re
 import shutil
 import tempfile
+import xml.etree.ElementTree as ET
 import xml.parsers.expat as expat
 from html import escape
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import List, Optional
 
 from flask import current_app
@@ -201,7 +202,8 @@ def _generate_sil(config, sil_path: Path, dll_ref: str, sbs_ref: str) -> None:
     if backend == "silver":
         from ..runners.silver_runner import SilGenerationError, SilverRunner
         try:
-            SilverRunner().generate_sil(sil_path, dll_ref, sbs_ref, index=3)
+            SilverRunner().generate_sil(
+                sil_path, _module_argument(dll_ref), _module_argument(sbs_ref), index=3)
         except SilGenerationError as exc:
             detail = str(exc)
             message = "Silver 无法完成 .sil 构建。"
@@ -221,7 +223,7 @@ def _generate_sil(config, sil_path: Path, dll_ref: str, sbs_ref: str) -> None:
             raise ModelBuildError(exc.stage, message, detail=detail,
                                   console=exc.console, hint=hint) from exc
     else:
-        _write_text_sil(sil_path, dll_ref, sbs_ref)
+        _write_text_sil(sil_path, _module_argument(dll_ref), _module_argument(sbs_ref))
 
 
 # --------------------------------------------------------------------------- #
@@ -283,22 +285,40 @@ def set_current(project_id: int, name: str,
 # --------------------------------------------------------------------------- #
 
 _MODULE_PATH_RE = re.compile(
-    r"(?P<path>(?:[A-Za-z]:[\\/]|\\\\)?[^\s\"'<>]+\.(?:dll|sbs|pdb))",
+    r"""(?P<quote>["'])?(?P<path>(?(quote)(?:(?!(?P=quote))[^\r\n])+?|[^\s"'<>]+)"""
+    r"""\.(?:dll|sbs|pdb))(?(quote)(?P=quote))(?=\s|$)""",
+    re.IGNORECASE,
+)
+_SUBMODULE_RE = re.compile(
+    r"\bsub_module\(\s*(?:\"([^\"]+\.dll)\"|'([^']+\.dll)'|([^\s()]+\.dll))\s*\)",
     re.IGNORECASE,
 )
 
 
 def submodule_refs(sbs_path: Path):
     """Read child DLL references, ignoring whole-line SBS comments."""
-    pattern = re.compile(
-        r"\bsub_module\(\s*(?:\"([^\"]+\.dll)\"|'([^']+\.dll)'|([^\s()]+\.dll))\s*\)",
-        re.IGNORECASE,
-    )
     for line in sbs_path.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.lstrip().startswith(("//", "#", "*")):
             continue
-        for match in pattern.finditer(line):
+        for match in _SUBMODULE_RE.finditer(line):
             yield next(group for group in match.groups() if group is not None)
+
+
+def _rebase_uploaded_submodules(sbs_path: Path, uploaded: dict[str, str]) -> None:
+    original = sbs_path.read_bytes().decode("utf-8", errors="surrogateescape")
+
+    def replace(match):
+        raw = next(group for group in match.groups() if group is not None)
+        path = PureWindowsPath(raw)
+        name = uploaded.get(path.name.lower()) if path.root else None
+        return match.group().replace(raw, name, 1) if name is not None else match.group()
+
+    rewritten = "".join(
+        line if line.lstrip().startswith(("//", "#", "*")) else _SUBMODULE_RE.sub(replace, line)
+        for line in original.splitlines(keepends=True)
+    )
+    if rewritten != original:
+        sbs_path.write_bytes(rewritten.encode("utf-8", errors="surrogateescape"))
 
 
 def _submodule_path(root: Path, raw: str) -> Path:
@@ -329,9 +349,24 @@ def _copy_submodules(source_root: Path, dest_root: Path) -> None:
                 shutil.copy2(symbols, target.with_suffix(".pdb"))
 
 
+def _module_argument(path: str, quote: str | None = None) -> str:
+    if quote is None and any(char.isspace() for char in path):
+        quote = '"'
+    return f"{quote}{path}{quote}" if quote else path
+
+
+def _rewrite_module_line(line: str, replace) -> str:
+    return _MODULE_PATH_RE.sub(
+        lambda match: _module_argument(replace(match), match.group("quote")), line,
+    )
+
+
 def rewrite_model_module_paths(original: str, replace) -> str:
     if not original.lstrip("\ufeff \t\r\n").startswith("<"):
-        return _MODULE_PATH_RE.sub(replace, original)
+        return "".join(
+            line if line.lstrip().startswith("#") else _rewrite_module_line(line, replace)
+            for line in original.splitlines(keepends=True)
+        )
     content = original.encode("utf-8")
     parser = expat.ParserCreate()
     elements = []
@@ -369,7 +404,7 @@ def rewrite_model_module_paths(original: str, replace) -> str:
     except expat.ExpatError as exc:
         raise ModelError("Saved model XML is malformed") from exc
     for start, end, text in reversed(modules):
-        rewritten = _MODULE_PATH_RE.sub(replace, text)
+        rewritten = _rewrite_module_line(text, replace)
         if rewritten != text:
             content = content[:start] + escape(rewritten, quote=False).encode("utf-8") + content[end:]
     return content.decode("utf-8")
@@ -765,13 +800,32 @@ def add_path_model(project_id: int, name: str, path: str,
 
 
 
-_PLANT_RE = re.compile(
-    r"(?P<dll>(?:[A-Za-z]:[\\/]|\\\\)?[^\s\"'<>]+\.dll)\s+-S\s+"
-    r"(?P<sbs>(?:[A-Za-z]:[\\/]|\\\\)?[^\s\"'<>]+\.sbs)",
-    re.IGNORECASE,
-)
 _SILVER_BUILTINS = {"python.dll", "csvwriter.dll", "silver.dll"}
 _TEST_CONFIG_NAME = "test_config.json"
+
+
+def is_runtime_module(path: str) -> bool:
+    return path.lower() in _SILVER_BUILTINS
+
+
+def relocate_uploaded_sil(text: str, model_dir: Path) -> str:
+    """Clear a saved client working directory before composing a pinned run."""
+    if not (model_dir / _TEST_CONFIG_NAME).is_file() or not text.lstrip("\ufeff \t\r\n").startswith("<"):
+        return text
+    root = ET.fromstring(text)
+    workdir = root.find("working-dir")
+    if workdir is None or not (workdir.text or "").strip():
+        return text
+    workdir.text = None
+    return ET.tostring(root, encoding="unicode")
+
+
+def _plant_pairs(line: str):
+    paths = list(_MODULE_PATH_RE.finditer(line))
+    for dll, sbs in zip(paths, paths[1:]):
+        if (dll.group("path").lower().endswith(".dll") and sbs.group("path").lower().endswith(".sbs")
+                and re.fullmatch(r"\s+-S\s+", line[dll.end():sbs.start()], re.I)):
+            yield dll.group("path"), sbs.group("path")
 
 
 def _read_test_config(row) -> Optional[dict]:
@@ -809,58 +863,20 @@ def _local_binaries(model_dir: Path) -> dict:
 
 def _public_module_line(line: str) -> str:
     """Show a module line with file names only, never server paths."""
-    return _MODULE_PATH_RE.sub(
-        lambda match: Path(match.group("path").replace("\\", "/")).name,
+    return _rewrite_module_line(
         line,
+        lambda match: Path(match.group("path").replace("\\", "/")).name,
     )
 
 
-def _ensure_plant_module(text: str, dll_ref: str, sbs_ref: str) -> str:
-    line = f"{dll_ref} -S {sbs_ref}"
-    if text.lstrip("\ufeff \t\r\n").startswith("<"):
-        if "</modules>" not in text:
-            raise ModelError(".sil 没有 <modules>，无法形成可测试配置。")
-        block = (
-            "<module><uuid>uploaded-plant</uuid>"
-            f"<sil-line>{escape(line)}</sil-line>"
-            "<enabled>true</enabled></module>"
-        )
-        return text.replace("</modules>", block + "</modules>", 1)
-    return line + "\n" + text
-
-
-def _unresolved_modules(text: str, by_basename: dict) -> list:
-    missing = []
-    accepted = set(by_basename.values())
-    for match in _MODULE_PATH_RE.finditer(text):
-        raw = match.group("path")
-        base = Path(raw.replace("\\", "/")).name.lower()
-        if raw in accepted or base in _SILVER_BUILTINS:
-            continue
-        label = Path(raw.replace("\\", "/")).name or raw
-        if label not in missing:
-            missing.append(label)
-    return missing
-
-
-def _summarize_configuration(text: str, sbs_text: str, dll_name: str,
+def _summarize_configuration(root: ET.Element, sbs_text: str, dll_name: str,
                              sbs_name: str, pdb_name: str) -> dict:
     properties = {
-        name: value
-        for name, value in re.findall(
-            r'<property\s+name="([^"]+)"\s+value="([^"]*)"', text)
+        prop.get("name"): prop.get("value", "")
+        for prop in root.iter("property") if prop.get("name")
     }
-    if text.lstrip("\ufeff \t\r\n").startswith("<"):
-        modules = [
-            _public_module_line(re.sub(r"\s+", " ", item).strip())
-            for item in re.findall(r"<sil-line>(.*?)</sil-line>", text, flags=re.S)
-        ]
-    else:
-        modules = []
-        for line in text.splitlines():
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#") and ".dll" in stripped.lower():
-                modules.append(_public_module_line(stripped))
+    modules = [_public_module_line(line.text.strip())
+               for line in root.findall("./modules/module/sil-line") if line.text]
     variables = []
     for match in re.finditer(r"\bvariable\s+([A-Za-z_][\w]*)", sbs_text):
         name = match.group(1)
@@ -879,49 +895,52 @@ def _bind_uploaded_sil(sil_path: Path, model_dir: Path, dll_ref: str, sbs_ref: s
                        dll_name: str, sbs_name: str, pdb_name: str) -> None:
     """Retarget an uploaded ``.sil`` at the saved dll/sbs and record its config."""
     try:
-        original = sil_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise ModelError(".sil 必须是 UTF-8 文本配置。") from exc
-    if not original.strip():
-        raise ModelError(".sil 是空文件。")
+        root = ET.fromstring(sil_path.read_bytes(), parser=ET.XMLParser(
+            target=ET.TreeBuilder(insert_comments=True, insert_pis=True)))
+    except ET.ParseError as exc:
+        raise ModelError(".sil 必须是有效的 Silver XML 配置。") from exc
+    modules = root.find("modules")
+    if modules is None:
+        raise ModelError(".sil 没有 <modules>，无法形成可测试配置。")
+    lines = modules.findall("./module/sil-line")
+    if any(len(line) for line in lines):
+        raise ModelError("Saved model XML module line contains nested elements")
     by_basename = {
         name: _module_ref(path) for name, path in _local_binaries(model_dir).items()
     }
-    forced = {}
-    pairs = list(_PLANT_RE.finditer(original))
-    if len(pairs) == 1:
-        forced[pairs[0].group("dll")] = dll_ref
-        forced[pairs[0].group("sbs")] = sbs_ref
-    elif len(pairs) > 1:
-        missing = []
-        for pair in pairs:
-            for key in ("dll", "sbs"):
-                raw = pair.group(key)
-                base = Path(raw.replace("\\", "/")).name.lower()
-                if base not in by_basename:
-                    label = Path(raw.replace("\\", "/")).name
-                    if label not in missing:
-                        missing.append(label)
-        if missing:
-            raise ModelError("配置引用了未上传的文件：" + "、".join(missing))
+    pairs = [pair for line in lines for pair in _plant_pairs(line.text or "")]
+    forced = dict(zip(pairs[0], (dll_ref, sbs_ref))) if len(pairs) == 1 else {}
+    missing = {}
 
     def replace(match):
         raw = match.group("path")
         if raw in forced:
             return forced[raw]
-        base = Path(raw.replace("\\", "/")).name.lower()
-        return by_basename.get(base, raw)
+        name = Path(raw.replace("\\", "/")).name
+        saved = by_basename.get(name.lower())
+        if saved is not None:
+            return saved
+        if is_runtime_module(name):
+            return name
+        missing[name] = None
+        return raw
 
-    rewritten = rewrite_model_module_paths(original, replace)
-    if dll_ref not in rewritten or sbs_ref not in rewritten:
-        rewritten = _ensure_plant_module(rewritten, dll_ref, sbs_ref)
-    unresolved = _unresolved_modules(rewritten, by_basename)
-    if unresolved:
-        raise ModelError("配置引用了未上传的文件：" + "、".join(unresolved))
-    sil_path.write_text(rewritten, encoding="utf-8", newline="\n")
+    for line in lines:
+        line.text = _rewrite_module_line(line.text or "", replace)
+    if missing:
+        raise ModelError("配置引用了未上传的文件：" + "、".join(missing))
+    if not any((dll_ref, sbs_ref) in _plant_pairs(line.text or "") for line in lines):
+        module = ET.SubElement(modules, "module")
+        ET.SubElement(module, "uuid").text = "uploaded-plant"
+        ET.SubElement(module, "sil-line").text = f"{_module_argument(dll_ref)} -S {_module_argument(sbs_ref)}"
+        ET.SubElement(module, "enabled").text = "true"
+    workdir = root.find("working-dir")
+    if workdir is not None:
+        workdir.text = None
+    sil_path.write_bytes(ET.tostring(root, encoding="utf-8"))
     sbs_text = (model_dir / sbs_name).read_text(encoding="utf-8", errors="replace")
     summary = _summarize_configuration(
-        rewritten, sbs_text, dll_name, sbs_name, pdb_name)
+        root, sbs_text, dll_name, sbs_name, pdb_name)
     (model_dir / _TEST_CONFIG_NAME).write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -1000,6 +1019,9 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
         for upload, filename in extra_files:
             upload.save(str(model_dir / filename))
         stage = "bundle_dependencies"
+        uploaded_dlls = {filename.lower(): filename for _, filename in extra_files
+                         if Path(filename).suffix.lower() == ".dll"}
+        _rebase_uploaded_submodules(model_dir / sbs_name, uploaded_dlls)
         destinations = {}
         for raw in submodule_refs(model_dir / sbs_name):
             destination = _submodule_path(model_dir, raw)
@@ -1010,13 +1032,11 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
         for key, destination in destinations.items():
             if destination.is_file():
                 continue
-            matches = [model_dir / filename for _, filename in extra_files
-                       if Path(filename).suffix.lower() == ".dll"
-                       and filename.lower() == key]
-            if len(matches) != 1 or not matches[0].is_file():
+            filename = uploaded_dlls.get(key)
+            if filename is None or not (model_dir / filename).is_file():
                 raw = destination.relative_to(model_dir.resolve()).as_posix()
                 raise ModelError(f"缺少子模块文件 {raw}，请上传该 dll 及其 pdb 文件。")
-            child = matches[0]
+            child = model_dir / filename
             destination.parent.mkdir(parents=True, exist_ok=True)
             child.rename(destination)
             for _, filename in extra_files:
@@ -1027,7 +1047,9 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
         dll_ref = _module_ref(model_dir / dll_name)
         sbs_ref = _module_ref(model_dir / sbs_name)
         alongside = (model_dir / dll_name).with_suffix(".pdb")
-        if alongside.name.lower() != pdb_name.lower() and not alongside.exists():
+        if alongside.name.lower() != pdb_name.lower():
+            if alongside.exists():
+                raise ModelError(f"主模块调试符号文件名冲突：{alongside.name}")
             shutil.copy2(model_dir / pdb_name, alongside)
         if sil_name:
             stage = "bundle_bind"

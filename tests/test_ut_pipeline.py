@@ -484,15 +484,20 @@ def test_passing_generation_waits_for_review_then_approves(env):
     assert status == 400 and body["error"]["code"] == "INVALID_STATE"
 
 
-@pytest.mark.parametrize("source_rel", ["src/apl/a.c", "apl/a.c", "fst_19pfv3_Ver000008/src/apl/a.c"])
-def test_uploaded_index_rebases_client_source_for_import_and_generation(env, monkeypatch, source_rel):
+@pytest.mark.parametrize("archive_path,source_rel", [
+    ("src/apl/a.c", "src/apl/a.c"),
+    ("apl/a.c", "apl/a.c"),
+    ("fst_19pfv3_Ver000008/src/apl/a.c", "src/apl/a.c"),
+    ("Soft/apl/a.c", "apl/a.c"),
+])
+def test_uploaded_index_rebases_client_source_for_import_and_generation(env, monkeypatch, archive_path, source_rel):
     status, body = env.call("put", "/config", json={"manifest_path": "m.json"})
     assert status == 200, body
     data = (r"1,a.c,f,C:\AMS_work\N-O2611-PRS-131\work\fst_19pfv3_Ver000008\src\apl\a.c,"
             r"C:\work\WinAMS\src\apl\a.c\f" "\r\n").encode("cp932")
     zip_data = BytesIO()
     with zipfile.ZipFile(zip_data, "w") as archive:
-        archive.writestr(source_rel, "int f(void) { return 1; }\n")
+        archive.writestr(archive_path, "int f(void) { return 1; }\n")
     status, body = env.call("post", "/sources", data={
         "source": (BytesIO(zip_data.getvalue()), "source.zip"),
         "index": (BytesIO(data), "index.csv"),
@@ -518,6 +523,52 @@ def test_uploaded_index_rebases_client_source_for_import_and_generation(env, mon
     assert len(bridge_indices) == 2
     assert all(not path.exists() for path in bridge_indices)
     assert uploaded_index.read_bytes() == data
+
+
+def test_queued_batch_keeps_uploaded_source_and_index_after_replacement(env, app_ctx, monkeypatch):
+    from app.models import LMUser
+
+    def upload(return_value, count):
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as writer:
+            writer.writestr("Product/src/apl/a.c", f"int f(void) {{ return {return_value}; }}\n")
+        index = (f"{count},a.c,f," r"C:\work\Product\src\apl\a.c,C:\work\WinAMS\src\apl\a.c\f" "\n")
+        status, body = env.call("post", "/sources", data={
+            "source": (BytesIO(archive.getvalue()), "Product.zip"),
+            "index": (BytesIO(index.encode("utf-8-sig")), "funcs.csv"),
+        })
+        assert status == 200, body
+        return body["data"]
+
+    status, body = env.call("put", "/config", json={"manifest_path": "m.json"})
+    assert status == 200, body
+    original = upload(1, 1)
+    reads = []
+
+    def index(manifest, index_csv, product_root):
+        source_rel = "src/apl/a.c"
+        row = Path(index_csv).read_text(encoding="cp932")
+        reads.append(((Path(product_root) / source_rel).read_text(), row))
+        return [{"row": 1, "callcnt": 1, "source_name": "a.c", "function": "f",
+                 "source_rel": source_rel, "unit_rel": "WinAMS/src/apl/a.c/f"}]
+
+    monkeypatch.setattr(env.bridge, "index", index)
+    assert env.call("post", "/targets/import")[0] == 200
+    _, targets = env.call("get", "/targets")
+    with app_ctx.app_context():
+        admin = LMUser.query.filter_by(is_system_admin=True).first()
+        batch = pipeline.create_batch(env.pid, [targets["data"][0]["id"]], admin.id)
+        batch_id = batch.id
+
+    replacement = upload(2, 9)
+    assert original["product_root"] != replacement["product_root"]
+    assert original["index_csv"] != replacement["index_csv"]
+    with app_ctx.app_context():
+        assert len(pipeline.run_generation(batch_id)) == 1
+    assert env.call("post", "/targets/import")[0] == 200
+    assert reads[0] == reads[1]
+    assert "return 1" in reads[1][0] and reads[1][1].startswith("1,a.c,f,")
+    assert "return 2" in reads[2][0] and reads[2][1].startswith("9,a.c,f,")
 
 
 def test_generating_job_exposes_ut_agent_live_progress(env, app_ctx):

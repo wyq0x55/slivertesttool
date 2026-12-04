@@ -31,11 +31,9 @@
       <div class="ut-group">
         <h3 class="ut-group-title">源码位置<span class="ut-hint">各客户端上传源码，平台保存在本项目中，不再填写服务器路径。</span></h3>
         <div class="ut-fields">
-          <div class="field ut-field-wide"><label for="ut-source-file">源码压缩包</label><input id="ut-source-file" type="file" accept=".zip,application/zip"{% if not project_capabilities.configure %} disabled{% endif %}><p class="ut-hint" id="ut-product-root-hint">zip 的根目录即 Product / Soft 根；函数索引中的源码路径相对该根。</p></div>
+          <div class="field ut-field-wide"><label for="ut-source-file">源码压缩包</label><input id="ut-source-file" type="file" accept=".zip,application/zip" aria-describedby="ut-product-root-hint"{% if not project_capabilities.configure %} disabled{% endif %}><p class="ut-hint" id="ut-product-root-hint">请保留源码目录结构，系统按函数索引中的路径匹配压缩包内的文件。</p></div>
           <div class="field ut-field-wide"><label for="ut-index-file">函数索引 CSV</label><input id="ut-index-file" type="file" accept=".csv,text/csv"{% if not project_capabilities.configure %} disabled{% endif %}><p class="ut-hint" id="ut-index-csv-hint">从索引读取待测函数。可以只替换压缩包或只替换索引。</p></div>
           <div class="ut-source-actions"><button class="btn primary" id="ut-source-upload" type="button" disabled{% if not project_capabilities.configure %} hidden{% endif %}>上传源码</button><p id="ut-source-status" class="ut-hint" role="status" aria-live="polite">尚未上传。</p></div>
-          <input id="ut-c-product_root" type="hidden">
-          <input id="ut-c-index_csv" type="hidden">
         </div>
       </div>
       <div id="ut-legacy-fields" class="ut-legacy" role="status" hidden>

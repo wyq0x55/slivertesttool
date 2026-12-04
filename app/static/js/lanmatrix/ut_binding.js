@@ -5,7 +5,7 @@
   var root = document.querySelector(".lm-ut-binding");
   if (!root) return;
   var pid = Number(root.dataset.project);
-  var KEYS = ["index_csv", "product_root", "max_repair_rounds", "repair_model",
+  var KEYS = ["max_repair_rounds", "repair_model",
     "stub_mode", "stub_model", "stub_max_rounds", "function_step_limit", "budget_stop_observations", "host_clang", "host_llvm_cov", "host_llvm_profdata", "host_profile_runtime"];
   var DEFAULTS = { stub_mode: "deterministic", stub_max_rounds: 2,
     host_clang: "clang", host_llvm_cov: "llvm-cov", host_llvm_profdata: "llvm-profdata", max_repair_rounds: 5 };
@@ -429,23 +429,8 @@
     node.textContent = "尚未上传。请选择源码 zip 和函数索引 CSV。";
   }
   function rememberUploadedPaths(result) {
-    if (result.product_root) $("ut-c-product_root").value = result.product_root;
-    if (result.index_csv) $("ut-c-index_csv").value = result.index_csv;
-    savedConfig = savedConfig || {};
-    savedConfig.product_root = $("ut-c-product_root").value;
-    savedConfig.index_csv = $("ut-c-index_csv").value;
-    savedConfig.source_upload = result.source_upload || null;
-    if (savedState) {
-      var parsed = JSON.parse(savedState);
-      KEYS.forEach(function (key, index) {
-        if (key === "product_root" || key === "index_csv") parsed[1][index] = configValue(key);
-      });
-      savedState = JSON.stringify(parsed);
-    } else {
-      savedState = state();
-    }
+    savedConfig = Object.assign(savedConfig || {}, result);
     renderSource(savedConfig);
-    changed();
   }
   $("ut-source-upload").addEventListener("click", async function () {
     if (!editable()) return;

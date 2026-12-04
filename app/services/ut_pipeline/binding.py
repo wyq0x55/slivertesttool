@@ -11,13 +11,36 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from ..lanmatrix.errors import ServiceError
+from ..run_evidence_service import checked_path
 from .bridge import BridgeError
 
 MAX_MANIFEST_BYTES = 256 * 1024
+
+
+def _copy_witness_ledger(document: dict, original_dir: Path, snapshot: Path) -> Path:
+    """Keep an existing manifest-relative ledger beside the validation snapshot."""
+    ledger = document.get("witness_ledger")
+    value = ledger.get("path") if isinstance(ledger, dict) else None
+    if not isinstance(value, str):
+        return snapshot
+    reference = PureWindowsPath(value.strip())
+    if (reference.anchor or ".." in reference.parts or not reference.parts
+            or any(":" in part for part in reference.parts)):
+        return snapshot
+    relative = Path(*reference.parts)
+    original = checked_path(original_dir, original_dir / relative)
+    if original.is_file():
+        target = snapshot.parent / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(original, target)
+        if Path(relative.parts[0]) == Path(snapshot.name):
+            return snapshot.with_name(".project-manifest.json")
+    return snapshot
 
 
 def _encoded(document: object) -> bytes:
@@ -40,11 +63,11 @@ def prepare_manifest(project_id: int, document: object, *, bridge, workspace: Pa
     directory = workspace / f"p{project_id}" / "manifests"
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".validate-", dir=directory) as staging:
-        candidate = Path(staging) / "manifest.json"
-        candidate.write_bytes(data)
         try:
+            candidate = _copy_witness_ledger(document, directory, Path(staging) / "manifest.json")
+            candidate.write_bytes(data)
             constraints = bridge.constraints(str(candidate))
-        except BridgeError as exc:
+        except (OSError, ValueError, BridgeError) as exc:
             raise ServiceError(f"项目清单校验失败：{exc}", code="UT_MANIFEST_INVALID") from exc
         result = {"sha256": digest,
                   "provenance": constraints.get("provenance"),
@@ -74,15 +97,15 @@ def read_manifest(path: str, *, bridge) -> dict:
         data = stream.read(MAX_MANIFEST_BYTES + 1)
     if len(data) > MAX_MANIFEST_BYTES:
         raise ValueError("ProjectManifest 不能超过 256 KiB")
-    # Validate the exact bounded snapshot, including mutable legacy bindings.
-    # Nothing is exposed until authoritative validation accepts these bytes.
-    with tempfile.TemporaryDirectory(prefix="ut-manifest-read-") as staging:
-        snapshot = Path(staging) / "manifest.json"
-        snapshot.write_bytes(data)
-        constraints = bridge.constraints(str(snapshot))
     document = json.loads(data.decode("utf-8-sig"))
     if not isinstance(document, dict):
         raise TypeError("ProjectManifest 必须是 JSON 对象")
+    # Validate the exact bounded snapshot, including mutable legacy bindings.
+    # Nothing is exposed until authoritative validation accepts these bytes.
+    with tempfile.TemporaryDirectory(prefix="ut-manifest-read-") as staging:
+        snapshot = _copy_witness_ledger(document, file.parent, Path(staging) / "manifest.json")
+        snapshot.write_bytes(data)
+        constraints = bridge.constraints(str(snapshot))
     def check_numbers(value):
         if isinstance(value, dict):
             for child in value.values():

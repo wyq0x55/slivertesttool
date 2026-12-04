@@ -580,12 +580,12 @@ test("readers can inspect and export but cannot import, validate or save", async
 
 test("export, unsaved navigation guard and discard restore the saved draft and config", async () => {
   const h = harness(); await settle();
-  h.input("ut-m-project-id", "draft"); h.input("ut-c-index_csv", "new/path.csv");
+  h.input("ut-m-project-id", "draft"); h.input("ut-c-max_repair_rounds", "3");
   await h.emit("ut-manifest-export", "click");
   assert.equal(JSON.parse(await h.downloads[0].text()).project.id, "draft");
   let prevented = false; h.events.beforeunload({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);
   h.emit("ut-config-reset", "click");
-  assert.equal(h.get("ut-m-project-id").value, "demo"); assert.equal(h.get("ut-c-index_csv").value, "");
+  assert.equal(h.get("ut-m-project-id").value, "demo"); assert.equal(h.get("ut-c-max_repair_rounds").value, "5");
   assert.equal(h.get("ut-draft-state").textContent, "已保存");
   prevented = false; h.events.beforeunload({ preventDefault() { prevented = true; } }); assert.equal(prevented, false);
 });
@@ -619,7 +619,7 @@ test("server manifest errors are visible and legacy location is never sent as in
   assert.equal(Object.hasOwn(h.writes[0], "manifest_path"), false);
 });
 
-test("uploaded source is shown and saved paths stay with the binding", async () => {
+test("uploaded source is shown without posting stale paths on settings save", async () => {
   const html = fs.readFileSync(path.join(base, "app/templates/lanmatrix/ut_binding.html"), "utf8");
   assert.match(html, /id="ut-source-file"/);
   assert.match(html, /id="ut-index-file"/);
@@ -632,12 +632,10 @@ test("uploaded source is shown and saved paths stay with the binding", async () 
     source_upload: { source_name: "Soft.zip", source_files: 4, index_name: "funcs.csv" },
   });
   await settle();
-  assert.equal(h.get("ut-c-product_root").type, "hidden");
-  assert.equal(h.get("ut-c-index_csv").type, "hidden");
   assert.match(h.get("ut-source-status").textContent, /Soft\.zip/);
   assert.match(h.get("ut-source-status").textContent, /funcs\.csv/);
   assert.equal(h.get("ut-source-upload").disabled, false);
   await h.save();
-  assert.equal(h.writes[0].product_root, "D:\\ws\\ut_sources\\p4\\source");
-  assert.equal(h.writes[0].index_csv, "D:\\ws\\ut_sources\\p4\\index.csv");
+  assert.equal(Object.hasOwn(h.writes[0], "product_root"), false);
+  assert.equal(Object.hasOwn(h.writes[0], "index_csv"), false);
 });
