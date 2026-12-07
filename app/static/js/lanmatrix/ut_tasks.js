@@ -329,6 +329,23 @@
       if (replay.confirm_status) parts.push("确认 " + replay.confirm_status);
       return esc(parts.join(" · ") || "—");
     }
+    function batchRulesHtml(batch, open) {
+      var snapshot = batch.constraints?.test_rules;
+      var sections = [
+        "execution_contract",
+        "boundary_policy",
+        "switch_policy",
+        "loop_policy",
+        "array_policy",
+        "stub_policy",
+        "ordering_policy",
+        "input_witness_policy"
+      ];
+      return '<details class="ut-rules ut-batch-rules" data-keep="batch-rules:' + esc(batch.id) + '"' + (open ? " open" : "") + "><summary>底层规则快照</summary>" + (snapshot ? '<dl class="ut-rule-snapshot">' + sections.map(function(section) {
+        var value = snapshot[section];
+        return "<dt><code>" + section + "</code></dt><dd>" + (value == null ? "未记录" : '<code class="ut-rule-value">' + esc(JSON.stringify(value, null, 2)) + "</code>") + "</dd>";
+      }).join("") + "</dl>" : "<p>本批次未记录底层规则快照</p>") + "</details>";
+    }
     function renderBatchInfo() {
       var box = $("ut-batch-info");
       var b = batches.find(function(item) {
@@ -346,15 +363,18 @@
       }).map(function(s) {
         return U.statePill(s) + " " + st[s];
       }).join(" ");
+      var adjacentMode = batchRelationalMode(b.constraints?.effective_test_policy || b.constraints?.test_policy);
       var facts = [
         "批次 #" + b.id + (b.label ? "「" + b.label + "」" : ""),
         BATCH_ZH[b.status] || b.status,
         prov.test_rules_ref,
         prov.generator_commit ? "生成器 " + String(prov.generator_commit).slice(0, 8) : "",
+        adjacentMode ? "大小比较相邻值 " + adjacentMode : "",
         "创建 " + U.time(b.created_at),
         b.finished_at ? "结束 " + U.time(b.finished_at) : ""
       ].filter(Boolean).map(esc).join(" · ");
-      box.innerHTML = '<span class="ut-batch-facts">' + facts + lineageLine(b) + '</span><span class="ut-batch-states">' + states + "</span>" + (b.error ? '<span class="ut-batch-err">' + esc(b.error) + "</span>" : "");
+      var details = box.querySelectorAll("details[data-keep]")[0];
+      box.innerHTML = '<span class="ut-batch-facts">' + facts + lineageLine(b) + '</span><span class="ut-batch-states">' + states + "</span>" + (b.error ? '<span class="ut-batch-err">' + esc(b.error) + "</span>" : "") + batchRulesHtml(b, details?.dataset.keep === "batch-rules:" + b.id && details?.open);
       renderComparison(b);
     }
     async function loadJobs() {
@@ -413,6 +433,16 @@
         return "<div>" + wrapCode(i.code) + "</div>";
       }).join("") || "—";
     }
+    function relationalModeLabel(mode) {
+      if (mode === "opposite_truth") return "单侧异真值";
+      if (mode === "both") return "双侧 ±1";
+      if (mode === "none") return "关闭";
+      return mode == null ? "" : String(mode);
+    }
+    function batchRelationalMode(policy) {
+      if (policy?.version === "2") return relationalModeLabel(policy.relational_adjacent) || "模式未记录";
+      return "";
+    }
     function coverageRequirements(constraints) {
       var policy = constraints && (constraints.effective_test_policy || constraints.test_policy);
       var required = constraints && constraints.coverage_policy;
@@ -426,8 +456,7 @@
       if (policy && policy.boundary_adjacent) items.push("边界值 ±1");
       if (policy && policy.version === "2") {
         if (policy.equality_adjacent) items.push("等值 ±1");
-        if (policy.relational_adjacent === "opposite_truth") items.push("大小比较单侧 ±1");
-        else if (policy.relational_adjacent === "both") items.push("大小比较双侧 ±1");
+        items.push("大小比较相邻值 " + batchRelationalMode(policy));
         if (policy.switch_adjacent) items.push("switch case ±1");
         if (policy.assignment_adjacent) items.push("异型代入邻值");
         if (policy.elseif_priority) items.push("if/else if 优先级");
@@ -1324,6 +1353,16 @@
       PER_OBLIGATION: "逐项处理",
       ANNOTATION: "注释／标签"
     };
+    function requirementState(item) {
+      var state = item.required === true ? "要求" : item.required === false ? "未要求" : "未记录";
+      if (item.key === "relational_adjacent") {
+        return state + "（" + (relationalModeLabel(item.mode) || "模式未记录") + "）";
+      }
+      if (item.role === "PRESENTATION" && typeof item.required === "boolean") {
+        return item.required ? "启用，仅影响注释呈现" : "关闭，不要求此类注释";
+      }
+      return state;
+    }
     function requirementsHtml(context) {
       if (!context) return "";
       var identity = context.rules_ref || "未提供规则版本";
@@ -1332,14 +1371,13 @@
       }
       var open = openDetails.requirements ? " open" : "";
       return '<details class="ut-guidance ut-requirements" data-keep="requirements"' + open + "><summary><b>本次生成绑定的测试要求：</b>" + esc(identity) + "</summary><ul>" + (context.requirements || []).map(function(r) {
-        var state = r.role === "PRESENTATION" ? r.required ? "启用，仅影响注释呈现" : "关闭，不要求此类注释" : r.required ? "要求" : "未要求";
-        return "<li>" + esc(r.label) + "：<b>" + esc(state) + "</b></li>";
+        return "<li>" + esc(r.label) + "：<b>" + esc(requirementState(r)) + "</b></li>";
       }).join("") + "</ul></details>";
     }
     function requirementHtml(r) {
       if (!r) return "";
       var config = (r.requirements || []).map(function(item) {
-        return item.label + "=" + (item.required ? "要求" : "未要求");
+        return item.label + "=" + requirementState(item);
       }).join("；");
       var conflict = r.configuration_status === "NEEDS_REVIEW" ? '<p class="ut-issue-text">配置与义务记录需复核，请先核对生成版本及绑定，不能直接要求新增用例。</p>' : "";
       return '<div class="ut-guidance"><p><b>配置依据：</b>' + esc(config || r.rules_ref || "未提供可核对的配置快照") + "</p><p><b>具体缺口：</b>" + esc(r.target || "需查看原始义务记录") + "</p><p><b>缺失内容：</b>" + (r.missing_kind === "TEST_CASE" ? "输入用例尚未完成证明" : "证据或审核结论，不能靠补注释消除") + "</p>" + conflict + "</div>";
@@ -1664,9 +1702,43 @@
         return "<li>" + esc(i.message || i.code) + (sharedDetail ? "" : detailHtml(i.detail)) + (sharedGuidance ? "" : guidanceHtml(i.guidance)) + "</li>";
       }).join("") + "</ol>" + rawDiagnosticHtml(g.items, false) + "</li>";
     }
+    function ruleSummaryHtml(summary) {
+      var start = '<details class="ut-rules" data-keep="rule-summary"' + (openDetails["rule-summary"] ? " open" : "") + "><summary>命中底层规则汇总</summary>";
+      if (summary?.contract !== "ut-agent.rule-summary/1") {
+        return start + "<p>旧报告未记录底层规则命中统计</p></details>";
+      }
+      var metrics = [
+        ["total", "义务总数"],
+        ["proven", "已证明"],
+        ["pending_observation", "待观测"],
+        ["unproved", "未证明"],
+        ["inapplicable", "不适用"]
+      ];
+      function cells(item) {
+        return metrics.map(function([key]) {
+          return "<td>" + (Number.isInteger(item[key]) ? esc(item[key]) : "未记录") + "</td>";
+        }).join("");
+      }
+      function group(label, item) {
+        var kinds = Array.isArray(item.by_kind) ? item.by_kind : [];
+        return '<tbody><tr><th scope="rowgroup" rowspan="' + (kinds.length + 1) + '">' + label + '</th><th scope="row">合计</th>' + cells(item) + "</tr>" + kinds.map(function(entry) {
+          return '<tr><th scope="row"><code>' + esc(entry.kind) + "</code></th>" + cells(entry) + "</tr>";
+        }).join("") + "</tbody>";
+      }
+      var rules = Array.isArray(summary.by_rule) ? summary.by_rule : [];
+      return start + "<p>规则版本 " + esc(summary.rules_ref ?? "未记录") + '</p><div class="table-scroll ut-rule-table" tabindex="0" role="region" aria-labelledby="ut-rule-summary-caption"><table><caption id="ut-rule-summary-caption">函数义务分布</caption><thead><tr><th scope="col">规则</th><th scope="col">义务类型</th>' + metrics.map(function([, label]) {
+        return '<th scope="col">' + label + "</th>";
+      }).join("") + "</tr></thead>" + group("函数合计", summary) + rules.map(function(rule) {
+        var id = rule.rule_id ?? "未记录";
+        return group((rule.label && rule.label !== id ? esc(rule.label) + "<br>" : "") + "<code>" + esc(id) + "</code>", rule);
+      }).join("") + "</table></div></details>";
+    }
     function renderIssues(a) {
+      var box = $("ut-d-issues");
+      rememberOpen(box);
       var issues = a.check && a.check.issues || [];
       var requirements = requirementsHtml(a.check && a.check.test_requirements);
+      var ruleSummary = a.check ? ruleSummaryHtml(a.check.rule_summary || a.check.completeness?.rule_summary) : "";
       var counts = {};
       issues.forEach(function(i) {
         counts[i.severity] = (counts[i.severity] || 0) + 1;
@@ -1698,9 +1770,7 @@
         var on = g === active;
         return '<button type="button" class="sev-' + esc(groupSeverity(g)) + (on ? " on" : "") + '" aria-pressed="' + on + '" data-issue-tab="' + esc(g.code) + '" data-issue-version="' + a.id + '" title="' + esc(g.code) + '"><span class="ut-tab-dot"></span>' + esc(clip(groupTitle(g), 18)) + ' <span class="ut-tab-n">' + groupCount(g, completeness) + "</span></button>";
       }).join("") + "</div>" : "";
-      var box = $("ut-d-issues");
-      rememberOpen(box);
-      box.innerHTML = requirements + (a.check && a.has_csv ? '<p class="ut-diagnostic-tools"><button class="btn small ghost" type="button" data-diagnostic="' + a.id + '">下载本地 AI 排查包</button><span class="muted">包含本版本全部输入行、精确列、诊断与候选回复契约</span></p>' : "") + (omittedGaps > 0 ? '<p class="ut-issue-text">共 ' + completeness.unresolved_count + " 项未解决测试要求，本报告只提供前 " + shownGaps + " 项明细；另有 " + omittedGaps + " 项未提供。请重新生成／校验取得完整清单，不能视为已解决。</p>" : "") + (omittedPending > 0 ? '<p class="ut-issue-text">共 ' + completeness.output_pending_count + " 项期望值待回填，本报告只提供 " + shownPending + " 项明细；另有 " + omittedPending + " 项未提供。请重新校验取得完整清单，不能交给模型猜测期望值。</p>" : "") + (completeness.details_complete === false ? '<p class="ut-issue-text">校验器声明明细不完整；请重新校验并核对完整报告。</p>' : "") + (!issues.length ? '<p class="muted">' + (a.check ? "未报告校验问题" : "尚无校验报告") + "</p>" : "") + tabs + (active ? '<ul class="ut-issue-list">' + groupHtml(active, a, completeness, repairRoute(active, completeness)) + "</ul>" : "");
+      box.innerHTML = requirements + ruleSummary + (a.check && a.has_csv ? '<p class="ut-diagnostic-tools"><button class="btn small ghost" type="button" data-diagnostic="' + a.id + '">下载本地 AI 排查包</button><span class="muted">包含本版本全部输入行、精确列、诊断与候选回复契约</span></p>' : "") + (omittedGaps > 0 ? '<p class="ut-issue-text">共 ' + completeness.unresolved_count + " 项未解决测试要求，本报告只提供前 " + shownGaps + " 项明细；另有 " + omittedGaps + " 项未提供。请重新生成／校验取得完整清单，不能视为已解决。</p>" : "") + (omittedPending > 0 ? '<p class="ut-issue-text">共 ' + completeness.output_pending_count + " 项期望值待回填，本报告只提供 " + shownPending + " 项明细；另有 " + omittedPending + " 项未提供。请重新校验取得完整清单，不能交给模型猜测期望值。</p>" : "") + (completeness.details_complete === false ? '<p class="ut-issue-text">校验器声明明细不完整；请重新校验并核对完整报告。</p>' : "") + (!issues.length ? '<p class="muted">' + (a.check ? "未报告校验问题" : "尚无校验报告") + "</p>" : "") + tabs + (active ? '<ul class="ut-issue-list">' + groupHtml(active, a, completeness, repairRoute(active, completeness)) + "</ul>" : "");
     }
     async function openSheet(attemptId, edit, relevantTokens) {
       var a = job && (job.attempts || []).find(function(x) {

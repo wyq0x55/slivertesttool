@@ -29,6 +29,27 @@ def test_batch_without_frozen_requirements_does_not_invent_switches():
     assert UtBatch().to_dict()["constraints"] == {}
 
 
+def test_batch_serializes_complete_rules_snapshot_without_defaulting_missing_sections():
+    rules = {
+        "id": "universal-test-rules", "version": "2", "status": "versioned",
+        "execution_contract": {"version": "1", "const_volatile_single_invocation_stable": False},
+        "coverage": {"branch_outcome": True, "elseif_priority": False},
+        "condition_policy": {"logical_connectives": ["&&", "||"], "condition_outcome": True},
+        "boundary_policy": {"typed": True, "relational_neighbor_mode": "opposite_truth"},
+        "switch_policy": {"preserve_cases": True, "include_default": True, "include_case_neighbors": False},
+        "loop_policy": {"iteration_count": True, "boundary_state": True},
+        "array_policy": {"comparison_classes": {"table_array": {"index_coverage": "all"}}},
+        "stub_policy": {"external_calls_are_environment": True, "call_count": True},
+        "ordering_policy": {"deterministic": True, "case_order": "source"},
+        "input_witness_policy": {"free_copy_sources": "descending", "fixed_obligations_first": True},
+    }
+    batch = UtBatch(constraints={"test_rules": rules, "test_rules_ref": "universal-test-rules@2",
+                                 "revision_rules": ["excluded"]})
+    assert batch.to_dict()["constraints"] == {"test_rules": rules, "test_rules_ref": "universal-test-rules@2"}
+    partial = UtBatch(constraints={"test_rules": {"boundary_policy": rules["boundary_policy"]}})
+    assert partial.to_dict()["constraints"] == {"test_rules": {"boundary_policy": rules["boundary_policy"]}}
+
+
 def test_batch_frozen_before_baseline_removal_does_not_republish_the_baseline():
     batch = UtBatch(constraints={"baseline": {"id": "locked", "version": "2"},
                                  "coverage_policy": {"mcdc": True}, "test_rules_ref": "locked@2"})

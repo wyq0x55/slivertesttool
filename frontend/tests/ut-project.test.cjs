@@ -22,12 +22,13 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
       disabled: false, checked: false, listeners: {}, children: [],
       classList: { toggle() {} },
       setAttribute() {},
-      querySelectorAll() { return []; },
+      querySelectorAll(selector) { return selector === "details[data-keep]" ? this.keptDetails || [] : []; },
       addEventListener(type, listener) { this.listeners[type] = listener; },
       dispatchEvent(ev) { if (this.listeners[ev.type]) this.listeners[ev.type].call(this, ev); },
       get firstChild() { return this.children[0]; },
       appendChild(node) { this.children.push(node); },
       removeChild(node) { this.children.splice(this.children.indexOf(node), 1); },
+      replaceChildren(...children) { this.innerHTML = ""; this.children = children; },
     });
     return nodes.get(id);
   }
@@ -847,6 +848,112 @@ test("check requirements show enabled, disabled and presentation selections even
   assert.match(html, /未报告校验问题/);
 });
 
+test("relational requirement modes appear in requirements, gap evidence and the batch summary", async () => {
+  for (const [mode, label] of [
+    ["opposite_truth", "单侧异真值"], ["both", "双侧 ±1"], ["none", "关闭"],
+    ["<future>", "&lt;future&gt;"], [undefined, "模式未记录"],
+  ]) {
+    const h = harness();
+    const value = job();
+    const entry = { key: "relational_adjacent", label: "大小比较相邻值", required: mode !== "none",
+      role: "TEST_CASE", ...(mode === undefined ? {} : { mode }) };
+    value.batch = { constraints: { effective_test_policy: { version: "2", relational_adjacent: mode } } };
+    value.attempts[0].check = {
+      test_requirements: { contract: "ut-agent.test-requirements/1", status: "BOUND", requirements: [entry] },
+      issues: [{ code: "INPUT_OBLIGATION_UNRESOLVED", severity: "warning",
+        detail: [{ obligation_id: "boundary-1", kind: "boundary", gap_class: "MISSING_CASE",
+          requirement: { configuration_status: "BOUND", missing_kind: "TEST_CASE", requirements: [entry] } }] }],
+    };
+    await ready(h, value);
+    const html = h.get("ut-d-issues").innerHTML;
+    const state = entry.required ? "要求" : "未要求";
+    assert.ok(html.includes(`大小比较相邻值：<b>${state}（${label}）</b>`));
+    assert.ok(html.includes(`大小比较相邻值=${state}（${label}）`));
+    const batch = h.get("ut-d-requirements").textContent;
+    assert.ok(batch.includes(`大小比较相邻值 ${mode === "<future>" ? mode : label}`));
+  }
+});
+
+test("selected batch rule details use only the snapshot and keep their state during polling", async () => {
+  const testRules = {
+    execution_contract: { const_volatile_single_invocation_stable: false },
+    boundary_policy: { relational_neighbor_mode: "opposite_truth" },
+    switch_policy: { include_case_neighbors: false },
+    loop_policy: { boundary_state: true },
+    array_policy: { comparison_classes: { table_array: { index_coverage: "all" } } },
+    stub_policy: { arguments: true },
+    ordering_policy: { case_order: "source" },
+    input_witness_policy: { source_order: "<statement>" },
+  };
+  const batches = [
+    { id: 1, status: "running", states: {}, constraints: {
+      effective_test_policy: { version: "2", relational_adjacent: "opposite_truth" }, test_rules: testRules,
+    } },
+    { id: 2, status: "completed", states: {}, constraints: { test_rules: { switch_policy: testRules.switch_policy } } },
+    { id: 3, status: "completed", states: {}, constraints: {} },
+  ];
+  const h = harness(undefined, undefined, { batches, jobs: [job(10, "executing")] });
+  await settle();
+  const select = h.get("ut-batch"), info = h.get("ut-batch-info");
+  select.value = "1";
+  select.dispatchEvent(new Event("change"));
+  await settle();
+  assert.match(info.innerHTML, /大小比较相邻值 单侧异真值/);
+  assert.match(info.innerHTML, /data-keep="batch-rules:1"><summary>底层规则快照/);
+  for (const section of Object.keys(testRules)) assert.ok(info.innerHTML.includes(`<dt><code>${section}</code></dt>`));
+  assert.match(info.innerHTML, /const_volatile_single_invocation_stable[^:]*: false/);
+  assert.match(info.innerHTML, /&lt;statement&gt;/);
+  info.keptDetails = [{ dataset: { keep: "batch-rules:1" }, open: true }];
+  h.timers.at(-1)();
+  await settle();
+  assert.match(info.innerHTML, /data-keep="batch-rules:1" open>/);
+  select.value = "2";
+  select.dispatchEvent(new Event("change"));
+  await settle();
+  assert.match(info.innerHTML, /data-keep="batch-rules:2">/);
+  assert.equal((info.innerHTML.match(/<dd>未记录<\/dd>/g) || []).length, 7);
+  select.value = "3";
+  select.dispatchEvent(new Event("change"));
+  await settle();
+  assert.match(info.innerHTML, /本批次未记录底层规则快照/);
+});
+
+test("rule summaries render reported counters at either check location and preserve disclosure state", async () => {
+  const counts = { total: 23, proven: 7, pending_observation: 8, unproved: 5, inapplicable: 3 };
+  const summary = { contract: "ut-agent.rule-summary/1", rules_ref: "universal-test-rules@2", ...counts,
+    by_rule: [{ ...counts, rule_id: "psd.4.compare", label: "目录比较规则",
+      by_kind: [{ kind: "boundary", ...counts }] }],
+    by_kind: [{ kind: "boundary", ...counts }],
+  };
+  for (const nested of [true, false]) {
+    const h = harness();
+    const value = job(10, "executing");
+    const check = value.attempts[0].check;
+    check.completeness = { rule_summary: nested ? summary : { ...summary, rules_ref: "fallback-ref" } };
+    if (!nested) check.rule_summary = summary;
+    await ready(h, value);
+    const issues = h.get("ut-d-issues");
+    assert.match(issues.innerHTML, /data-keep="rule-summary"><summary>命中底层规则汇总/);
+    assert.match(issues.innerHTML, /universal-test-rules@2/);
+    assert.doesNotMatch(issues.innerHTML, /fallback-ref/);
+    assert.match(issues.innerHTML, /目录比较规则<br><code>psd\.4\.compare<\/code>/);
+    assert.match(issues.innerHTML, /义务总数[\s\S]*已证明[\s\S]*待观测[\s\S]*未证明[\s\S]*不适用/);
+    assert.equal((issues.innerHTML.match(/<td>23<\/td><td>7<\/td><td>8<\/td><td>5<\/td><td>3<\/td>/g) || []).length, 4);
+    assert.equal((issues.innerHTML.match(/<th scope="row"><code>boundary<\/code>/g) || []).length, 2);
+    issues.keptDetails = [{ dataset: { keep: "rule-summary" }, open: true }];
+    h.timers.at(-1)();
+    await settle();
+    delete check.completeness.rule_summary;
+    delete check.rule_summary;
+    check.completeness.unresolved_count = 800;
+    h.details.at(-1).resolve(value);
+    await settle();
+    assert.match(issues.innerHTML, /data-keep="rule-summary" open><summary>命中底层规则汇总<\/summary><p>旧报告未记录底层规则命中统计/);
+    assert.doesNotMatch(issues.innerHTML, /<td>800<\/td>/);
+    assert.doesNotMatch(issues.innerHTML, /函数义务分布/);
+  }
+});
+
 function issueAction(h, selector, dataset) {
   h.get("ut-d-issues").listeners.click({ target: { closest(s) { return s === selector ? { dataset } : null; } } });
 }
@@ -1652,7 +1759,7 @@ test("job detail lists v2 split policy requirements cleanly", async () => {
   } } });
   const text = h.get("ut-d-requirements").textContent;
   assert.match(text, /测试要求 v2/);
-  assert.match(text, /C0 · C1 · MC\/DC · 等值 ±1 · 大小比较单侧 ±1 · 异型代入邻值 · if\/else if 优先级 · 演算式（含按位运算）/);
+  assert.match(text, /C0 · C1 · MC\/DC · 等值 ±1 · 大小比较相邻值 单侧异真值 · 异型代入邻值 · if\/else if 优先级 · 演算式（含按位运算）/);
   assert.doesNotMatch(text, /switch case ±1/);
   assert.doesNotMatch(text, /边界值 ±1/);
 });

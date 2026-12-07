@@ -34,7 +34,7 @@ def test_options_use_the_installed_bridge_without_a_manifest(monkeypatch):
     assert calls == [(["configuration-options"], 7)]
 
 
-def test_manifest_options_forward_test_requirement_templates(monkeypatch):
+def test_manifest_options_forward_test_requirement_templates_and_rule_catalog(monkeypatch):
     result = options()
     result["test_requirement_templates"] = [{
         "id": "ocs", "label": "OCS",
@@ -44,6 +44,18 @@ def test_manifest_options_forward_test_requirement_templates(monkeypatch):
             "arithmetic": True, "elseif_priority": False, "combination_group": False,
         },
     }]
+    result["universal_test_rules_catalog"] = {
+        "contract": "ut-agent.universal-test-rules-catalog/1",
+        "rules_ref": "universal-test-rules@2", "version": "2",
+        "rules": [{
+            "id": "fixed-typed-domain", "rule_id": "psd.0-2.typed-domain",
+            "policy_section": "boundary_policy", "category": "fixed", "role": "TEST_CASE",
+            "title": "类型域端点", "description": "保留类型域端点。",
+            "obligation_kinds": ["input-boundary"], "activation": {"kind": "always"},
+        }],
+        "rule_id_labels": {"psd.0-2.typed-domain": "类型域边界"},
+        "policy_sections": {"ordering_policy": {"deterministic": True}},
+    }
     monkeypatch.setattr(pipeline, "get_bridge", lambda: SimpleNamespace(configuration_options=lambda: result))
     assert pipeline.manifest_options() == result
 

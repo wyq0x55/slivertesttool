@@ -191,6 +191,72 @@ test("the execution contract checkbox declares and withdraws the assumption", as
   assert.equal(h.writes[1].manifest_document.execution_contract.const_volatile_single_invocation_stable, false);
 });
 
+test("the rule catalog updates from the draft across edits, templates, import and reset", async () => {
+  const options = catalog();
+  const template = { ...defaultSplitPolicy(), c1: true, relational_adjacent: "opposite_truth" };
+  options.test_requirement_templates = [{ id: "example", label: "测试模板", test_policy: template }];
+  const executionField = "const_volatile_single_invocation_stable";
+  options.universal_test_rules_catalog = {
+    contract: "ut-agent.universal-test-rules-catalog/1", rules_ref: "universal-test-rules@2", version: "2",
+    rule_id_labels: { "psd.4.compare": "目录提供的比较标签" },
+    policy_sections: { execution_contract: { version: "1", [executionField]: false } },
+    rules: [
+      { title: "目录固定项", activation: { kind: "always" } },
+      { title: "邻值", rule_id: "psd.4.compare", activation: { kind: "test_policy_enum", field: "relational_adjacent",
+        modes: {
+          none: { active: false, label: "目录关闭", summary: "关闭模式说明" },
+          opposite_truth: { active: true, label: "目录单侧", summary: "单侧模式说明" },
+          both: { active: true, label: "目录双侧", summary: "双侧模式说明" },
+        },
+      } },
+      { title: "等值", activation: { kind: "test_policy_bool", field: "equality_adjacent",
+        when_enabled: "邻值开启说明", when_disabled: "邻值关闭说明" } },
+      { title: "原子条件", activation: { kind: "test_policy_any_bool", fields: ["c1", "mcdc"],
+        when_enabled: "复合条件开启说明", when_disabled: "复合条件关闭说明" } },
+      { title: "读取稳定", policy_section: "execution_contract", activation: {
+        kind: "execution_contract_bool", field: executionField, when_enabled: "稳定契约开启说明",
+        when_disabled: "稳定契约关闭说明",
+      } },
+    ],
+  };
+  const h = harness(true, { manifest_document: manifest() }, { catalog: options });
+  await settle();
+  const read = node => [node.textContent, ...node.children.flatMap(child => read(child))].join(" ");
+  const rules = () => read(h.get("ut-rule-catalog"));
+  const status = () => h.get("ut-rule-catalog-status").textContent;
+  assert.match(status(), /universal-test-rules@2.*固定生效 1 项.*已启用 3 项.*已关闭 1 项/);
+  assert.match(rules(), /目录固定项 · 固定生效.*目录双侧.*目录提供的比较标签.*邻值开启说明/);
+  assert.match(rules(), /目录默认 · 稳定契约关闭说明/);
+  h.input("ut-policy-template", "example", "change");
+  assert.match(rules(), /目录单侧 · 单侧模式说明/);
+  assert.match(rules(), /邻值关闭说明.*复合条件开启说明/);
+  h.input("ut-m-test_policy-relational_adjacent", "none", "change");
+  h.input("ut-m-test_policy-c1", false, "change");
+  h.input("ut-m-execution_contract-" + executionField, true, "change");
+  assert.match(rules(), /目录关闭 · 关闭模式说明.*复合条件关闭说明.*稳定契约开启说明/);
+  h.input("ut-m-test_policy-mcdc", true, "change");
+  assert.match(rules(), /原子条件 · 已启用/);
+  await h.import(JSON.stringify({ ...manifest(), test_policy: { ...policy(), boundary_adjacent: false } }));
+  assert.match(rules(), /目录关闭 · 关闭模式说明.*邻值关闭说明/);
+  h.input("ut-manifest-json", "{");
+  assert.match(status(), /清单 JSON 无效/);
+  assert.match(rules(), /读取稳定 · 未知/);
+  h.input("ut-manifest-json", JSON.stringify({ test_policy: { version: "2", relational_adjacent: "future-mode" } }));
+  assert.match(rules(), /邻值 · 未知.*future-mode/);
+  assert.match(rules(), /原子条件 · 未知.*未记录/);
+  h.emit("ut-config-reset", "click");
+  assert.match(rules(), /目录双侧 · 双侧模式说明.*邻值开启说明/);
+});
+
+test("a bridge without a rules catalog displays an explicit empty state", async () => {
+  const h = harness();
+  await settle();
+  assert.equal(h.get("ut-rule-catalog-status").textContent, "当前 ut-agent 未下发底层规则目录");
+  assert.equal(h.get("ut-rule-catalog").children.length, 0);
+  const html = fs.readFileSync(path.join(base, "app/templates/lanmatrix/ut_binding.html"), "utf8");
+  assert.match(html, /<details class="ut-rules">\s*<summary>当前生效的底层用例规则\s*<span id="ut-rule-catalog-status" aria-live="polite"/);
+});
+
 test("specialized imported settings survive checkbox edits without form duplicates", async () => {
   const imported = { ...manifest(), build: { profile: "default", config: "release" },
     winams: { profile: "custom", stub_memory_limit_bytes: 32768, stub_memory_headroom_ratio: 0.25 },

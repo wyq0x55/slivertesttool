@@ -20,13 +20,14 @@ const UT_TASKS_JS = "app/static/js/lanmatrix/ut_tasks.js";
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const TH = /<th\b[^>]*>/g;
 
-// The four header-building sites. Each marker is unique in both the source and
+// Each marker is unique in both the source and
 // the generated file, and the slice ends at the site's `</thead>`.
 const SITES = [
   { name: "stub rounds", marker: 'ut-issue-table"><thead><tr>', headers: 4 },
   { name: "stage timing", marker: 'aria-label="步骤用时"><thead><tr>', headers: 4 },
   { name: "line coverage", marker: 'class="ut-cov-lines"', headers: 6 },
   { name: "detail keys", marker: "'\"><thead><tr>' + keys.map", headers: 1 },
+  { name: "rule summary", marker: '<table><caption id="ut-rule-summary-caption">', headers: 3 },
 ];
 
 function headerTags(source) {
@@ -38,7 +39,7 @@ function missingScope(source) {
 }
 
 function missingAnyScope(source) {
-  return headerTags(source).filter((tag) => !/\bscope="(?:col|row)"/.test(tag));
+  return headerTags(source).filter((tag) => !/\bscope="(?:col|row|rowgroup)"/.test(tag));
 }
 
 function siteSlice(source, marker) {
@@ -139,11 +140,11 @@ test("steps_editor.js: no header cell is both silent and unnamed", () => {
   }
 });
 
-test("ut_tasks.ts: all four runtime header sites declare column scope", () => {
+test("ut_tasks.ts: runtime header sites declare column scope", () => {
   const source = read(UT_TASKS_TS);
   assert.deepEqual(missingAnyScope(source), [],
     `ut_tasks.ts headers without scope: ${missingAnyScope(source).join(", ")}`);
-  assert.equal(headerTags(source).length, 16, "ut_tasks.ts header-cell count changed; update the scope audit");
+  assert.equal(headerTags(source).length, 22, "ut_tasks.ts header-cell count changed; update the scope audit");
 
   for (const site of SITES) {
     const slice = siteSlice(source, site.marker);
@@ -161,7 +162,7 @@ test("generated ut_tasks.js matches the TypeScript header sites", () => {
   // A stale build leaves bare `<th>` in the shipped file.
   assert.deepEqual(missingAnyScope(source), [],
     `generated ut_tasks.js headers without scope (stale build?): ${missingAnyScope(source).join(", ")}`);
-  assert.equal(headerTags(source).length, 16, "generated header-cell count changed; rebuild and re-audit");
+  assert.equal(headerTags(source).length, 22, "generated header-cell count changed; rebuild and re-audit");
 
   for (const site of SITES) {
     const built = siteSlice(source, site.marker);

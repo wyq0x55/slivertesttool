@@ -141,7 +141,7 @@ class UtBatch(db.Model):
 
     def to_dict(self) -> dict:
         snapshot = self.constraints or {}
-        keys = {"coverage_policy", "test_rules_ref", "effective_test_policy", "test_policy",
+        keys = {"coverage_policy", "test_rules_ref", "test_rules", "effective_test_policy", "test_policy",
                 "test_policy_sha256"}
         return {
             "id": self.id,

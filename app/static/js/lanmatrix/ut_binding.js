@@ -33,6 +33,7 @@
   var choices = null;
   var suggestion = null;
   var policyTemplates = [];
+  var rulePreviewKey = "";
   function $(id) { return document.getElementById(id); }
   function field(path) { return $("ut-m-" + path.replace(".", "-")); }
   function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -106,6 +107,91 @@
     $("ut-draft-state").classList.toggle("is-saved", loaded && !dirty && LMUt.can("configure"));
     $("ut-config-reset").disabled = busy || !LMUt.can("configure") || !dirty;
     $("ut-manifest-validation").textContent = "";
+    renderRuleCatalog();
+  }
+  function ruleActivation(activation, policy, execution, defaults) {
+    var unknown = ["未知", "未记录"];
+    if (!object(activation)) return unknown;
+    if (activation.kind === "always") return ["固定生效", ""];
+    function policyValue(key) {
+      if (object(policy) && (policy.version === "1" || policy.version === "2"))
+        return effectivePolicyValue(policy, key);
+    }
+    var value, source = "";
+    switch (activation.kind) {
+      case "test_policy_bool":
+        value = policyValue(activation.field);
+        break;
+      case "test_policy_any_bool":
+        if (!Array.isArray(activation.fields) || !activation.fields.length) return unknown;
+        var values = activation.fields.map(policyValue);
+        value = values.includes(true) ? true : values.every(function (item) { return item === false; }) ? false : undefined;
+        break;
+      case "test_policy_enum":
+        var mode = policyValue(activation.field);
+        var selected = own(activation.modes, mode) && activation.modes[mode];
+        if (!object(selected) || typeof selected.active !== "boolean")
+          return ["未知", typeof mode === "string" ? mode : "未记录"];
+        return [selected.active ? "已启用" : "已关闭", [selected.label, selected.summary].filter(Boolean).join(" · ")];
+      case "execution_contract_bool":
+        if (object(execution) && execution.version === "1" && own(execution, activation.field))
+          value = execution[activation.field];
+        else if (execution === undefined || (object(execution) && execution.version === "1")) {
+          value = own(defaults, activation.field) ? defaults[activation.field] : undefined;
+          if (typeof value === "boolean") source = "目录默认 · ";
+        }
+        break;
+    }
+    return typeof value === "boolean"
+      ? [value ? "已启用" : "已关闭", source + ((value ? activation.when_enabled : activation.when_disabled) || "")]
+      : unknown;
+  }
+  function renderRuleCatalog() {
+    if (!loaded) return;
+    var catalog = choices && choices.universal_test_rules_catalog;
+    var validJson = $("ut-manifest-json").value === rawSnapshot;
+    var policy = validJson ? draft.test_policy : undefined;
+    var execution = validJson ? draft.execution_contract : undefined;
+    var key = JSON.stringify({ choices: !!choices, validJson, policy, execution });
+    if (key === rulePreviewKey) return;
+    rulePreviewKey = key;
+    var status = $("ut-rule-catalog-status"), list = $("ut-rule-catalog");
+    var summary = "无法读取底层规则目录";
+    list.replaceChildren();
+    if (choices && !own(choices, "universal_test_rules_catalog")) {
+      summary = "当前 ut-agent 未下发底层规则目录";
+    } else if (object(catalog) && catalog.contract === "ut-agent.universal-test-rules-catalog/1" && Array.isArray(catalog.rules)) {
+      var counts = { "固定生效": 0, "已启用": 0, "已关闭": 0, "未知": 0 };
+      function append(parent, tag, text) {
+        var node = document.createElement(tag);
+        node.textContent = text;
+        parent.appendChild(node);
+        return node;
+      }
+      catalog.rules.filter(object).forEach(function (rule) {
+        var section = own(catalog.policy_sections, rule.policy_section) && catalog.policy_sections[rule.policy_section];
+        var defaults = object(rule.defaults) ? rule.defaults : section;
+        var [state, detail] = ruleActivation(
+          rule.activation, policy, validJson ? execution : null, defaults);
+        counts[state] += 1;
+        var item = append(list, "div", "");
+        append(item, "dt", (rule.title || rule.id || "未记录") + " · " + state);
+        var body = append(item, "dd", "");
+        if (rule.description) append(body, "p", rule.description);
+        if (detail) append(body, "p", detail);
+        var label = own(catalog.rule_id_labels, rule.rule_id) && catalog.rule_id_labels[rule.rule_id];
+        var facts = [rule.policy_section, rule.role, rule.rule_id, label]
+          .concat(Array.isArray(rule.obligation_kinds) ? rule.obligation_kinds : []).filter(Boolean);
+        if (facts.length) append(body, "code", facts.join(" · "));
+        if (object(defaults)) append(body, "p", "目录默认 " + JSON.stringify(defaults));
+      });
+      summary = [catalog.rules_ref || "规则版本未记录"].concat(
+        Object.keys(counts).filter(function (state) { return state !== "未知" || counts[state]; })
+          .map(function (state) { return state + " " + counts[state] + " 项"; })
+      ).join(" · ");
+      if (!validJson) summary += " · 清单 JSON 无效，待确认开关未记录";
+    }
+    if (status.textContent !== summary) status.textContent = summary;
   }
   function clearError() {
     $("ut-binding-error").hidden = true;
