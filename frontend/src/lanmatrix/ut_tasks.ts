@@ -1948,7 +1948,8 @@ export interface UtJobItem {
 
   function issueHtml(i, a, completeness, route) {
     var sev = SEVERITY[i.severity] || ["notask", i.severity || "—"];
-    var locate = i.code === "ORACLE_MISMATCH" && a.has_csv
+    var locate = window.LMTestCsv?.isCellIssue(i.code) && a.has_csv
+      && Array.isArray(i.detail) && i.detail.some((detail: { row?: number } | null) => Number.isInteger(detail?.row))
       ? '<button class="btn small ghost" type="button" data-sheet="' + a.id + '">在表格中定位</button>' : "";
     var key = PAGED_KEY[i.code] || null;
     var list = key && Array.isArray(completeness[key]) ? completeness[key] : i.detail;
@@ -2100,7 +2101,10 @@ export interface UtJobItem {
       return;
     }
     var projection = window.LMTestCsv.branchPreview(model, edit || relevantTokens ? null : preview.branch_input_mapping);
-    var doc = window.LMTestCsv.toDoc(model, projection.labels);
+    var review = window.LMTestCsv.review(model, a.check);
+    var labels = edit ? projection.labels : model.rows.map((_row: unknown, index: number) =>
+      [projection.labels[index], review.labels[index]].filter(Boolean).join("\n"));
+    var doc = window.LMTestCsv.toDoc(model, labels);
     var unchanged = edit ? window.LMTestCsv.serialize(model, doc) : null;
     var branch: any[] = projection.marks;
     if (relevantTokens) {
@@ -2118,9 +2122,10 @@ export interface UtJobItem {
     window.LMStepsEditor.open({ id: a.id, title: t.function || ("作业 #" + id), steps: doc }, {
       heading: "CSV · " + versionLabel(a) + (edit ? " · 人工修订" : "") +
         (relevantTokens ? " · 黄色：类型化路径对应输入列（所有现有行）；缺用例无行位置" :
-          branch.length ? " · 黄色：已证实的分支输入" : ""),
+          branch.length ? " · 黄色：已证实的分支输入" : "") +
+        (review.summary.length ? " · 校验 " + review.summary.join("、") : ""),
       layout: window.LMTestCsv.LAYOUT, readOnly: !edit, references: false,
-      marks: window.LMTestCsv.marks(model, a.check).concat(branch),
+      marks: branch.concat(review.marks),
       saveLabel: "提交修订并执行", closeOnSave: true,
       onSave: edit ? function (_json, doc) {
         var csv = window.LMTestCsv.serialize(model, doc);

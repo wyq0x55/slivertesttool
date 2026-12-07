@@ -75,6 +75,28 @@ test("disputed expected values map to their output cell", () => {
   assert.deepEqual(plain(marks), [{ step: 1, kind: "expected", index: 0, color: "#f9c9c9" }]);
 });
 
+test("candidate diagnostics use data-row and side-local column ordinals", () => {
+  const model = T.parse("mod,f,t,2,1\r\n#COMMENT,state,flag,state\r\n;$L$,TRUE\r\n,0x1,,255\r\n");
+  const check = { rows: 1, issues: [
+    { code: "MISSING_INPUT", detail: [{ row: 0, column: "flag", side: "input", column_index: 1 },
+                                       { column: "prior", reason: "missing_column" }] },
+    { code: "MIXED_RADIX", detail: [{ row: 0, column: "state", side: "input", column_index: 0, actual: "0x1" }] },
+    { code: "INPUT_OUT_OF_RANGE", detail: [{ row: 0, column: "state", side: "input", column_index: 0, actual: "0x1" }] },
+    { code: "OUTPUT_OUT_OF_RANGE", detail: [{ row: 0, column: "state", side: "output", column_index: 0, actual: "255" },
+                                            { row: 0, column: "state", side: "output", column_index: 0, actual: "stale" }] },
+  ] };
+  const review = plain(T.review(model, check));
+  assert.deepEqual(review.marks, [
+    { step: 0, kind: "input", index: 0, color: "#e7d9ff" },
+    { step: 0, kind: "input", index: 1, color: "#f9c9c9" },
+    { step: 0, kind: "input", index: 0, color: "#f9c9c9" },
+    { step: 0, kind: "expected", index: 0, color: "#f9c9c9" },
+  ]);
+  assert.match(T.toDoc(model, review.labels).steps[0].purpose, /漏输入 · flag[\s\S]+期望值越界 · state/);
+  assert.ok(review.summary.includes("漏输入列 prior"));
+  assert.equal(T.marks(model, { ...check, rows: 2 }).length, 0);
+});
+
 test("text without a #COMMENT header is not a TestCsv", () => {
   assert.equal(T.parse("just,some\r\ncsv\r\n"), null);
 });

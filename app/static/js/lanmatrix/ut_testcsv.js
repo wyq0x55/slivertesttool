@@ -27,11 +27,11 @@
   // CSS colour; its dark mode inverts explicit colours itself, so one concrete
   // light hex serves both themes. The literals are the fallback for a page
   // without the stylesheet and for unit tests, which run without a DOM.
-  var MARK_FALLBACK = { mismatch: "#f9c9c9", branch: "#fff0b3" };
+  var MARK_FALLBACK = { mismatch: "#f9c9c9", branch: "#fff0b3", radix: "#e7d9ff" };
   var BRANCH_MAPPING = "ut-agent.branch-input-mapping/1";
 
   function markColors() {
-    var colors = { mismatch: MARK_FALLBACK.mismatch, branch: MARK_FALLBACK.branch };
+    var colors = { ...MARK_FALLBACK };
     try {
       var doc = window.document;
       if (!doc || !doc.documentElement || typeof window.getComputedStyle !== "function") return colors;
@@ -203,24 +203,57 @@
     });
   }
 
-  /* Cells the checker disputes (ORACLE_MISMATCH: 0-based data row + output column). */
-  function marks(model, check) {
+  var REVIEW_LABELS = {
+    MIXED_RADIX: "进制混用",
+    MISSING_INPUT: "漏输入",
+    INPUT_OUT_OF_RANGE: "输入越界",
+    OUTPUT_OUT_OF_RANGE: "期望值越界",
+  };
+
+  function isCellIssue(code) {
+    return code === "ORACLE_MISMATCH" || Object.prototype.hasOwnProperty.call(REVIEW_LABELS, code);
+  }
+
+  function review(model, check) {
     var outputs = model.columns.slice(model.ni, model.ni + model.no);
-    var mismatchColor = markColors().mismatch;
-    var found = [];
+    var colors = markColors(), found = [], labels = [], summary = new Set();
     ((check && check.issues) || []).forEach(function (issue) {
-      if (issue.code !== "ORACLE_MISMATCH" || !Array.isArray(issue.detail)) return;
+      if (!isCellIssue(issue.code) || !Array.isArray(issue.detail)) return;
+      var label = REVIEW_LABELS[issue.code];
+      if (label && check.rows != null && check.rows !== model.rows.length) return;
       issue.detail.forEach(function (d) {
-        var index = d ? outputs.indexOf(d.column) : -1;
-        if (index >= 0 && typeof d.row === "number") {
-          found.push({ step: d.row, kind: "expected", index: index, color: mismatchColor });
+        if (!d || typeof d.column !== "string") return;
+        if (issue.code === "MISSING_INPUT" && d.reason === "missing_column") {
+          summary.add("漏输入列 " + d.column);
+          return;
         }
+        if (!Number.isInteger(d.row) || d.row < 0 || d.row >= model.rows.length) return;
+        var input = d.side === "input";
+        var columns = input ? model.columns.slice(0, model.ni) : outputs;
+        var index = label && Number.isInteger(d.column_index) ? d.column_index : columns.indexOf(d.column);
+        if (index < 0 || columns[index] !== d.column) return;
+        if (label) {
+          var cell = model.rows[d.row].fields[index + (input ? 0 : model.ni)];
+          if (typeof cell !== "string" || (typeof d.actual === "string" && cell.trim() !== d.actual) ||
+              (issue.code === "MISSING_INPUT" && cell.trim())) return;
+          var note = label + " · " + d.column;
+          (labels[d.row] ||= new Set()).add(note);
+          summary.add(label);
+        }
+        var color = issue.code === "MIXED_RADIX" ? colors.radix : colors.mismatch;
+        found.push({ step: d.row, kind: input ? "input" : "expected", index: index, color: color });
       });
     });
-    return found;
+    found.sort(function (a, b) { return Number(a.color === colors.mismatch) - Number(b.color === colors.mismatch); });
+    return { marks: found, labels: labels.map(function (notes) { return Array.from(notes).join("\n"); }),
+             summary: Array.from(summary) };
+  }
+
+  function marks(model, check) {
+    return review(model, check).marks;
   }
 
   window.LMTestCsv = { LAYOUT: LAYOUT, parse: parse, toDoc: toDoc, serialize: serialize,
                        marks: marks, branchPreview: branchPreview, shortName: shortName,
-                       markColors: markColors };
+                       markColors: markColors, review: review, isCellIssue: isCellIssue };
 })(window);

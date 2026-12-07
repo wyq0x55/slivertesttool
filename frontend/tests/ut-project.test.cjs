@@ -1138,6 +1138,22 @@ test("normal preview highlights only hash-bound branch input cells without extra
   assert.equal(sheet.item.steps.steps[1].purpose, "");
 });
 
+test("candidate drawer shows diagnostics from a rejected revision", async () => {
+  const h = harness(), value = job(20);
+  value.attempts[0].check = { rows: 1, verdict: "BLOCKED", issues: [
+    { code: "MISSING_INPUT", severity: "error", detail: [
+      { row: 0, column: "a.c/x", column_index: 0, side: "input", reason: "empty_input" }] },
+  ] };
+  await ready(h, value);
+  h.pin(10, "view");
+  h.previews[0].resolve({ text: "mod,a.c/f,f,1,1\r\n#COMMENT,a.c/x,a.c/f@@\r\n,,0\r\n" });
+  await settle();
+  const sheet = h.sheets[0];
+  assert.match(sheet.opts.heading, /漏输入/);
+  assert.equal(sheet.item.steps.steps[0].purpose, "漏输入 · a.c/x");
+  assert.deepEqual(Array.from(sheet.opts.marks, m => [m.step, m.kind, m.index]), [[0, "input", 0]]);
+});
+
 test("delayed diagnostic download stays tied to selected historical version and includes rows", async () => {
   const h = harness(), value = job(20);
   value.attempts[0].csv_sha256 = "historical";

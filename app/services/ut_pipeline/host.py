@@ -106,12 +106,16 @@ def execute(*, bridge, ir_json, intents, reference, candidate, out: Path, config
         latest["stub_generation"] = copy.deepcopy(metadata)
         persist(copy.deepcopy(latest))
 
-    def blocked(reason, code="HOST_UNSUPPORTED"):
+    def blocked(reason, code="HOST_UNSUPPORTED", *, cell_review=None):
         latest.update(reason=reason)
         check = {"verdict": "BLOCKED", "executed": False, "repairable": False,
                  "evidence_source": "HOST_EXECUTION", "counts_as_target_evidence": False,
                  "delivery_validated": False, "issues": [
                      {"code": code, "severity": "error", "repairable": False, "message": reason}]}
+        if cell_review:
+            for key in ("rows", "input_ranges", "candidate_sha256"):
+                check[key] = cell_review[key]
+            check["issues"].extend(cell_review["issues"])
         _write_json(out / "execution.json", latest)
         _write_json(out / "check.json", check)
         save()
@@ -150,7 +154,9 @@ def execute(*, bridge, ir_json, intents, reference, candidate, out: Path, config
     metadata["prepared"] = prepared
     save()
     if prepared.get("status") != "READY":
-        return blocked(prepared.get("reason") or "Host preparation is unsupported")
+        return blocked(prepared.get("reason") or "Host preparation is unsupported",
+                       prepared.get("reason_code") or "HOST_UNSUPPORTED",
+                       cell_review=prepared.get("cell_review"))
     if type(prepared.get("stub_count")) is not int or prepared["stub_count"] < 0:
         raise BridgeError("host-prepare returned no valid stub_count")
     if prepared["stub_count"] == 0:
