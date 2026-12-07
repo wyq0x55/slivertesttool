@@ -1817,7 +1817,7 @@
         });
       }
       window2.LMStepsEditor.open({ id: a.id, title: t.function || "作业 #" + id, steps: doc }, {
-        heading: "CSV · " + versionLabel(a) + (edit ? " · 人工修订" : "") + (relevantTokens ? " · 黄色：类型化路径对应输入列（所有现有行）；缺用例无行位置" : branch.length ? " · 黄色：已证实的分支输入，来源见各行说明" : projection.labels.length ? " · 分支输入来源见各行说明" : ""),
+        heading: "CSV · " + versionLabel(a) + (edit ? " · 人工修订" : "") + (relevantTokens ? " · 黄色：类型化路径对应输入列（所有现有行）；缺用例无行位置" : branch.length ? " · 黄色：已证实的分支输入" : ""),
         layout: window2.LMTestCsv.LAYOUT,
         readOnly: !edit,
         references: false,

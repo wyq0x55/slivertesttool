@@ -167,29 +167,15 @@
     var branchColor = markColors().branch;
     mapping.rows.forEach(function (row, step) {
       if (!row) return;
-      if (row.status === "NO_INPUT") {
-        var names = row.operands.map(function (operand) { return operand.name; }).filter(Boolean);
-        preview.labels[step] = "分支输入 · " + row.condition + " · 当前视点无可标记输入" +
-          (names.length ? "（" + names.join("、") + "）" : "");
-        return;
-      }
+      if (row.status === "NO_INPUT") return;
       var columns = new Set();
-      var sources = [], unresolved = [];
       row.operands.forEach(function (operand) {
-        if (operand.status === "UNKNOWN" && operand.name) unresolved.push(operand.name);
         if (operand.status !== "PROVEN") return;
         operand.input_columns.forEach(function (index) { columns.add(index - 1); });
-        sources.push(operand.name + " → " + operand.input_columns.map(function (index) {
-          return mapping.columns[index - 1];
-        }).join("、"));
       });
       columns.forEach(function (index) {
         preview.marks.push({ step: step, kind: "input", index: index, color: branchColor });
       });
-      if (row.status === "PARTIAL" || row.status === "UNKNOWN") {
-        sources.push("输入来源待确认" + (unresolved.length ? "（" + unresolved.join("、") + "）" : ""));
-      }
-      preview.labels[step] = "分支输入 · " + row.condition + " · " + sources.join("；");
     });
     return preview;
   }

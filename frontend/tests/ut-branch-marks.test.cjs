@@ -34,7 +34,7 @@ function mapping(rows) {
   return { contract: "ut-agent.branch-input-mapping/1", columns: COLUMNS, rows };
 }
 
-test("typed metadata marks exactly the projected input cells and labels the condition", () => {
+test("typed metadata marks only the projected input cells without adding comment rows", () => {
   const T = lib();
   const model = T.parse(CSV);
   const preview = T.branchPreview(model, mapping([
@@ -47,21 +47,24 @@ test("typed metadata marks exactly the projected input cells and labels the cond
   ]));
   assert.deepEqual(cellsByStep(preview.marks), { 0: [1], 1: [3, 4] });
   assert.ok(preview.marks.every((m) => m.kind === "input" && m.color === "#fff0b3"));
-  assert.match(preview.labels[0], /cu1_valid.*local → cu1_valid/);
-  assert.match(preview.labels[1], /xs\[1\]\.mode.*other/);
-  assert.equal(preview.labels[2], undefined);
+  assert.equal(preview.labels.length, 0);
+  const doc = T.toDoc(model, preview.labels);
+  assert.equal(doc.steps[0].purpose, "if ( ((u1)1) == cu1_valid )\nTRUE");
+  assert.equal(doc.steps[1].purpose, "FALSE");
 });
 
-test("partial evidence highlights only proven columns and names unresolved input", () => {
+test("partial evidence highlights only proven columns without adding branch-input labels", () => {
   const T = lib();
-  const preview = T.branchPreview(T.parse(CSV), mapping([
+  const model = T.parse(CSV);
+  const preview = T.branchPreview(model, mapping([
     { status: "PARTIAL", condition: "local >= threshold", operands: [
       { name: "local", condition_index: 0, status: "PROVEN", input_columns: [1, 2] },
       { name: "threshold", condition_index: 1, status: "UNKNOWN", input_columns: [] }] },
     null, null, null, null,
   ]));
   assert.deepEqual(cellsByStep(preview.marks), { 0: [0, 1] });
-  assert.match(preview.labels[0], /输入来源待确认（threshold）/);
+  assert.equal(preview.labels.length, 0);
+  assert.equal(T.toDoc(model, preview.labels).steps[1].purpose, "FALSE");
 });
 
 test("older, malformed or row-mismatched metadata is suppressed", () => {

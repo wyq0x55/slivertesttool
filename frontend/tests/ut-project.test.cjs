@@ -1113,7 +1113,7 @@ test("gap input drawer refuses different CSV headers instead of name matching", 
   assert.equal(h.sheets.length, 0);
 });
 
-test("normal preview highlights only hash-bound branch input cells and labels sources", async () => {
+test("normal preview highlights only hash-bound branch input cells without extra comment rows", async () => {
   const h = harness();
   await ready(h);
   h.pin(10, "view");
@@ -1133,9 +1133,9 @@ test("normal preview highlights only hash-bound branch input cells and labels so
   await settle();
   const sheet = h.sheets[0];
   assert.deepEqual(Array.from(sheet.opts.marks, m => [m.step, m.kind, m.index]), [[0, "input", 0], [0, "input", 1]]);
-  assert.match(sheet.opts.heading, /已证实的分支输入.*来源见各行说明/);
-  assert.match(sheet.item.steps.steps[0].purpose, /分支输入 · local >= 10 · local → a\.c\/x、a\.c\/y/);
-  assert.match(sheet.item.steps.steps[1].purpose, /分支输入 · other · 输入来源待确认（other）/);
+  assert.match(sheet.opts.heading, /黄色：已证实的分支输入$/);
+  assert.equal(sheet.item.steps.steps[0].purpose, "");
+  assert.equal(sheet.item.steps.steps[1].purpose, "");
 });
 
 test("delayed diagnostic download stays tied to selected historical version and includes rows", async () => {
