@@ -42,7 +42,7 @@ stub body, whole-project export omits its C file. The unit row stays in
 group with real stub bodies keeps its single unchanged C file. A function that
 uses no stubs may still have that group's `stub_path` when its shared group
 has real stub bodies. If no group in the project has a stub body, the ZIP
-contains only `stub-index.csv` and the manifests.
+contains only `stub-index.csv`, the manifests, and `README.txt`.
 
 Use `silver-manifest.json` to look up the exact `job_id` in `units`. In
 whole-project downloads, each unit entry includes `stub_symbols` and a
