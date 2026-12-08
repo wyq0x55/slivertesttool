@@ -31,8 +31,14 @@ _STUB = "AMSTB_SrcFile.c"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _STUB_SEPARATOR = "/*--------------------------------- stub function --------------------------------*/"
 _STUB_PRELUDE_COMMENT = "/* WinAMS 参考工程的公共类型头；项目头路径由编译命令提供。 */"
-_EMPTY_CANONICAL_STUB = re.compile(
-    r"\A(?:"
+_STUB_ALIAS_HEADER = "/* ARM GCC link aliases: original call -> AMSTB symbol */"
+_STUB_FOOTER = (
+    "#ifdef __cplusplus",
+    "}",
+    "#endif",
+    "#endif /* WINAMS_STUB */",
+)
+_FULL_PRELUDE_PATTERN = (
     r"#define WINAMS_STUB\n"
     r"#ifdef WINAMS_STUB\n"
     r"#ifdef __cplusplus\n"
@@ -42,20 +48,30 @@ _EMPTY_CANONICAL_STUB = re.compile(
     rf"(?:{re.escape(_STUB_PRELUDE_COMMENT)}\n+)?"
     r'(?:#include[ \t]+(?:"[^"\n]+"|<[^>\n]+>)\n)*'
     r"\n*"
-    rf"{re.escape(_STUB_SEPARATOR)}\n+"
+)
+_MINIMAL_PRELUDE_PATTERN = r"#define CALL_MAX[ \t]+[1-9]\d*\n+"
+_FULL_PRELUDE = re.compile(rf"\A{_FULL_PRELUDE_PATTERN}")
+_MINIMAL_PRELUDE = re.compile(rf"\A{_MINIMAL_PRELUDE_PATTERN}")
+_EMPTY_CANONICAL_STUB = re.compile(
+    rf"\A(?:{_FULL_PRELUDE_PATTERN}{re.escape(_STUB_SEPARATOR)}\n+"
     r"#ifdef __cplusplus\n"
     r"\}\n"
     r"#endif\n"
     r"#endif /\* WINAMS_STUB \*/\n*"
-    r"|"
-    r"#define CALL_MAX[ \t]+[1-9]\d*\n+"
-    rf"{re.escape(_STUB_SEPARATOR)}\n*"
+    rf"|{_MINIMAL_PRELUDE_PATTERN}{re.escape(_STUB_SEPARATOR)}\n*"
     r")\Z"
 )
-_STUB_ANNOTATION = re.compile(
-    r"^/\* WINAMS_STUB\[[^:\r\n]+:[^:\r\n]+:(AMSTB_[A-Za-z0-9_]+):inout:::counter<[^>\r\n]+>\] \*/$",
-    re.MULTILINE,
+_STUB_MARKER = re.compile(
+    r"\A/\* WINAMS_STUB\[[^:\r\n]+:(?P<raw>[^\r\n]+):(?P<symbol>AMSTB_(?P<ident>\w+))"
+    r":inout:::counter<CALLCNT_(?P=ident)>\] \*/\Z"
 )
+_STUB_RETURN_TYPE = re.compile(r"\A\S[^\r\n()]*?(?:[ \t]+|\*[ \t]*)\Z")
+_STUB_DECL_HEAD = re.compile(r"\A\S[^\r\n()]*?(?:[ \t]+|\*[ \t]*)(AMSTB_\w+)\Z")
+_STUB_DECL_SUFFIX = re.compile(r"(?:[ \t]+__attribute__\(\(used\)\))?;\Z")
+_STUB_ALIAS_SUFFIX = re.compile(
+    r'[ \t]+__attribute__\(\(alias\("(?P<symbol>AMSTB_\w+)"\),[ \t]*used\)\);\Z'
+)
+_STUB_BODY_CALL = re.compile(r"\bAMSTB_\w+[ \t]*\(")
 _README = (
     "在 silver-manifest.json 中按 job_id 查找该作业的 stub_path，"
     "只链接该路径对应的一份 AMSTB_SrcFile.c，并使用该作业原有的 TestCsv。\n"
@@ -138,14 +154,159 @@ def _is_empty_stub(data: bytes) -> bool:
     return text is not None and _is_empty_stub_text(text)
 
 
+def _has_balanced_parens(text: str) -> bool:
+    if not text.startswith("(") or not text.endswith(")"):
+        return False
+    depth = 0
+    for index, ch in enumerate(text):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0 or (depth == 0 and index < len(text) - 1):
+                return False
+    return depth == 0
+
+
+def _match_signature(prefix: str, expected_name: str | None = None) -> str | None:
+    if any(token in prefix for token in ("{", "}", ";", "/*", "*/", "//")):
+        return None
+    open_paren = prefix.find("(")
+    if open_paren <= 0 or not _has_balanced_parens(prefix[open_paren:]):
+        return None
+    head = prefix[:open_paren].rstrip(" \t")
+    if expected_name is not None:
+        if not head.endswith(expected_name):
+            return None
+        return expected_name if _STUB_RETURN_TYPE.fullmatch(head[:-len(expected_name)]) else None
+    match = _STUB_DECL_HEAD.fullmatch(head)
+    return match.group(1) if match else None
+
+
+def _parse_stub_prelude(lines: list[str]) -> tuple[bool, list[str]] | None:
+    if not any(line.strip() for line in lines):
+        return False, []
+    text = "\n".join(lines) + "\n"
+    full_match = _FULL_PRELUDE.match(text)
+    if full_match is not None:
+        has_guard, remainder = True, text[full_match.end():]
+    else:
+        minimal_match = _MINIMAL_PRELUDE.match(text)
+        if minimal_match is None:
+            return None
+        has_guard, remainder = False, text[minimal_match.end():]
+    declared: list[str] = []
+    seen: set[str] = set()
+    for line in remainder.split("\n"):
+        if not line.strip():
+            continue
+        suffix = _STUB_DECL_SUFFIX.search(line)
+        if suffix is None:
+            return None
+        symbol = _match_signature(line[:suffix.start()])
+        if symbol is None or symbol in seen:
+            return None
+        seen.add(symbol)
+        declared.append(symbol)
+    return has_guard, declared
+
+
+def _consume_stub_body(lines: list[str], start: int) -> int | None:
+    if start >= len(lines) or lines[start] != "{":
+        return None
+    depth = 1
+    index = start + 1
+    while index < len(lines):
+        line = lines[index]
+        if line == "}" and depth == 1:
+            return index + 1
+        if line and line[0] not in (" ", "\t"):
+            return None
+        if "WINAMS_STUB" in line or _STUB_BODY_CALL.search(line):
+            return None
+        for ch in line:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth < 1:
+                    return None
+        index += 1
+    return None
+
+
 def _stub_symbols(data: bytes) -> list[str] | None:
     text = _decode_stub_text(data)
     if text is None:
         return None
     if _is_empty_stub_text(text):
         return []
-    symbols = list(dict.fromkeys(_STUB_ANNOTATION.findall(text)))
-    return symbols or None
+    lines = text.split("\n")
+    separators = [index for index, line in enumerate(lines) if line == _STUB_SEPARATOR]
+    if len(separators) != 1:
+        return None
+    prelude = _parse_stub_prelude(lines[:separators[0]])
+    if prelude is None:
+        return None
+    has_guard, declared = prelude
+    rest = lines[separators[0] + 1:]
+    index, total = 0, len(rest)
+    symbols: list[str] = []
+    defined_callees: dict[str, str] = {}
+    while index < total:
+        while index < total and not rest[index].strip():
+            index += 1
+        if index >= total:
+            break
+        marker_line = rest[index]
+        marker = _STUB_MARKER.fullmatch(marker_line)
+        if marker is None:
+            break
+        if marker_line.count("/*") != 1 or marker_line.count("*/") != 1:
+            return None
+        raw_callee, symbol = marker.group("raw"), marker.group("symbol")
+        if symbol in defined_callees:
+            return None
+        index += 1
+        if index < total and rest[index] == f"/*    {raw_callee} => Stub */":
+            index += 1
+        if index >= total or _match_signature(rest[index], expected_name=symbol) is None:
+            return None
+        next_index = _consume_stub_body(rest, index + 1)
+        if next_index is None:
+            return None
+        symbols.append(symbol)
+        defined_callees[symbol] = raw_callee
+        index = next_index
+    if not symbols or not set(declared).issubset(defined_callees):
+        return None
+    while index < total and not rest[index].strip():
+        index += 1
+    if index < total and rest[index] == _STUB_ALIAS_HEADER:
+        index += 1
+        seen_aliases: set[str] = set()
+        while index < total:
+            line = rest[index]
+            suffix = _STUB_ALIAS_SUFFIX.search(line)
+            if suffix is None:
+                break
+            symbol = suffix.group("symbol")
+            raw_callee = defined_callees.get(symbol)
+            if (raw_callee is None or symbol in seen_aliases
+                    or _match_signature(line[:suffix.start()], expected_name=raw_callee) is None):
+                return None
+            seen_aliases.add(symbol)
+            index += 1
+        if not seen_aliases:
+            return None
+    while index < total and not rest[index].strip():
+        index += 1
+    while total > index and not rest[total - 1].strip():
+        total -= 1
+    expected_footer = list(_STUB_FOOTER) if has_guard else []
+    if rest[index:total] != expected_footer:
+        return None
+    return symbols
 
 
 def _read_unit_stub(root: Path, receipt: dict) -> bytes:
