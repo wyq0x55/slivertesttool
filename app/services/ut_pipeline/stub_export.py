@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import json
@@ -25,13 +26,52 @@ from .generated_unit import read_receipt
 MAX_JOBS = 100
 _BRIDGE_ARGUMENT_LIMIT = 24_000
 _MANIFEST = "stub-export.json"
+_INDEX_CSV = "stub-index.csv"
 _STUB = "AMSTB_SrcFile.c"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_STUB_SEPARATOR = "/*--------------------------------- stub function --------------------------------*/"
+_STUB_PRELUDE_COMMENT = "/* WinAMS 参考工程的公共类型头；项目头路径由编译命令提供。 */"
+_EMPTY_CANONICAL_STUB = re.compile(
+    r"\A(?:"
+    r"#define WINAMS_STUB\n"
+    r"#ifdef WINAMS_STUB\n"
+    r"#ifdef __cplusplus\n"
+    r'extern "C" \{\n'
+    r"#endif\n+"
+    r"#define CALL_MAX[ \t]+[1-9]\d*\n+"
+    rf"(?:{re.escape(_STUB_PRELUDE_COMMENT)}\n+)?"
+    r'(?:#include[ \t]+(?:"[^"\n]+"|<[^>\n]+>)\n)*'
+    r"\n*"
+    rf"{re.escape(_STUB_SEPARATOR)}\n+"
+    r"#ifdef __cplusplus\n"
+    r"\}\n"
+    r"#endif\n"
+    r"#endif /\* WINAMS_STUB \*/\n*"
+    r"|"
+    r"#define CALL_MAX[ \t]+[1-9]\d*\n+"
+    rf"{re.escape(_STUB_SEPARATOR)}\n*"
+    r")\Z"
+)
+_STUB_ANNOTATION = re.compile(
+    r"^/\* WINAMS_STUB\[[^:\r\n]+:[^:\r\n]+:(AMSTB_[A-Za-z0-9_]+):inout:::counter<[^>\r\n]+>\] \*/$",
+    re.MULTILINE,
+)
 _README = (
     "在 silver-manifest.json 中按 job_id 查找该作业的 stub_path，"
     "只链接该路径对应的一份 AMSTB_SrcFile.c，并使用该作业原有的 TestCsv。\n"
     "多个作业可以共用一组 STUB。不要把不同组的文件或整个导出目录加入同一次链接。\n"
     "拆批导出时，part-NNNN 中的清单保留 ut-agent 原始输出，实际 ZIP 路径以 silver-manifest.json 为准。\n"
+    "导出不代表 WinAMS 编译成功或目标机验收通过。\n"
+)
+_PROJECT_README = (
+    "在 stub-index.csv 或 silver-manifest.json 中按函数 / job_id 查找该作业的 stub_path 与 stub_symbols，"
+    "只链接该路径对应的一份 AMSTB_SrcFile.c，并使用该作业原有的 TestCsv。\n"
+    "多个作业可以共用一组 STUB。不要把不同组的文件或整个导出目录加入同一次链接。\n"
+    "若 stub_path 为空（JSON 中为 null），表示经校验的 STUB 组不含任何 stub 定义，ZIP 中已省略该空 C 文件，无需链接 STUB。\n"
+    "若 stub_symbols 为空（JSON 中为 []，CSV 中为空白），表示该被测函数自身不使用任何 AMSTB_* 符号；"
+    "当它与同组其他函数共用非空冻结组时，仍会保留经校验的共享 stub_path。\n"
+    "若 stub_symbols 为 unknown（JSON 中为 null），表示非空历史或非标准 C 文件已保守保留，无法从规范标注确定符号列表。\n"
+    "stub-export.json（拆批导出时为 part-NNNN/stub-export.json）保留 ut-agent 原始输出，实际 ZIP 路径以 silver-manifest.json 与 stub-index.csv 为准。\n"
     "导出不代表 WinAMS 编译成功或目标机验收通过。\n"
 )
 
@@ -80,6 +120,57 @@ def _archive_path(name: str) -> str:
             or any(part in ("", ".", "..") for part in name.split("/"))):
         raise ValueError(f"ZIP 路径越界或格式无效：{name!r}")
     return name
+
+
+def _decode_stub_text(data: bytes) -> str | None:
+    try:
+        return data.decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        return None
+
+
+def _is_empty_stub_text(text: str) -> bool:
+    return not text.strip() or _EMPTY_CANONICAL_STUB.fullmatch(text) is not None
+
+
+def _is_empty_stub(data: bytes) -> bool:
+    text = _decode_stub_text(data)
+    return text is not None and _is_empty_stub_text(text)
+
+
+def _stub_symbols(data: bytes) -> list[str] | None:
+    text = _decode_stub_text(data)
+    if text is None:
+        return None
+    if _is_empty_stub_text(text):
+        return []
+    symbols = list(dict.fromkeys(_STUB_ANNOTATION.findall(text)))
+    return symbols or None
+
+
+def _read_unit_stub(root: Path, receipt: dict) -> bytes:
+    artifact = receipt["artifacts"]["stub"]
+    data = _checked_path(root, Path(artifact["path"])).read_bytes()
+    if hashlib.sha256(data).hexdigest() != artifact["sha256"]:
+        raise ValueError("生成 STUB SHA-256 与回执不一致")
+    return data
+
+
+def _stub_index_csv(entries: list[dict]) -> bytes:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(["function", "source_rel", "job_id", "stub_path", "stub_symbols"])
+    for entry in entries:
+        symbols = entry["stub_symbols"]
+        symbol_cell = "unknown" if symbols is None else ";".join(symbols)
+        writer.writerow([
+            entry["function"],
+            entry["source_rel"],
+            entry["job_id"],
+            entry["stub_path"] or "",
+            symbol_cell,
+        ])
+    return buffer.getvalue().encode("utf-8-sig")
 
 
 def _stub_binding(root: Path, receipt: dict) -> tuple[str, str]:
@@ -277,10 +368,14 @@ def build_archive(project_id: int, job_ids: list[int], actor_id: int,
             batch_dir = workspace / "ut" / f"p{project_id}" / f"b{job.batch_id}"
             try:
                 path, receipt = _job_receipt(workspace, batch_dir, job, batches[job.batch_id])
-                entries.append(_silver_entry(
+                root = batch_dir / "generation"
+                entry = _silver_entry(
                     job, receipt, attempts.get((job.id, job.current_attempt_id)),
                     baseline_shas.get((job.id, job.reference_csv)),
-                    _stub_binding(batch_dir / "generation", receipt)))
+                    _stub_binding(root, receipt))
+                if project_scope:
+                    entry["stub_symbols"] = _stub_symbols(_read_unit_stub(root, receipt))
+                entries.append(entry)
             except (OSError, TypeError, ValueError, RuntimeError) as exc:
                 raise ServiceError(f"作业 #{job.id} 的生成回执校验失败：{exc}",
                                    code="INTEGRITY_ERROR") from exc
@@ -302,18 +397,28 @@ def build_archive(project_id: int, job_ids: list[int], actor_id: int,
                 archive.writestr(prefix + _MANIFEST, manifest_bytes)
                 if prefix:
                     parts.append({"manifest": prefix + _MANIFEST, "job_ids": job_ids[chunk]})
+            selected_groups = (
+                {group_id: item for group_id, item in archived_groups.items()
+                 if not _is_empty_stub(item[1])}
+                if project_scope else archived_groups
+            )
             groups = []
             group_paths = {}
-            for group_id, (metadata, content) in archived_groups.items():
-                name = _STUB if len(archived_groups) == 1 else f"groups/{group_id}/{_STUB}"
+            for group_id, (metadata, content) in selected_groups.items():
+                name = _STUB if len(selected_groups) == 1 else f"groups/{group_id}/{_STUB}"
                 archive.writestr(name, content)
                 group_paths[group_id] = name
                 groups.append({**metadata, "stub_path": name})
             for entry in entries:
-                entry["stub_path"] = group_paths[entry["group_id"]]
+                entry["stub_path"] = (
+                    group_paths.get(entry["group_id"]) if project_scope
+                    else group_paths[entry["group_id"]]
+                )
             manifest = {"units": entries, "groups": groups, **({"parts": parts} if parts else {})}
+            if project_scope:
+                archive.writestr(_INDEX_CSV, _stub_index_csv(entries))
             archive.writestr("silver-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-            archive.writestr("README.txt", _README)
+            archive.writestr("README.txt", _PROJECT_README if project_scope else _README)
         data = buffer.getvalue()
     except BridgeError as exc:
         raise ServiceError(f"ut-agent 导出 STUB 失败：{exc}", code="STUB_BRIDGE_ERROR") from exc
