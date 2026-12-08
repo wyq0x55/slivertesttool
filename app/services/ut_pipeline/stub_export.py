@@ -65,8 +65,8 @@ _STUB_MARKER = re.compile(
     r"\A/\* WINAMS_STUB\[[^:\r\n]+:(?P<raw>[^\r\n]+):(?P<symbol>AMSTB_(?P<ident>\w+))"
     r":inout:::counter<CALLCNT_(?P=ident)>\] \*/\Z"
 )
-_STUB_RETURN_TYPE = re.compile(r"\A\S[^\r\n()]*?(?:[ \t]+|\*[ \t]*)\Z")
-_STUB_DECL_HEAD = re.compile(r"\A\S[^\r\n()]*?(?:[ \t]+|\*[ \t]*)(AMSTB_\w+)\Z")
+_STUB_RETURN_TYPE = re.compile(r"\A[^\s()][^\r\n]*?(?:[ \t]+|\*[ \t]*)\Z")
+_STUB_DECL_HEAD = re.compile(r"\A[^\s()][^\r\n]*?(?:[ \t]+|\*[ \t]*)(AMSTB_\w+)\Z")
 _STUB_DECL_SUFFIX = re.compile(r"(?:[ \t]+__attribute__\(\(used\)\))?;\Z")
 _STUB_ALIAS_SUFFIX = re.compile(
     r'[ \t]+__attribute__\(\(alias\("(?P<symbol>AMSTB_\w+)"\),[ \t]*used\)\);\Z'
@@ -154,25 +154,28 @@ def _is_empty_stub(data: bytes) -> bool:
     return text is not None and _is_empty_stub_text(text)
 
 
-def _has_balanced_parens(text: str) -> bool:
-    if not text.startswith("(") or not text.endswith(")"):
-        return False
+def _trailing_paren_start(text: str) -> int | None:
+    if not text.endswith(")"):
+        return None
     depth = 0
+    open_paren: int | None = None
     for index, ch in enumerate(text):
         if ch == "(":
+            if depth == 0:
+                open_paren = index
             depth += 1
         elif ch == ")":
             depth -= 1
-            if depth < 0 or (depth == 0 and index < len(text) - 1):
-                return False
-    return depth == 0
+            if depth < 0:
+                return None
+    return open_paren if depth == 0 and open_paren else None
 
 
 def _match_signature(prefix: str, expected_name: str | None = None) -> str | None:
     if any(token in prefix for token in ("{", "}", ";", "/*", "*/", "//")):
         return None
-    open_paren = prefix.find("(")
-    if open_paren <= 0 or not _has_balanced_parens(prefix[open_paren:]):
+    open_paren = _trailing_paren_start(prefix)
+    if open_paren is None:
         return None
     head = prefix[:open_paren].rstrip(" \t")
     if expected_name is not None:

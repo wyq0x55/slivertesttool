@@ -29,7 +29,8 @@ def _write_json(path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def _winams_stub(*callees):
+def _winams_stub(*callees, return_types=None, aliases=False):
+    return_types = return_types or {}
     lines = [
         "#define WINAMS_STUB",
         "#ifdef WINAMS_STUB",
@@ -39,19 +40,29 @@ def _winams_stub(*callees):
         "",
         "#define CALL_MAX  5",
         '#include "Std_Types.h"',
-        "/*--------------------------------- stub function --------------------------------*/",
     ]
+    if aliases:
+        for callee in callees:
+            ret_type = return_types.get(callee, "int")
+            lines.append(f"{ret_type} AMSTB_{callee}(int x) __attribute__((used));")
+    lines.append("/*--------------------------------- stub function --------------------------------*/")
     for callee in callees:
         stub = f"AMSTB_{callee}"
+        ret_type = return_types.get(callee, "int")
         lines.extend([
             f"/* WINAMS_STUB[a.c:{callee}:{stub}:inout:::counter<CALLCNT_{callee}>] */",
             f"/*    {callee} => Stub */",
-            f"int {stub}(int x)",
+            f"{ret_type} {stub}(int x)",
             "{",
             "    return x;",
             "}",
             "",
         ])
+    if aliases and callees:
+        lines.append("/* ARM GCC link aliases: original call -> AMSTB symbol */")
+        for callee in callees:
+            ret_type = return_types.get(callee, "int")
+            lines.append(f'{ret_type} {callee}(int x) __attribute__((alias("AMSTB_{callee}"), used));')
     lines.extend(["#ifdef __cplusplus", "}", "#endif", "#endif /* WINAMS_STUB */"])
     return ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -369,7 +380,8 @@ def test_project_export_picks_latest_generated_job_for_each_indexed_function(gen
 def test_project_export_mixed_omits_empty_groups_and_indexes_symbols(generated, monkeypatch):
     env = generated
     targets = _set_functions(env, monkeypatch, [("f", "src/a.c"), ("g", "src/a.c"), ("h", "src/b.c")])
-    f_stub, g_empty, h_empty = _winams_stub("zeta_read", "dep_日"), _winams_stub(), b"  \r\n\t\n"
+    f_stub = _winams_stub("zeta_read", "dep_日", return_types={"zeta_read": "typeof(int)"}, aliases=True)
+    g_empty, h_empty = _winams_stub(), b"  \r\n\t\n"
     env.unit_stubs = {"f": f_stub, "g": g_empty, "h": h_empty}
     env.stub_groups = {"f": ("grp-f", f_stub), "g": ("grp-g", g_empty), "h": ("grp-h", h_empty)}
     ids = _enqueue(env, targets["f"], targets["g"], targets["h"])
@@ -782,3 +794,19 @@ def test_rejects_invalid_or_oversized_job_id_lists(generated):
         _assert_failure(env, _download(env, *ids), 400, message)
     for body in ({}, {"scope": "batch"}, {"job_ids": ["../row-1.json"]}):
         _assert_failure(env, _bulk_download(env, **body), 400, "正整数数组")
+
+
+@pytest.mark.parametrize(("prefix", "expected_name", "matched"), [
+    ("typeof(int) AMSTB_dep( void )", None, "AMSTB_dep"),
+    ("typeof(int) AMSTB_dep( void )", "AMSTB_dep", "AMSTB_dep"),
+    ("typeof(int) dep( void )", "dep", "dep"),
+    ("typeof(int (*)(int)) AMSTB_dep_日(int (*cb)(int))", "AMSTB_dep_日", "AMSTB_dep_日"),
+    ("typeof(int) *AMSTB_dep(int x)", None, "AMSTB_dep"),
+    ("typeof(int) AMSTB_other( void )", "AMSTB_dep", None),
+    ("typeof(int) AMSTB_dep( void ) { return 0; }", "AMSTB_dep", None),
+    ("typeof(int AMSTB_dep( void )", "AMSTB_dep", None),
+    ("(int) AMSTB_dep( void )", "AMSTB_dep", None),
+    ("typeof(int) ( void )", "AMSTB_dep", None),
+])
+def test_match_signature_supports_parenthesized_return_types(prefix, expected_name, matched):
+    assert stub_export._match_signature(prefix, expected_name=expected_name) == matched
