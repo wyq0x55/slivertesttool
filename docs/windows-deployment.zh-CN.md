@@ -119,6 +119,17 @@ WinSW 默认使用 `NT AUTHORITY\LocalService`。该账号需要能够访问 Pyt
 .\deployment\Manage-Silver.ps1 Status
 ```
 
+### 一条命令同时更新 Silver 和测试引擎（可选）
+
+先取得与本次 ZIP 配套的可信私有版本清单 `engine-lock.json`，它固定 ZIP 的 SHA-256 和引擎的完整 Git 提交号。请勿把清单提交到公开仓库。首次使用需要支持配对更新的 Silver 安装包，以及已包含 `deployment/Prepare-WindowsUpgrade.ps1` 的受信任引擎检出目录。设置 `$repo` 为该目录，然后在新包解压目录执行：
+
+```powershell
+.\deployment\Manage-Silver.ps1 Update -Package $package -Python $python -EngineLock .\engine-lock.json -UtAgentRepository $repo
+.\deployment\Manage-Silver.ps1 Status
+```
+
+不必在运行服务的目录里执行 `git pull`。引擎未变化时复用原版本；只有引擎变化时也可以复用原 ZIP。校验失败会在停服前中止。`Status` 显示生效和待生效的引擎提交号。保留快照引用的引擎目录、回执和 Silver 版本；数据库不会因升级失败而自动回退。[清单格式、工具链和服务账户要求](windows-deployment.md#pair-an-update-with-a-git-based-unit-test-engine)
+
 ## 回退到升级前快照
 
 1. 如果新版仍在运行，等任务结束后执行 `Stop`，确认所有平台服务均已停止。保留新版数据库和快照之后写入的数据，便于后续核对。
