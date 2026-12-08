@@ -24,20 +24,39 @@ its generated TestCsv, Typed FunctionIR, per-function STUB, finalized receipt,
 and any frozen group files in `.winams-stub-groups/`. Missing or changed
 files cause the whole request to fail.
 
-The ZIP contains one byte-for-byte copy of each frozen STUB group. A ZIP
-with one group has `AMSTB_SrcFile.c` at its root. With multiple groups, the
-file for each group is at `groups/<group_id>/AMSTB_SrcFile.c`. Older receipts
-each export a `legacy-unit` group. To share a STUB across those jobs, generate
-a new batch with a grouping-capable ut-agent.
+The ZIP contains one byte-for-byte copy of each shipped STUB group. A ZIP
+with one shipped group places `AMSTB_SrcFile.c` at its root. With multiple
+shipped groups, each group file is at `groups/<group_id>/AMSTB_SrcFile.c`.
+Selection, batch, and detail downloads ship every frozen group unchanged.
+Older receipts each export a `legacy-unit` group. To share a STUB across
+those jobs, generate a new batch with a grouping-capable ut-agent.
 
-Use `silver-manifest.json` to look up the exact `job_id` in `units`. Compile
-with that job's original TestCsv and only the `AMSTB_SrcFile.c` at its
-`stub_path`, relative to the ZIP root. `stub_sha256` verifies that file, and
-`generated_stub_sha256` identifies the original per-function STUB. `groups`
-lists the unique group files. `stub-export.json` preserves the agent's
-manifest. When the export calls the bridge in chunks, each `part-NNNN/`
-contains an original agent manifest for the job IDs listed in `parts`.
-The Silver manifest gives the actual ZIP paths after deduplication.
+Only whole-project downloads include a root `stub-index.csv` file, encoded in
+UTF-8 with a BOM for Excel. Each row has the columns `function`, `source_rel`,
+`job_id`, `stub_path`, and `stub_symbols`. `stub_symbols` lists the
+semicolon-separated stub symbols for that tested function, read from its
+receipt-backed generated C file. If a legacy C file has unrecognized stub
+symbols, `stub_symbols` is `unknown`. When a validated frozen group has no
+stub body, whole-project export omits its C file. The unit row stays in
+`stub-index.csv` with a blank `stub_path` and no symbols. A shared frozen
+group with real stub bodies keeps its single unchanged C file. A function that
+uses no stubs may still have that group's `stub_path` when its shared group
+has real stub bodies. If no group in the project has a stub body, the ZIP
+contains only `stub-index.csv` and the manifests.
+
+Use `silver-manifest.json` to look up the exact `job_id` in `units`. In
+whole-project downloads, each unit entry includes `stub_symbols` and a
+nullable `stub_path`. `stub_symbols` is a list of symbol names, or `null`
+when the symbols are unknown. When `stub_path` is set, compile with that
+job's original TestCsv and only the `AMSTB_SrcFile.c` at `stub_path`,
+relative to the ZIP root. When `stub_path` is `null`, compile without an
+`AMSTB_SrcFile.c` file. `stub_sha256` verifies the shipped `AMSTB_SrcFile.c`,
+and `generated_stub_sha256` identifies the original per-function STUB.
+`groups` lists the shipped group C files in the ZIP. `stub-export.json`
+preserves the raw agent manifest. When the export calls the bridge in chunks,
+each `part-NNNN/` contains an original agent manifest for the job IDs listed
+in `parts`. The Silver manifest gives the actual ZIP paths after
+deduplication.
 
 The export leaves job and review state unchanged. WinAMS builds and target
 acceptance are separate verification steps.
