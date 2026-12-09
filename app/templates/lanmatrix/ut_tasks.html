@@ -49,6 +49,7 @@
     </div>
     <select id="ut-batch" class="selbox" title="按批次筛选" aria-label="按批次筛选"><option value="">全部批次</option></select>
     <button class="btn" id="ut-batch-stub-export" type="button" hidden>导出批次 STUB</button>
+    <button class="btn" id="ut-selected-csv-export" type="button" disabled title="将勾选任务的当前版本按 C 源文件和函数分目录打包">下载所选 TestCSV</button>
     <button class="btn" id="ut-selected-stub-export" type="button" disabled>导出所选 STUB</button>
     <button class="btn" id="ut-batch-derive" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/></svg>
@@ -83,6 +84,7 @@
         <thead>
           <tr>
             <th scope="col" class="ut-check"><input type="checkbox" id="ut-requeue-all" title="选择可重新入队的作业" aria-label="选择可重新入队的作业"></th>
+            <th scope="col" class="ut-check"><label><input type="checkbox" id="ut-csv-select-all" aria-label="选择当前列表中有 TestCSV 的任务" title="选择当前列表中有 TestCSV 的任务（最多 100 个）" disabled> CSV</label></th>
             <th scope="col" class="ut-check"><label><input type="checkbox" id="ut-stub-select-all" title="选择当前列表中可导出 STUB 的作业" aria-label="选择当前列表中可导出 STUB 的作业" disabled> STUB</label></th>
             <th scope="col">作业</th>
             <th scope="col">函数 <span class="submuted">· 源文件 · 批次</span></th>
@@ -94,7 +96,7 @@
             <th scope="col" class="lm-row-actions"><span class="lm-sr-only">操作</span></th>
           </tr>
         </thead>
-        <tbody id="ut-rows"><tr><td colspan="10" class="muted">加载中…</td></tr></tbody>
+        <tbody id="ut-rows"><tr><td colspan="11" class="muted">加载中…</td></tr></tbody>
       </table>
     </div>
   </div>

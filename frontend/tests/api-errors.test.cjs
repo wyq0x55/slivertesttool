@@ -69,3 +69,20 @@ test("STUB export sends explicit project scope or the exact selected job IDs", a
   assert.equal(calls.at(-1).options.headers["X-CSRF-Token"], "initial");
   assert.deepEqual(JSON.parse(calls.at(-1).options.body), { scope: "project" });
 });
+
+test("TestCSV export requests selected jobs as a CSRF-protected ZIP and preserves server errors", async () => {
+  const zip = { ok: true };
+  const { api, calls, ready } = harness(zip);
+  await ready;
+  assert.equal(await api.utTestCsvExport(4, [22, 15]), zip);
+  const { url, options } = calls.at(-1);
+  assert.equal(url, "/api/v1/projects/4/ut/testcsv/export");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers["X-CSRF-Token"], "initial");
+  assert.deepEqual(JSON.parse(options.body), { job_ids: [22, 15] });
+  const denied = harness({ ok: false, status: 403, text: async () => JSON.stringify({
+    success: false, error: { code: "FORBIDDEN", message: "没有项目权限" },
+  }) });
+  await denied.ready;
+  await assert.rejects(denied.api.utTestCsvExport(4, [22]), err => err.code === "FORBIDDEN" && err.status === 403);
+});

@@ -36,7 +36,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
   root.dataset.project = "4";
   get("ut-detail").hidden = true;
   const details = [], previews = [], reviews = [], revisions = [], batches = [], sheets = [], downloads = [];
-  const stops = [], diagnostics = [], coverages = [], witnessCalls = [], derived = [], stubExports = [];
+  const stops = [], diagnostics = [], coverages = [], witnessCalls = [], derived = [], stubExports = [], csvExports = [];
   let failList = false, onPop;
   // Browsers always provide visibility events; timers are recorded so a test
   // can fire the next poll itself.
@@ -95,6 +95,9 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
       utAttemptUrl: (pid, job, attempt) => `/csv/${job}/${attempt}`,
       utArtifactUrl: (pid, job, attempt, artifact) => `/artifact/${job}/${attempt}/${artifact}`,
       utExportUrl: (pid, batch) => `/export/${batch || "all"}`,
+      utTestCsvExport(pid, ids) {
+        const d = deferred(); csvExports.push({ ...d, pid, ids: Array.from(ids) }); return d.promise;
+      },
       utStubExport(pid, ids) {
         const d = deferred(); stubExports.push({ ...d, pid, ids: Array.from(ids) }); return d.promise;
       },
@@ -144,7 +147,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
   }
   return { get, root, details, previews, reviews, revisions, batches, sheets, stops, open, pin, click,
     pop: (q) => onPop(q), failList: () => { failList = true; }, common: window.LMUt,
-    document, docListeners, timers, calls, downloads, diagnostics, coverages, witnessCalls, derived, stubExports };
+    document, docListeners, timers, calls, downloads, diagnostics, coverages, witnessCalls, derived, stubExports, csvExports };
 }
 
 function candidate(id, seq) {
@@ -1503,6 +1506,95 @@ test("batch STUB export requires a selected batch and includes its hidden histor
   assert.equal(button.textContent, "导出批次 STUB（2）");
   h.pop({});
   assert.equal(h.get("ut-batch-stub-export").hidden, true);
+});
+
+function csvRow(h, id, checked = true) {
+  const target = { dataset: { csvJob: String(id) }, checked };
+  h.get("ut-rows").listeners.change({ target });
+  return target;
+}
+
+test("viewers can download the current TestCSV versions of selected jobs in one ZIP", async () => {
+  const h = harness({ edit: false, review: false }, "ut_tasks.js", { jobs: [
+    listed(11, "approved"), listed(12, "awaiting_review"), listed(13, "queued", { current_attempt_id: null }),
+    listed(14, "approved", { superseded_by: 11 }), listed(15, "approved", { project_id: 5 }),
+  ] });
+  await settle();
+  const btn = h.get("ut-selected-csv-export"), all = h.get("ut-csv-select-all");
+  const html = h.get("ut-rows").innerHTML;
+  assert.equal(btn.disabled, true);
+  assert.match(html, /data-csv-job="11"/);
+  assert.doesNotMatch(html, /data-csv-job="(?:13|14|15)"/);
+  assert.match(html, /href="\/csv\/11\/10"/);  // Single-job action still exists.
+  csvRow(h, 11);
+  assert.equal(btn.textContent, "下载所选 TestCSV（1）");
+  assert.equal(all.indeterminate, true);
+  all.checked = true; all.listeners.change.call(all);
+  assert.equal(all.checked, true);
+  assert.equal(all.indeterminate, false);
+  assert.equal(btn.textContent, "下载所选 TestCSV（2）");
+  csvRow(h, 13); csvRow(h, 14); // Hidden, or no current version: never requested.
+  h.click(btn.id); h.click(btn.id);
+  assert.equal(h.csvExports.length, 1);
+  assert.equal(h.csvExports[0].pid, 4);
+  assert.deepEqual(h.csvExports[0].ids, [11, 12]);
+  assert.equal(btn.disabled, true);
+  h.csvExports[0].resolve({ headers: new Headers({
+    "Content-Type": "application/zip", "Content-Disposition": "attachment; filename=testcsv-P4.zip",
+  }), blob: async () => new Blob(["zip"], { type: "application/zip" }) });
+  await settle();
+  assert.equal(h.downloads[1].download, "testcsv-P4.zip");
+  assert.equal(btn.disabled, false);
+});
+
+test("TestCSV selection drops filtered, refreshed and previous-batch rows", async () => {
+  const jobs = [listed(11, "approved"), listed(12, "awaiting_review")];
+  const h = harness(undefined, "ut_tasks.js", { jobs });
+  await settle();
+  csvRow(h, 11); csvRow(h, 12);
+  const q = h.get("ut-q"); q.value = "f11"; q.listeners.input.call(q);
+  assert.equal(h.get("ut-selected-csv-export").textContent, "下载所选 TestCSV（1）");
+  q.value = ""; q.listeners.input.call(q);
+  assert.equal(h.get("ut-csv-select-all").indeterminate, true);
+  jobs[0].current_attempt_id = null;
+  h.click("ut-refresh"); await settle();
+  assert.equal(h.get("ut-selected-csv-export").disabled, true);
+  csvRow(h, 12);
+  h.pop({ batch: "2" });
+  h.click("ut-selected-csv-export");  // Old DOM while the new batch loads.
+  assert.equal(h.csvExports.length, 0);
+  await settle();
+  assert.equal(h.get("ut-selected-csv-export").disabled, true);
+});
+
+test("TestCSV errors leave the selection retryable and never download an error page", async () => {
+  const h = harness(undefined, "ut_tasks.js", { jobs: [listed(3, "approved")] });
+  await settle(); csvRow(h, 3);
+  h.click("ut-selected-csv-export");
+  h.csvExports[0].reject(new Error("任务 #3 缺少可下载的 TestCSV"));
+  await settle();
+  assert.match(h.get("ut-status").textContent, /#3 缺少/);
+  assert.equal(h.get("ut-selected-csv-export").disabled, false);
+  h.click("ut-selected-csv-export");
+  h.csvExports[1].resolve({ headers: new Headers({ "Content-Type": "text/html" }) });
+  await settle();
+  assert.match(h.get("ut-status").textContent, /没有返回 TestCSV ZIP/);
+  assert.deepEqual(h.downloads, []);
+});
+
+test("select-all above the TestCSV cap never silently truncates the export", async () => {
+  const h = harness(undefined, "ut_tasks.js", {
+    jobs: Array.from({ length: 101 }, (_, i) => listed(i + 1, "approved")),
+  });
+  await settle();
+  const all = h.get("ut-csv-select-all");
+  all.checked = true; all.listeners.change.call(all);
+  assert.equal(all.checked, false);
+  assert.equal(h.get("ut-selected-csv-export").disabled, true);
+  assert.match(h.get("ut-status").textContent, /最多下载 100/);
+  for (let id = 1; id <= 100; ++id) csvRow(h, id);
+  assert.equal(csvRow(h, 101).checked, false);
+  assert.equal(h.get("ut-selected-csv-export").textContent, "下载所选 TestCSV（100）");
 });
 
 test("project and selected STUB downloads have separate scopes", async () => {
