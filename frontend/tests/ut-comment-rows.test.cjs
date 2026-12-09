@@ -228,7 +228,9 @@ test("a projection failure still restores the requested permissions", () => {
   }
 });
 
-test("actual Univer merge completions do not invalidate a projected CSV", async () => {
+let cachedRuntime;
+function realSheetRuntime() {
+  if (cachedRuntime) return cachedRuntime;
   const bundled = require("esbuild").buildSync({
     stdin: {
       contents: `export { Univer } from "@univerjs/core";
@@ -241,7 +243,11 @@ test("actual Univer merge completions do not invalidate a projected CSV", async 
   });
   const runtime = { exports: {} };
   new Function("require", "module", "exports", bundled.outputFiles[0].text)(require, runtime, runtime.exports);
-  const { Univer, UniverSheetsPlugin, FUniver } = runtime.exports;
+  return (cachedRuntime = runtime.exports);
+}
+
+test("actual Univer merge completions do not invalidate a projected CSV", async () => {
+  const { Univer, UniverSheetsPlugin, FUniver } = realSheetRuntime();
   const univer = new Univer({ locale: "zhCN", locales: { zhCN: {} } });
   try {
     univer.registerPlugin(UniverSheetsPlugin);
@@ -261,6 +267,39 @@ test("actual Univer merge completions do not invalidate a projected CSV", async 
     await new Promise(resolve => setImmediate(resolve));
     view.fWorkbook.getSheetByName("手順").getMergedRanges()[0].breakApart();
     assert.throws(() => view.getDoc(), /表格行列结构已改变/);
+  } finally {
+    univer.dispose();
+  }
+});
+
+test("TestCSV preview and edit keep numeric-looking values literal through a real sheet", async () => {
+  const { Univer, UniverSheetsPlugin, FUniver } = realSheetRuntime();
+  const univer = new Univer({ locale: "zhCN", locales: { zhCN: {} } });
+  try {
+    univer.registerPlugin(UniverSheetsPlugin);
+    const api = FUniver.newAPI(univer);
+    const view = new exports_.UniverStepsView({}, {});
+    view.univerAPI = api;
+    view.fWorkbook = api.createWorkbook({ name: "Literal CSV regression" });
+    const values = ["001", "1E3", "9007199254740993123", "248"];
+    const text = ["mod,f,t,3,1", "#COMMENT,a,b,c,ret", "," + values.join(",")].join("\r\n") + "\r\n";
+    const model = csv.parse(text);
+    for (const readOnly of [true, false]) {
+      view.setDoc(csv.toDoc(model), { layout: csv.LAYOUT, readOnly });
+      await new Promise(resolve => setImmediate(resolve));
+      const sh = view.fWorkbook.getActiveSheet();
+      values.forEach((literal, col) => {
+        const cell = sh.getRange(1, col).getCellData();
+        assert.equal(cell.t, 4, "expected FORCE_STRING, not an inferred number");
+        assert.equal(cell.v, literal);
+      });
+      assert.equal(csv.serialize(model, view.getDoc()), text);
+      if (!readOnly) {
+        sh.getRange(1, 3).setValue({ t: 4, v: "000249" });
+        // Re-encoding the edited row must not add apostrophes or normalize its other fields.
+        assert.equal(csv.serialize(model, view.getDoc()), text.replace(",248", ",000249"));
+      }
+    }
   } finally {
     univer.dispose();
   }
@@ -307,12 +346,40 @@ test("switching a projection longer than 500 rows to a short CSV clears all old 
   assert.equal(view.getDoc().steps[0].purpose, "Silver case");
 });
 
-test("invalid comment projections surface the error and never submit the previous CSV", async () => {
-  const editorWindow = {};
+function makeEditor(editorWindow = {}) {
   const source = fs.readFileSync(path.join(root, "app/static/js/lanmatrix/steps_editor.js"), "utf8")
     .replace("global.LMStepsEditor = LMStepsEditor;", "global.EditorUnderTest = StepsEditor;");
   vm.runInNewContext(source, { window: editorWindow });
-  const editor = Object.create(editorWindow.EditorUnderTest.prototype);
+  return Object.create(editorWindow.EditorUnderTest.prototype);
+}
+
+test("only TestCSV preview and edit suppress the numeric-text alert and corner mark", () => {
+  const coreOptions = [];
+  const deps = {
+    createUniver: () => ({ univer: {}, univerAPI: { createWorkbook: () => ({}) } }),
+    LocaleType: { ZH_CN: "zhCN" }, mergeLocales: () => ({}),
+    UniverSheetsCorePreset(options) { coreOptions.push(options); return {}; },
+  };
+  const editor = makeEditor({ LMUniverSteps: { mount: exports_.createStepsMount(deps) } });
+  editor.host = { style: {}, classList: { add() {} }, replaceChildren() {} };
+  function mount(viewOpts) {
+    editor.viewOpts = viewOpts;
+    editor._ensureView();
+    assert.ok(editor.view);
+    return coreOptions.at(-1).sheets || {};
+  }
+  for (const readOnly of [true, false]) {
+    const csvFlags = mount({ readOnly, layout: csv.LAYOUT });
+    assert.deepEqual(plain(csvFlags), { disableForceStringAlert: true, disableForceStringMark: true });
+    // Reusing the same drawer for ordinary Silver steps must restore preset defaults.
+    const defaultFlags = mount({ readOnly });
+    assert.notEqual(defaultFlags.disableForceStringAlert, true);
+    assert.notEqual(defaultFlags.disableForceStringMark, true);
+  }
+});
+
+test("invalid comment projections surface the error and never submit the previous CSV", async () => {
+  const editor = makeEditor();
   const button = { disabled: false };
   editor.viewOpts = { layout: csv.LAYOUT, readOnly: false };
   editor.errEl = { hidden: true, textContent: "" };

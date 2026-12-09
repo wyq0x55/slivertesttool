@@ -159,6 +159,7 @@
       // Rendering engine: built-in HTML tables by default; upgraded to a Univer
       // Sheets view when the vendored bundle exposes window.LMUniverSteps.mount.
       this.view = null;
+      this._viewTextCells = false;
       this.engine = "builtin";
       this.backdrop = null;
       // Lib/Const reference search panel (lazily populated on open()).
@@ -498,16 +499,18 @@
     }
 
     // Lazily mount the Univer steps view into the dialog body. Falls back to the
-    // built-in tables on any failure. A fresh view is mounted per open() (the
-    // previous one is destroyed on close), so each item gets its own Univer
-    // workbook and never inherits the prior item's sheet/table geometry.
+    // built-in tables on any failure. The force-string display policy is a
+    // mount-time preset; reuse the workbook only while that policy is unchanged.
     _ensureView() {
-      if (this.view) return;
+      const textCells = this.viewOpts?.layout?.textCells === true;
+      if (this.view && this._viewTextCells === textCells) return;
+      if (this.view) this._destroyView();
       const mgr = global.LMUniverSteps;
       if (mgr && typeof mgr.mount === "function") {
         try {
           this.host.replaceChildren();
-          this.view = mgr.mount(this.host, {});
+          this.view = mgr.mount(this.host, { textCells });
+          this._viewTextCells = textCells;
           this.engine = "univer";
           try { this._syncDark(); } catch (_e) {}
           try { this._bindDecisionJump(); } catch (_e) {}

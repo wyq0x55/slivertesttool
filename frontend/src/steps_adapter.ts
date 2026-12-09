@@ -140,7 +140,7 @@ export class UniverStepsView {
     this.host = host;
   }
 
-  init(): void {
+  init(textCells = false): void {
     const { createUniver, defaultTheme, LocaleType, mergeLocales,
             UniverSheetsCorePreset, UniverPresetSheetsCoreZhCN,
             UniverSheetsDataValidationPreset, UniverPresetSheetsDataValidationZhCN,
@@ -157,7 +157,12 @@ export class UniverStepsView {
     // step-detail view also gets data validation, conditional formatting, filter,
     // sort and find/replace — not just the core grid + table. All locales are
     // Simplified Chinese (zh-CN).
-    const presets: any[] = [UniverSheetsCorePreset({ container: this.host })];
+    // TestCSV stores numeric-looking literals as text on purpose. Suppress only
+    // Univer's two force-string indicators; other cell diagnostics stay on.
+    const presets: any[] = [UniverSheetsCorePreset({
+      container: this.host,
+      ...(textCells ? { sheets: { disableForceStringAlert: true, disableForceStringMark: true } } : {}),
+    })];
     const locales: any[] = [UniverPresetSheetsCoreZhCN];
     if (typeof UniverSheetsDataValidationPreset === "function") {
       presets.push(UniverSheetsDataValidationPreset());
@@ -972,9 +977,9 @@ export class UniverStepsView {
 }
 
 export function createStepsMount(deps: UniverDeps) {
-  return function mount(host: HTMLElement, _opts?: any): UniverStepsView {
+  return function mount(host: HTMLElement, opts?: { textCells?: boolean }): UniverStepsView {
     const view = new UniverStepsView(deps, host);
-    view.init();
+    view.init(opts?.textCells === true);
     return view;
   };
 }
