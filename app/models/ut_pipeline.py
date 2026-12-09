@@ -32,6 +32,7 @@ class UtPipelineConfig(db.Model):
     execution_backend = db.Column(db.String(16), nullable=False, default="clang")
     toolchain_profile = db.Column(db.String(64), nullable=False, default="default")
     stub_mode = db.Column(db.String(16), nullable=False, default="deterministic")
+    # Legacy storage only; configured projects and historical batches need no migration.
     stub_model = db.Column(db.String(128), nullable=False, default="")
     stub_max_rounds = db.Column(db.Integer, nullable=False, default=2)
     # Per-function semantic step ceiling handed to ut-agent; NULL keeps its own default.
@@ -44,7 +45,7 @@ class UtPipelineConfig(db.Model):
     host_llvm_profdata = db.Column(db.String(1024), nullable=False, default="llvm-profdata")
     host_profile_runtime = db.Column(db.String(1024), nullable=False, default="")
     max_repair_rounds = db.Column(db.Integer, nullable=False, default=5)
-    # Optional model override for repair; empty uses the global AI model.
+    # As with stub_model, do not expose this legacy column as a project setting.
     repair_model = db.Column(db.String(128), nullable=False, default="")
     updated_by = db.Column(db.Integer, db.ForeignKey("lm_users.id", ondelete="SET NULL"), nullable=True)
     updated_at = db.Column(db.DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
@@ -58,7 +59,6 @@ class UtPipelineConfig(db.Model):
             "execution_backend": self.execution_backend,
             "toolchain_profile": self.toolchain_profile or "default",
             "stub_mode": self.stub_mode,
-            "stub_model": self.stub_model,
             "stub_max_rounds": self.stub_max_rounds,
             "function_step_limit": self.function_step_limit,
             "budget_stop_observations": self.budget_stop_observations,
@@ -67,7 +67,6 @@ class UtPipelineConfig(db.Model):
             "host_llvm_profdata": self.host_llvm_profdata,
             "host_profile_runtime": self.host_profile_runtime,
             "max_repair_rounds": self.max_repair_rounds,
-            "repair_model": self.repair_model,
             "updated_at": _iso(self.updated_at),
         }
 

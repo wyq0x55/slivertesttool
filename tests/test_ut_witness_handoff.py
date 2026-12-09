@@ -270,7 +270,8 @@ def test_propose_refuses_a_model_outside_the_loopback(workflow_env):
     from app.services.ai import config as ai_config
 
     with env.client.application.app_context():
-        ai_config.update_ai_config({"ai_api_base": "http://10.0.0.5:8000/v1"})
+        ai_config.update_ai_config({"ai_api_base": "http://10.0.0.5:8000/v1",
+                                    "ai_api_key": "fresh-synthetic-key"})
 
     status, body = env.call("post", f"/jobs/{job_id}/witness/propose", json={})
     assert status == 400 and "loopback" in body["error"]["message"]

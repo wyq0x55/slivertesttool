@@ -65,10 +65,10 @@ An ABI/layout profile is semantic input, not a request to run the original
 compiler. The manifest's CSV projection profile remains an exchange-format
 contract and does not require a WinAMS installation.
 
-Stub mode is deterministic or local-model candidates. `stub_model` and
-`stub_max_rounds` control stub proposals; `repair_model` and
-`max_repair_rounds` independently control missing input cases. Both are available
-on the LLVM settings page.
+Stub mode is deterministic or model-assisted. Projects retain separate
+`stub_max_rounds` and `max_repair_rounds` budgets. Both model-assisted paths
+use the model selected in global administration, including when an older batch
+is resumed. Completed attempts retain their recorded model and evidence.
 
 `function_step_limit`, when declared, is the per-function semantic step ceiling
 handed to `ut-agent bridge generate --function-step-limit`. It is estimated from

@@ -93,13 +93,12 @@ packet includes the frozen batch selection alongside the displayed check.
 ## Project settings
 
 `GET/PUT /api/v1/projects/<project_id>/ut/config` uses the existing project view /
-project edit permissions and CSRF contract. All settings are frozen in
+project edit permissions and CSRF contract. Project settings are frozen in
 `UtBatch.config_snapshot` when queued; changes affect new batches only.
 
 | Field | Default | Validation |
 | --- | --- | --- |
 | stub_mode | deterministic | deterministic or llm |
-| stub_model | empty | String override on the existing global AI gateway |
 | stub_max_rounds | 2 | Integer 1..5; independent of CSV repair rounds |
 | host_clang | clang | Nonempty executable name/path |
 | host_llvm_cov | llvm-cov | Nonempty executable name/path |
@@ -107,8 +106,8 @@ project edit permissions and CSRF contract. All settings are frozen in
 | host_profile_runtime | empty | Optional runtime library path |
 
 Manifest, index and Product root are required. LLVM tools and ABI runtime
-are independent of any original compiler. Stub-model and input-repair model
-settings are both available, with separate budgets. Credentials remain global.
+are independent of any original compiler. Stub and input-repair requests use the global
+AI gateway and model; project-level round budgets remain independent.
 No WinAMS work root, linked build or OMF tool belongs to a platform job.
 
 Unit testing uses automated, synthetic controlled stubs for dependency calls,

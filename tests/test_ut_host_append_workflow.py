@@ -21,7 +21,8 @@ def _run_host_append_trial(real_workflow, monkeypatch, *, model_invoke=None, rep
     settings["test_policy"]["mcdc"] = False
     settings["test_policy"]["combination_group"] = False
     manifest.write_text(json.dumps(settings), encoding="utf-8")
-    assert env.call("put", "/config", json={"repair_model": repair_model})[0] == 200
+    result = env.client.put("/api/v1/ai/settings", json={"ai_model": repair_model}, headers=env.headers)
+    assert result.status_code == 200, result.get_json()
     generate, execute = bridge.generate, bridge.execute
     observed = {}
 

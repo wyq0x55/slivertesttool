@@ -423,7 +423,7 @@ def normalize_csv(text: str) -> bytes:
 def revise(*, constraints: dict[str, Any], target: dict[str, Any], csv_bytes: bytes,
            check: dict[str, Any], execution: Optional[dict[str, Any]],
            history: list[dict[str, Any]], open_gaps: list[dict[str, Any]], allowed: set[str],
-           model: str = "", timeout: int = 900,
+           timeout: int = 900,
            prefix_snapshot: Optional[dict[str, Any]] = None, observe=None,
            diagnostic_dir: Path | None = None, source: Optional[dict[str, Any]] = None,
            local_only: bool = False) -> Revision:
@@ -509,8 +509,8 @@ def revise(*, constraints: dict[str, Any], target: dict[str, Any], csv_bytes: by
     meta["prompt_sha256"] = hashlib.sha256(
         json.dumps(messages, ensure_ascii=False).encode("utf-8")).hexdigest()
     usage: dict[str, int] = {}
-    configured = ai_config.get_ai_config()[ai_config.KEY_MODEL]
-    meta["model"] = model or configured
+    model = ai_config.get_ai_config()[ai_config.KEY_MODEL]
+    meta["model"] = model
     if diagnostic_dir is not None:
         meta.update(artifact_root=str(diagnostic_dir), artifacts=[])
         try:

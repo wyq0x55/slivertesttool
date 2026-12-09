@@ -307,7 +307,7 @@ def env(app_ctx, monkeypatch, tmp_path):
 def _configure(env, rounds=5):
     status, body = env.call("put", "/config", json={
         "manifest_path": "m.json", "index_csv": "i.csv", "product_root": "P",
-        "max_repair_rounds": rounds, "repair_model": "qwen3.8-27b-gsq"})
+        "max_repair_rounds": rounds})
     assert status == 200, body
     status, body = env.call("post", "/targets/import")
     assert status == 200 and body["data"] == {"total": 2, "added": 2, "removed": 0}

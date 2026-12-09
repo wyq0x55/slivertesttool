@@ -172,7 +172,7 @@ def execute(*, bridge, ir_json, intents, reference, candidate, out: Path, config
             or not isinstance(m.get("content"), str) for m in messages):
         raise BridgeError("host-prepare returned invalid model messages")
     messages = copy.deepcopy(messages)
-    model = config.get("stub_model") or ai_config.get_ai_config()[ai_config.KEY_MODEL]
+    model = ai_config.get_ai_config()[ai_config.KEY_MODEL]
     metadata["model"] = model
     limit = config.get("stub_max_rounds", 2)
     if type(limit) is not int or not 1 <= limit <= 5:

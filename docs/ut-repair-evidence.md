@@ -128,8 +128,8 @@ The clang backend may enter input-row repair only for open `MISSING_CASE`
 obligations in a complete report with identified, candidate-bound witness and
 input-column evidence. Unsupported coverage, preparation/runtime failures,
 configuration conflicts and unknown bindings remain human work. The frozen
-`repair_model` and `max_repair_rounds` control input proposals; `stub_model` and
-`stub_max_rounds` independently control Host stub proposals. An unavailable
+`max_repair_rounds` and `stub_max_rounds` independently limit input and Host
+stub proposals. Both use the centrally selected AI model. An unavailable
 repair provider consumes no input round; retry resumes that stage without
 renewing the stub evidence. A stub retry still creates a new attempt so old
 review selections remain stale.

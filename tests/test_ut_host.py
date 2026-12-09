@@ -137,7 +137,8 @@ def test_bridge_host_contract_arguments(monkeypatch, tmp_path):
 @pytest.mark.parametrize("values", [
     {"stub_mode": "other"},
     {"stub_max_rounds": 0}, {"stub_max_rounds": 6}, {"stub_max_rounds": True},
-    {"stub_max_rounds": "2"}, {"host_clang": ""}, {"stub_model": 7},
+    {"stub_max_rounds": "2"}, {"host_clang": ""},
+    {"stub_model": "obsolete"}, {"repair_model": "obsolete", "max_repair_rounds": 1},
 ])
 def test_invalid_settings_do_not_persist(env, values):
     _configure(env)
@@ -166,7 +167,8 @@ def test_clang_dispatch_no_winams_check_or_capture(configured, monkeypatch):
 
 def test_model_rounds_save_raw_envelope_diagnostics_and_artifacts(configured, monkeypatch):
     env, ids = configured
-    env.call("put", "/config", json={"stub_mode": "llm", "stub_model": "stub-model", "stub_max_rounds": 2})
+    assert env.client.put("/api/v1/ai/settings", json={"ai_model": "stub-model"}, headers=env.headers).status_code == 200
+    assert env.call("put", "/config", json={"stub_mode": "llm", "stub_max_rounds": 2})[0] == 200
     env.bridge.outcomes = ["HOST_COMPILE_ERROR", "HOST_PASS"]
     messages = []
 
@@ -295,13 +297,25 @@ def test_stop_after_reply_retains_candidate_without_host_execution(configured, m
 def test_batch_snapshot_freezes_executor_and_stub_fields(configured, app_ctx):
     env, ids = configured
     with app_ctx.app_context():
+        from app.extensions import db
         from app.models import UtBatch
+
+        # An upgraded project keeps its physical legacy columns, but neither
+        # the editable binding nor a new batch carries those model overrides.
+        previous = pipeline.get_config(env.pid)
+        previous.stub_model, previous.repair_model = "old-stub", "old-repair"
+        db.session.commit()
         batch = pipeline.create_batch(env.pid, [ids["f"]], 1)
         batch_id = batch.id
-    env.call("put", "/config", json={"host_clang": "new-clang", "stub_max_rounds": 5, "stub_model": "new-model"})
+    status, current = env.call("get", "/config")
+    assert status == 200 and not {"stub_model", "repair_model"}.intersection(current["data"])
+    assert env.call("put", "/config", json={"host_clang": "new-clang", "stub_max_rounds": 5})[0] == 200
     with app_ctx.app_context():
         from app.extensions import db
+        previous = pipeline.get_config(env.pid)
+        assert (previous.stub_model, previous.repair_model) == ("old-stub", "old-repair")
         snapshot = db.session.get(UtBatch, batch_id).config_snapshot
+        assert "stub_model" not in snapshot and "repair_model" not in snapshot
         assert snapshot["execution_backend"] == "clang"
         assert snapshot["stub_mode"] == "deterministic" and snapshot["stub_max_rounds"] == 2
         ready = pipeline.run_generation(batch_id)
@@ -318,7 +332,7 @@ def test_host_missing_case_creates_derived_version_then_reexecutes_before_review
 
     env, ids = configured
     env.bridge.gaps = [GAP]
-    env.call("put", "/config", json={"repair_model": "case-model", "stub_model": "different-stub-model"})
+    assert env.client.put("/api/v1/ai/settings", json={"ai_model": "case-model"}, headers=env.headers).status_code == 200
     model_calls, host_calls = [], []
 
     def chat(messages, **kwargs):

@@ -85,10 +85,18 @@ def test_optional_model_candidate_uses_external_validation_verdict(boundary, mon
     proposal = {"status": "CANDIDATE", "stub_bodies": {"dep": "return control;"},
                 "evidence_ids": ["typed-function-ir-v5", "suite-stub-projection-v1"],
                 "limitations": []}
-    monkeypatch.setattr(host.provider, "invoke_chat", lambda *args, **kwargs: json.dumps(proposal))
+    monkeypatch.setattr(host.ai_config, "get_ai_config", lambda: {host.ai_config.KEY_MODEL: "global-fixture"})
+
+    def propose(messages, **kwargs):
+        assert kwargs["model"] == "global-fixture"
+        return json.dumps(proposal)
+
+    monkeypatch.setattr(host.provider, "invoke_chat", propose)
+    # A batch queued before centralization still contains its obsolete override.
     execution, check = boundary.run({
-        "stub_mode": "llm", "stub_model": "test-candidate-model", "stub_max_rounds": 1,
+        "stub_mode": "llm", "stub_model": "retired-override", "stub_max_rounds": 1,
     })
+    assert execution["stub_generation"]["model"] == "global-fixture"
     assert boundary.prepared == 1
     assert len(boundary.calls) == 1
     assert boundary.calls[0]["stub_response"].name == "proposal.json"

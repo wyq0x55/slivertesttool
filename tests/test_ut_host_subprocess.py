@@ -116,9 +116,10 @@ def test_real_bridge_validates_fake_model_and_repairs_with_observations(artifact
         return json.dumps({"status": "CANDIDATE", "stub_bodies": bodies,
                            "evidence_ids": ["typed-function-ir-v5", "suite-stub-projection-v1"], "limitations": []})
 
+    monkeypatch.setattr(host.ai_config, "get_ai_config", lambda: {host.ai_config.KEY_MODEL: "fake-model"})
     monkeypatch.setattr(provider, "invoke_chat", fake_model)
     execution, check = host.execute(**artifacts, out=tmp_path / "llm",
-                                   config={"stub_mode": "llm", "stub_model": "fake-model", "stub_max_rounds": 2})
+                                   config={"stub_mode": "llm", "stub_max_rounds": 2})
     assert execution["status"] == "HOST_PASS" and check["verdict"] == "PASS", execution
     assert len(prompts) == 2
     assert '"observed"' in prompts[1][-1]["content"] and '"expected"' in prompts[1][-1]["content"]

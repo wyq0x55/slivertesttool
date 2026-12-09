@@ -198,7 +198,9 @@ def test_host_append_derive_reexecute_then_review(lifecycle):
     assert job.state == UtJob.REPAIRING and job.repair_rounds == 0
     pipeline._repair_step(job)
     assert job.state == UtJob.EXECUTING and job.repair_rounds == 1
-    assert ctx.revision.call_args.kwargs["model"] == "case-model"
+    # Even a batch frozen under an older release cannot override the global model.
+    assert "model" not in ctx.revision.call_args.kwargs
+    assert ctx.config["repair_model"] == "case-model"  # original evidence is unchanged
     assert ctx.revision.call_args.kwargs["allowed"] == {"A"}
     assert ctx.bridge.check.call_args.kwargs.get("execution") is None
     appended_id = job.current_attempt_id

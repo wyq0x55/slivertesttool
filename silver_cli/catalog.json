@@ -363,6 +363,19 @@
    "body_fields": [],
    "file_fields": [],
    "form_fields": [],
+   "method": "POST",
+   "mutating": true,
+   "name": "ai.discover_models",
+   "path": "/api/v1/ai/settings/models",
+   "path_params": {},
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "discover models"
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
    "method": "GET",
    "mutating": false,
    "name": "ai.get_draft",
@@ -492,6 +505,19 @@
    "query_params": [],
    "response_kind": "json",
    "summary": "retry draft"
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "POST",
+   "mutating": true,
+   "name": "ai.test_model",
+   "path": "/api/v1/ai/settings/test",
+   "path_params": {},
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "test model"
   },
   {
    "body_fields": [

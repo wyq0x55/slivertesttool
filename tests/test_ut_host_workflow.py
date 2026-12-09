@@ -74,7 +74,7 @@ def real_workflow(request, app_ctx, monkeypatch, tmp_path):
     config = {"execution_backend": "clang", "stub_mode": "deterministic",
               "manifest_path": str(manifest),
               "index_csv": str(index), "product_root": str(product),
-              "stub_max_rounds": 2, "stub_model": "workflow-fake-model"}
+              "stub_max_rounds": 2}
     status, body = env.call("put", "/config", json=config)
     assert status == 200, body
     return env, bridge, calls, config

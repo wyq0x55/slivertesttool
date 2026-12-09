@@ -77,9 +77,8 @@ _GENERATION_GATE = threading.Lock()
 _EXPECTED_ATTEMPT_UNSET = object()
 
 _CONFIG_TEXT_FIELDS = ("manifest_path", "index_csv", "product_root",
-                       "toolchain_profile",
-                       "repair_model", "stub_mode",
-                       "stub_model", "host_clang", "host_llvm_cov", "host_llvm_profdata",
+                       "toolchain_profile", "stub_mode",
+                       "host_clang", "host_llvm_cov", "host_llvm_profdata",
                        "host_profile_runtime")
 # Numeric settings that may stay undeclared in project configuration.
 _OPTIONAL_NUMERIC_FIELDS = (("function_step_limit", 1, 1_000_000_000),
@@ -191,6 +190,9 @@ def _stop_file_unsupported(exc: Exception) -> bool:
 
 
 def save_config(project_id: int, values: dict[str, Any], user_id: int) -> UtPipelineConfig:
+    if "stub_model" in values or "repair_model" in values:
+        raise ServiceError("请在全局管理设置中选择 AI 模型，项目不再单独设置模型。",
+                           code="VALIDATION_ERROR")
     Project.query.filter_by(id=project_id).with_for_update().one()
     existing = get_config(project_id)
     before = existing.to_dict() if existing else None
@@ -204,7 +206,7 @@ def save_config(project_id: int, values: dict[str, Any], user_id: int) -> UtPipe
             if any(ch in values[key] for ch in ("\x00", "\r", "\n")):
                 raise ServiceError(f"{key} contains invalid control characters", code="VALIDATION_ERROR")
             value = values[key].strip()
-            limit = 64 if key == "toolchain_profile" else (128 if key in ("stub_model", "repair_model") else 1024)
+            limit = 64 if key == "toolchain_profile" else 1024
             if len(value) > limit:
                 raise ServiceError(f"{key} exceeds {limit} characters", code="VALIDATION_ERROR")
             normalized[key] = value
@@ -1425,7 +1427,6 @@ def _repair_step(job: UtJob) -> None:
         _gate(job, *evidence_gate)
         db.session.commit()
         return
-    config = batch.config_snapshot or {}
     state = _host_next_state(job, attempt, _job_gaps(job, attempt))
     if state[0] != UtJob.REPAIRING:
         _gate(job, *state)
@@ -1465,7 +1466,6 @@ def _repair_step(job: UtJob) -> None:
             history=history,
             open_gaps=gaps["open"],
             allowed={item["obligation_id"] for item in gaps["open"]},
-            model=(batch.config_snapshot or {}).get("repair_model", ""),
             timeout=current_app.config["UT_REPAIR_TIMEOUT"],
             prefix_snapshot=prefix,
             diagnostic_dir=_fresh_model_dir(job, attempt),
