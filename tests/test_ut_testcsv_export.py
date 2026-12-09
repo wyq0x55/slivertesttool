@@ -40,10 +40,10 @@ def test_download_matches_individual_current_versions_and_source_tree(env, monke
     assert response.status_code == 200 and response.mimetype == "application/zip"
     assert response.headers["Content-Disposition"] == f'attachment; filename="testcsv-P{env.pid}.zip"'
     with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
-        assert sorted(archive.namelist()) == ["other/a.c/g/testcsv/g.csv", "製品/core/a.c/f/testcsv/f.csv"]
+        assert sorted(archive.namelist()) == ["other/a.c/g/TestCsv/g.csv", "製品/core/a.c/f/TestCsv/f.csv"]
         for job in details:
             t = job["target"]
-            prefix = t["source_rel"].replace("\\", "/") + "/" + t["function"] + "/testcsv/"
+            prefix = t["source_rel"].replace("\\", "/") + "/" + t["function"] + "/TestCsv/"
             individual = env.client.get(env.base + f"/jobs/{job['id']}/attempts/{job['current_attempt_id']}/csv")
             assert individual.status_code == 200
             assert archive.read(prefix + t["function"] + ".csv") == individual.data
@@ -65,7 +65,7 @@ def test_exports_current_human_revision_not_first_generator_version(env):
     original, revised = single(first), single(current)
     assert original != revised
     with zipfile.ZipFile(io.BytesIO(_download(env, [job_id]).data)) as archive:
-        assert archive.read("src/a.c/f/testcsv/f.csv") == revised
+        assert archive.read("src/a.c/f/TestCsv/f.csv") == revised
 
 
 def test_colliding_jobs_keep_distinct_exact_current_bytes(env, app_ctx):
@@ -81,7 +81,7 @@ def test_colliding_jobs_keep_distinct_exact_current_bytes(env, app_ctx):
             Path(attempt.csv_path).write_bytes(data)
             attempt.csv_sha256 = hashlib.sha256(data).hexdigest()
         db.session.commit()
-    prefix = "src/a.c/f/testcsv/f--job-"
+    prefix = "src/a.c/f/TestCsv/f--job-"
     expected = {f"{prefix}{first}-attempt-{original}.csv": first_bytes,
                 f"{prefix}{second}-attempt-{actual}.csv": second_bytes}
     for ids in ([first, second], [second, first]):

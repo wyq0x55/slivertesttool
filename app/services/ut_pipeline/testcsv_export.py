@@ -34,7 +34,7 @@ def _member_path(source: str, function: str) -> str:
     if not parts or not all(map(_component_ok, parts)) or not _component_ok(function):
         raise ServiceError("无有效的相对源文件路径或函数目录", code="INTEGRITY_ERROR")
     name = pipeline.candidate_csv_name(function)
-    return "/".join([*parts, function, "testcsv", name])
+    return "/".join([*parts, function, "TestCsv", name])
 
 
 def _path_key(path: str) -> str:
