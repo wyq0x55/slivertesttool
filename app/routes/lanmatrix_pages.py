@@ -7,6 +7,7 @@ same server-side authority applies. Auth state lives in the session cookie
 
 from __future__ import annotations
 
+import hmac
 import os
 
 from flask import (Blueprint, current_app, g, redirect, render_template, request,
@@ -41,6 +42,18 @@ def _project(project_id: int):
 
 def _is_ut(proj) -> bool:
     return bool(proj) and proj.project_type == "unit_test"
+
+
+@pages_bp.context_processor
+def _upload_display_namespace():
+    """Public browser UI namespace, rotated on login; never expose a credential."""
+    csrf = session.get("csrf_token")
+    if not csrf or not session.get("lm_user_id"):
+        return {}
+    # Domain-separated one-way tag. Neither this value nor the counters stored
+    # under it are accepted by any API as authentication, CSRF or job evidence.
+    tag = hmac.digest(csrf.encode(), b"model-upload-display/v1", "sha256").hex()[:32]
+    return {"upload_display_scope": tag}
 
 
 @pages_bp.context_processor
@@ -416,6 +429,22 @@ def models_page(project_id: int):
         return redirect(url_for("lanmatrix_pages.ut_binding", project_id=project_id))
     return render_template(
         "lanmatrix/models.html", user=user.to_dict(), project_id=project_id)
+
+
+@pages_bp.get("/projects/<int:project_id>/models/upload")
+def model_upload_page(project_id: int):
+    """Keep the single multipart transfer alive across navigation in the original tab."""
+    user = _current_user()
+    if user is None:
+        return redirect(url_for("lanmatrix_pages.login"))
+    project = _project(project_id)
+    if _is_ut(project):
+        return redirect(url_for("lanmatrix_pages.ut_binding", project_id=project_id))
+    if not project or not permissions.can("model.manage", service.role_in_project(project_id, user),
+                                          is_system_admin=user.is_system_admin):
+        return redirect(url_for("lanmatrix_pages.models_page", project_id=project_id))
+    return render_template(
+        "lanmatrix/model_upload.html", user=user.to_dict(), project_id=project_id)
 
 
 @pages_bp.get("/projects/<int:project_id>/exec")

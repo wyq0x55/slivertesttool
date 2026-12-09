@@ -406,3 +406,23 @@
   color: var(--text-3);
   font-size: var(--font-sm);
 }
+
+
+/* Model uploads live in independent documents. This disclosure never blocks
+   the current page; show the project explicitly, even on another project. */
+.lm-upload-indicator { position: relative; flex: 0 0 auto; }
+.lm-upload-indicator[hidden], #lm-upload-clear[hidden] { display: none; }
+.lm-upload-indicator summary { cursor: pointer; list-style: none; }
+.lm-upload-indicator summary::-webkit-details-marker { display: none; }
+.lm-upload-panel {
+  position: absolute; inset: calc(100% + 8px) 0 auto auto; z-index: 300;
+  width: min(320px, calc(100vw - 32px)); max-height: min(65vh, 28rem); overflow: auto;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 12px;
+  font-size: var(--font-sm); white-space: normal;
+}
+.lm-upload-entry { display: grid; gap: 4px; padding: 8px 0; border-block-start: 1px solid var(--border); }
+.lm-upload-entry progress { inline-size: 100%; accent-color: var(--brand); }
+@media (max-width: 600px) {
+  .lm-upload-panel { position: fixed; inset: auto 8px auto auto; margin-top: 8px; }
+}

@@ -375,14 +375,14 @@
       // CSRF header and JSON envelope; only a 202 receipt means durable acceptance.
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.upload.onprogress = (e) => onProgress(e.lengthComputable && e.total > 0
-          ? Math.min(100, Math.floor(e.loaded * 100 / e.total)) : null);
-        xhr.upload.onload = () => onProgress(100);
+        // loaded/total include the multipart envelope; do not estimate bytes from file sizes.
+        xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0, false);
+        xhr.upload.onload = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0, true);
         xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new Error("未收到上传回执"));
         xhr.onload = () => {
           try {
             const data = decodeEnvelope(xhr.responseText, xhr.status);
-            if (xhr.status !== 202 || !Number.isSafeInteger(data?.upload_job?.id)) {
+            if (xhr.status !== 202 || !Number.isSafeInteger(data?.upload_job?.id) || data.upload_job.id < 1) {
               throw new ApiError("BAD_RESPONSE", "未收到后台任务编号", null, xhr.status);
             }
             resolve(data);

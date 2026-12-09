@@ -21,15 +21,15 @@ test("upload uses the session CSRF token, reports bytes separately and requires 
     }) }),
   });
   await window.LMReady;
-  const api = window.LMApi, fd = new FormData(), percentages = [];
-  const queued = api.queueModelUpload(3, fd, (n) => percentages.push(n));
+  const api = window.LMApi, fd = new FormData(), progress = [];
+  const queued = api.queueModelUpload(3, fd, (...p) => progress.push(p));
   assert.equal(xhr.method, "POST");
   assert.equal(xhr.url, "/api/v1/projects/3/models/upload-jobs");
   assert.deepEqual(xhr.headers, { "X-CSRF-Token": "fixture" });
   assert.equal(xhr.body, fd);
   xhr.upload.onprogress({ lengthComputable: true, loaded: 5, total: 10 });
-  xhr.upload.onload();
-  assert.deepEqual(percentages, [50, 100]);
+  xhr.upload.onload({ loaded: 10, total: 10, lengthComputable: true });
+  assert.deepEqual(progress, [[5, 10, false], [10, 10, true]]);
   const response = (status, data) => { xhr.status = status; xhr.responseText = JSON.stringify(data); xhr.onload(); };
   response(202, { success: true, data: { upload_job: { id: 7 } } });
   assert.equal((await queued).upload_job.id, 7);
@@ -128,23 +128,18 @@ test("status fetch failure preserves last known state, retries, and never submit
   assert.equal(timers.size, 0);
 });
 
-test("100% transmitted is not acceptance; an older empty list cannot erase a new receipt", async () => {
-  const { api, board, get } = ui();
+test("a receipt from another tab refreshes only its own project, including an initially empty board", async () => {
+  const { api, board, get, window } = ui();
   board.setAccess(true, [], []);
-  board.begin("Pump");
-  board.progress(100);
-  assert.match(get("lm-upload-notice").textContent, /等待服务器回执/);
-  assert.equal(get("lm-upload-list").children.length, 0);
-  let release;
-  api.listModelUploadJobs = () => new Promise((resolve) => { release = resolve; });
-  const oldRead = board.refresh();
-  api.listModelUploadJobs = async () => ({ upload_jobs: [job] });
-  board.accepted(job); board.end();
-  release({ upload_jobs: [] });
-  await oldRead;
+  let count = 0;
+  api.listModelUploadJobs = async () => { ++count; return { upload_jobs: [job] }; };
+  const dispatch = (projectId) => window.dispatchEvent(Object.assign(new Event("lm-model-upload-accepted"), {
+    detail: { projectId },
+  }));
+  dispatch(4);
+  assert.equal(count, 0);
+  dispatch(3);
+  await new Promise(setImmediate);
+  assert.equal(count, 1);
   assert.equal(get("lm-upload-list").children.length, 1);
-  assert.equal(get("lm-upload-transfer").hidden, true);
-  assert.match(get("lm-upload-notice").textContent, /可以离开/);
-  board.notAccepted(true);
-  assert.match(get("lm-upload-notice").textContent, /确认没有同一任务后再重传/);
 });

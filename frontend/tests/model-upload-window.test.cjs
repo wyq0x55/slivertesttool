@@ -1,0 +1,95 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+const code = fs.readFileSync(path.join(__dirname, "../../app/static/js/lanmatrix/model_upload_window.js"), "utf8");
+const tick = () => new Promise(setImmediate);
+
+class Element extends EventTarget {
+  removeAttribute(key) { delete this[key]; }
+}
+function makeUI() {
+  const nodes = new Map(), window = new EventTarget(), publications = [], calls = [];
+  const byId = (id) => {
+    if (!nodes.has(id)) nodes.set(id, new Element());
+    return nodes.get(id);
+  };
+  const form = byId("lm-model-upload-form"), button = byId("lm-bundle-add");
+  const file = (name) => ({ name });
+  const fields = { dll: {files: [file("one.dll")]}, sbs: {files: [file("one.sbs")]},
+    pdb: {files: [file("one.pdb")]}, sil: {files: []}, extra: {files: [file("sub.dll"), file("sub.pdb")]},
+    name: {value: " One "}, version: {value: ""} };
+  form.dataset = { projectId: "3" };
+  form.elements = { namedItem: (key) => fields[key] };
+  form.reset = () => { form.didReset = true; };
+  form.querySelectorAll = () => [...Object.values(fields), button];
+  window.LMReady = Promise.resolve({id: 1});
+  window.LMModelUploadStatus = { publish: (s) => publications.push(s) };
+  class ApiError extends Error {}
+  const api = {ApiError, queueModelUpload: (pid, data, progress) => new Promise((resolve, reject) => {
+    calls.push({pid, data, progress, resolve, reject});
+  })};
+  class Payload {
+    constructor() { this.parts = []; }
+    append(...p) { this.parts.push(p); }
+  }
+  vm.runInNewContext(code, { window, document: {getElementById: byId}, LMApi: api,
+    crypto: require("node:crypto").webcrypto, performance, FormData: Payload });
+  const submit = () => form.dispatchEvent(new Event("submit", {cancelable:true}));
+  // Browsers dispatch a specialized BeforeUnloadEvent with writable returnValue;
+  // Node 20's generic Event only has a getter. Model both ways the guard signals.
+  class BeforeUnload extends Event { returnValue = ""; }
+  const canLeave = () => {
+    const event = new BeforeUnload("beforeunload", {cancelable:true});
+    const allowed = window.dispatchEvent(event);
+    assert.equal(Boolean(event.returnValue), event.defaultPrevented);
+    return allowed;
+  };
+  return {window, byId, form, button, publications, calls, submit, canLeave, api};
+}
+test("child owns transfer, omits absent optional SIL, distinguishes sent from receipt, and releases its guard", async () => {
+  const ui = makeUI();
+  await tick();
+  assert.equal(ui.canLeave(), true);
+  ui.submit(); ui.submit();
+  assert.equal(ui.calls.length, 1);
+  assert.equal(ui.canLeave(), false);
+  const {pid, data, progress, resolve} = ui.calls[0];
+  assert.equal(pid, 3);
+  assert.deepEqual(data.parts.map(([k]) => k), ["dll", "sbs", "pdb", "extra", "extra", "name"]);
+  progress(5242880, 10485760, false);
+  assert.match(ui.byId("lm-upload-bytes").textContent, /5.0 MiB.*10.0 MiB.*50%/);
+  progress(10485760, 10485760, true);
+  assert.match(ui.byId("lm-upload-notice").textContent, /等待服务器回执/);
+  assert.equal(ui.canLeave(), false);
+  assert.equal(ui.publications.at(-1).state, "awaiting_receipt");
+  resolve({upload_job: {id: 7}});
+  await tick();
+  assert.equal(ui.canLeave(), true);
+  assert.equal(ui.form.didReset, true);
+  assert.match(ui.byId("lm-upload-notice").textContent, /任务 #7.*可以关闭/);
+  assert.equal(ui.publications.at(-1).jobId, 7);
+  assert.equal(ui.publications.at(-1).state, "accepted");
+  assert.doesNotMatch(JSON.stringify(ui.publications), /one\.dll|sub\.pdb/);
+});
+test("unconfirmed replies and actual rejections are distinct and never trigger an automatic retry", async () => {
+  const ui = makeUI(); await tick(); ui.submit();
+  ui.calls[0].reject(new Error("lost response")); await tick();
+  assert.equal(ui.publications.at(-1).state, "unconfirmed");
+  assert.match(ui.byId("lm-upload-notice").textContent, /确认没有同一任务后再重传/);
+  assert.equal(ui.calls.length, 1);
+  assert.equal(ui.form.didReset, undefined);
+  ui.submit();
+  ui.calls[1].reject(Object.assign(new ui.api.ApiError("版本冲突"), {status:409})); await tick();
+  assert.equal(ui.publications.at(-1).state, "failed");
+  assert.equal(ui.canLeave(), true);
+});
+test("closing mid-transfer signals interruption, after final bytes it signals unknown acceptance", async () => {
+  const ui = makeUI(); await tick(); ui.submit();
+  ui.window.dispatchEvent(new Event("pagehide"));
+  assert.equal(ui.publications.at(-1).state, "interrupted");
+  ui.calls[0].progress(4096, 4096, true);
+  ui.window.dispatchEvent(new Event("pagehide"));
+  assert.equal(ui.publications.at(-1).state, "unconfirmed");
+});

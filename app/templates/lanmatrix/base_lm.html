@@ -160,6 +160,7 @@
         {% if project_capabilities is not defined or project_capabilities.view %}
         {% block topbar_actions %}{% endblock %}
         {% endif %}
+        {% if upload_display_scope %}{% include "lanmatrix/_upload_indicator.html" %}{% endif %}
         {# Notification bell. Lives in the topbar on every page because the two
            things it reports -- "your run finished" and "you were assigned a
            review" -- are precisely the events that happen while the user is
@@ -362,6 +363,7 @@
   {# notifications.js drives the topbar bell. No-ops when the bell is absent
      (login / register), so it is safe to load on every page. #}
   <script src="{{ static_asset_url('js/lanmatrix/notifications.js') }}"></script>
+  {% if user and upload_display_scope %}<script src="{{ static_asset_url('js/lanmatrix/model_upload_status.js') }}"></script>{% endif %}
   {% if project_capabilities is not defined or project_capabilities.view %}
   {% block scripts %}{% endblock %}
   {% endif %}

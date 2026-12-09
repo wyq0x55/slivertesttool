@@ -1,0 +1,44 @@
+{% extends "lanmatrix/base_lm.html" %}
+{% from "lanmatrix/_crumb.html" import project_crumb %}
+{% block title %}上传模型{% endblock %}
+{% block crumb %}{{ project_crumb(project_id, "上传模型", "模型管理") }}{% endblock %}
+{% block content %}
+<div class="content" data-project-id="{{ project_id }}">
+  <div class="page-head"><div class="ttl">
+    <h1>上传模型</h1>
+    <p>文件从这个标签页发送。你可以立即切回原页面工作；收到服务器回执前，请勿关闭、刷新或离开这个上传页。</p>
+  </div></div>
+  <form id="lm-model-upload-form" data-project-id="{{ project_id }}" class="addbar mforms">
+    <div>
+      <div class="mform-cap">模型文件（必选）</div>
+      <div class="row wrap">
+        <label class="filepick">DLL<input name="dll" id="lm-bundle-dll" type="file" accept=".dll" required></label>
+        <label class="filepick">SBS<input name="sbs" id="lm-bundle-sbs" type="file" accept=".sbs" required></label>
+        <label class="filepick">PDB<input name="pdb" id="lm-bundle-pdb" type="file" accept=".pdb" required></label>
+      </div>
+    </div>
+    <details>
+      <summary>可选：已有 .sil、子模块、名称和版本</summary>
+      <p>不提供 .sil 时，服务器会在接收文件后生成它。</p>
+      <div class="row wrap">
+        <label class="filepick">SIL<input name="sil" id="lm-bundle-sil" type="file" accept=".sil"></label>
+        <label class="filepick">子模块 DLL/PDB<input name="extra" id="lm-bundle-extra" type="file" accept=".dll,.pdb" multiple></label>
+        <label>名称 <input name="name" class="ipt" id="lm-bundle-name" placeholder="默认使用 DLL 文件名" autocomplete="off"></label>
+        <label>版本 <input name="version" class="ipt" id="lm-bundle-version" autocomplete="off"></label>
+      </div>
+    </details>
+    <div><button type="submit" class="btn btn-primary" id="lm-bundle-add">开始上传</button></div>
+  </form>
+  <section class="lm-model-activity" aria-label="本次上传">
+    <p id="lm-upload-notice" role="status"></p>
+    <div id="lm-upload-transfer" hidden>
+      <progress id="lm-upload-progress" max="100" aria-label="文件传输进度"></progress>
+      <span id="lm-upload-bytes"></span>
+    </div>
+    <p><a target="_blank" rel="noopener" href="{{ url_for('lanmatrix_pages.models_page', project_id=project_id) }}">在新标签页查看模型或任务详情 ↗</a></p>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_asset_url('js/lanmatrix/model_upload_window.js') }}"></script>
+{% endblock %}
