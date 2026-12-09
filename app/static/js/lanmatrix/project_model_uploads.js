@@ -1,13 +1,11 @@
-/* Manager-only, durable model upload activity. Transfer progress belongs to
- * this tab; everything in the task list comes from a server receipt or GET. */
+/* Manager-only, durable model upload activity. This board only shows jobs
+ * read from the server. The dedicated upload tab reports its own transfer. */
 window.LMModelUploads = function (pid, reloadModels) {
   "use strict";
   const el = (id) => document.getElementById(id);
   const section = el("lm-model-activity");
   const list = el("lm-upload-list");
   const sync = el("lm-upload-sync");
-  const notice = el("lm-upload-notice");
-  const meter = el("lm-upload-progress");
   const label = { queued: "已排队", running: "处理中", succeeded: "已完成", failed: "失败" };
   const stages = {
     queued: "等待后台处理", bundle_validate: "校验上传信息", bundle_store: "保存模型文件",
@@ -95,7 +93,7 @@ window.LMModelUploads = function (pid, reloadModels) {
       ++sequence;
       clearTimeout(timer);
       jobs = []; recheckModels = false;
-      sync.textContent = ""; notice.textContent = "";
+      sync.textContent = "";
     }
     render();
   }
@@ -135,44 +133,9 @@ window.LMModelUploads = function (pid, reloadModels) {
     }
   }
 
-  function warnLeaving(event) {
-    event.preventDefault();
-    event.returnValue = true;
-  }
-  function begin(name) {
-    notice.textContent = "正在传输「" + name + "」，收到服务器回执前请留在此页。";
-    el("lm-upload-transfer").hidden = false;
-    meter.removeAttribute("value");
-    el("lm-upload-percent").textContent = "";
-    window.addEventListener("beforeunload", warnLeaving);
-  }
-  function progress(percent) {
-    if (percent == null) {
-      meter.removeAttribute("value");
-      el("lm-upload-percent").textContent = "";
-      return;
-    }
-    meter.value = percent;
-    el("lm-upload-percent").textContent = percent + "%";
-    if (percent === 100) notice.textContent = "文件已传出，正在等待服务器回执，请暂留此页。";
-  }
-  function end() {
-    window.removeEventListener("beforeunload", warnLeaving);
-    el("lm-upload-transfer").hidden = true;
-  }
-  function accepted(job) {
-    ++sequence; // Ignore any list request that started before this receipt.
-    jobs = [job, ...jobs.filter((j) => j.id !== job.id)];
-    recheckModels ||= job.status === "succeeded";
-    sync.textContent = "";
-    notice.textContent = "文件已接收（任务 #" + job.id + "），现在可以离开页面。";
-    render();
-    void refresh();
-  }
-  function notAccepted(uncertain) {
-    notice.textContent = uncertain ? "未收到服务器回执。请先刷新上传任务，确认没有同一任务后再重传。" : "";
-    void refresh();
-  }
+  window.addEventListener("lm-model-upload-accepted", (event) => {
+    if (Number(event.detail?.projectId) === pid) void refresh();
+  });
   el("lm-upload-refresh").addEventListener("click", refresh);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearTimeout(timer);
@@ -180,5 +143,5 @@ window.LMModelUploads = function (pid, reloadModels) {
   });
   window.addEventListener("pagehide", () => { pageActive = false; ++sequence; clearTimeout(timer); });
   window.addEventListener("pageshow", () => { pageActive = true; });
-  return { setAccess, refresh, begin, progress, end, accepted, notAccepted };
+  return { setAccess, refresh };
 };

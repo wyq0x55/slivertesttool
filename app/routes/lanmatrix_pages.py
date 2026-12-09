@@ -418,6 +418,22 @@ def models_page(project_id: int):
         "lanmatrix/models.html", user=user.to_dict(), project_id=project_id)
 
 
+@pages_bp.get("/projects/<int:project_id>/models/upload")
+def model_upload_page(project_id: int):
+    """Keep the single multipart transfer alive across navigation in the original tab."""
+    user = _current_user()
+    if user is None:
+        return redirect(url_for("lanmatrix_pages.login"))
+    project = _project(project_id)
+    if _is_ut(project):
+        return redirect(url_for("lanmatrix_pages.ut_binding", project_id=project_id))
+    if not project or not permissions.can("model.manage", service.role_in_project(project_id, user),
+                                          is_system_admin=user.is_system_admin):
+        return redirect(url_for("lanmatrix_pages.models_page", project_id=project_id))
+    return render_template(
+        "lanmatrix/model_upload.html", user=user.to_dict(), project_id=project_id)
+
+
 @pages_bp.get("/projects/<int:project_id>/exec")
 def exec_config_page(project_id: int):
     """执行配置 tab of a Silver project: the run defaults that used to live in

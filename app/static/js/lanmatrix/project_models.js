@@ -1,6 +1,6 @@
 /* Per-project model management (card layout, mirrors member management):
  * list the project's .sil models as cards, register a server-side .sil path,
- * or upload dll + sbs + pdb. An uploaded .sil is retargeted at those files and
+ * or open the separate bundle upload tab. An uploaded .sil is retargeted and
  * its modules, properties and SBS variables become the runnable configuration.
  * The "添加模型" button + add panel appear only to users with model.manage. */
 (function () {
@@ -183,45 +183,6 @@
     }
   }
 
-  async function addBundle() {
-    showError("");
-    const name = $("lm-bundle-name").value.trim();
-    const dll = $("lm-bundle-dll").files[0];
-    const sbs = $("lm-bundle-sbs").files[0];
-    const pdb = $("lm-bundle-pdb").files[0];
-    const silInput = $("lm-bundle-sil");
-    const sil = silInput && silInput.files ? silInput.files[0] : null;
-    if (!dll || !sbs || !pdb) { showError("请同时选择 dll、sbs 与 pdb 文件"); return; }
-    const bVerEl = $("lm-bundle-version");
-    const fd = new FormData();
-    if (name) { fd.append("name", name); }
-    if (bVerEl && bVerEl.value.trim()) { fd.append("version", bVerEl.value.trim()); }
-    fd.append("dll", dll, dll.name);
-    fd.append("sbs", sbs, sbs.name);
-    fd.append("pdb", pdb, pdb.name);
-    if (sil) { fd.append("sil", sil, sil.name); }
-    for (const file of $("lm-bundle-extra").files) {
-      fd.append("extra", file, file.name);
-    }
-    const controls = Array.from($("lm-bundle-add").parentElement.querySelectorAll("input, button"));
-    controls.forEach((input) => { input.disabled = true; });
-    uploads.begin(name || dll.name);
-    try {
-      const { upload_job: job } = await LMApi.queueModelUpload(pid, fd, uploads.progress);
-      uploads.accepted(job);
-      for (const input of controls) if (input.tagName === "INPUT") input.value = "";
-    } catch (ex) {
-      // A transport failure (or a non-JSON/5xx gateway reply) cannot tell us
-      // whether the server committed the job. Never retry the multipart POST.
-      const uncertain = !(ex instanceof LMApi.ApiError) || ex.code === "BAD_RESPONSE" || ex.status >= 500;
-      uploads.notAccepted(uncertain);
-      if (!uncertain) showError(ex.message);
-    } finally {
-      uploads.end();
-      controls.forEach((input) => { input.disabled = false; });
-    }
-  }
-
   async function removeModel(modelId, name) {
     if (!(await LMUI.confirm({
       level: "danger",
@@ -342,8 +303,17 @@
 
   const addBtn = $("lm-model-add-btn");
   if (addBtn) { addBtn.addEventListener("click", addPath); }
-  const bundleBtn = $("lm-bundle-add");
-  if (bundleBtn) { bundleBtn.addEventListener("click", addBundle); }
+  const launch = $("lm-model-launch");
+  if (launch) launch.addEventListener("click", (event) => {
+    // Keep modifier-clicks and the link's native context menu available.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    const child = window.open("about:blank", "_blank");
+    $("lm-model-popup-help").hidden = !!child;
+    if (!child) return; // Never fall back to uploading in the management tab.
+    child.opener = null;
+    child.location.replace(launch.href);
+  });
   if (toggleBtn) {
     toggleBtn.addEventListener("click", () => {
       addBox.hidden = !addBox.hidden;

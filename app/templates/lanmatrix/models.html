@@ -31,17 +31,11 @@
         </div>
       </div>
       <div>
-        <div class="mform-cap">上传 .sil + dll + pdb + sbs（按文件中的配置形成可测试模型；不上传 .sil 时仍自动生成）</div>
-        <div class="row wrap">
-          <input id="lm-bundle-name" class="ipt" placeholder="名称（可留空，用 dll 文件名）" aria-label="名称（可留空，用 dll 文件名）" autocomplete="off">
-          <label class="filepick">sil<input type="file" id="lm-bundle-sil" accept=".sil"></label>
-          <label class="filepick">dll<input type="file" id="lm-bundle-dll" accept=".dll"></label>
-          <label class="filepick">sbs<input type="file" id="lm-bundle-sbs" accept=".sbs"></label>
-          <label class="filepick">pdb<input type="file" id="lm-bundle-pdb" accept=".pdb"></label>
-          <label class="filepick">子模块 dll/pdb（可选）<input type="file" id="lm-bundle-extra" accept=".dll,.pdb" multiple></label>
-          <input id="lm-bundle-version" class="ipt lm-ipt-ver" placeholder="版本号（可留空）" aria-label="版本号（可留空）" autocomplete="off">
-          <button type="button" class="btn btn-primary btn-sm" id="lm-bundle-add">上传模型</button>
-        </div>
+        <div class="mform-cap">上传模型文件</div>
+        <a class="btn btn-primary btn-sm" id="lm-model-launch" target="_blank" rel="noopener"
+           href="{{ url_for('lanmatrix_pages.model_upload_page', project_id=project_id) }}">打开独立上传页 ↗</a>
+        <p class="muted">在新标签页选择文件。传输时可以在当前页面继续工作。</p>
+        <p id="lm-model-popup-help" role="status" hidden>浏览器未打开上传页。请右键上面的链接，选择“在新标签页中打开链接”，或复制链接到新的标签页。当前页面未开始上传。</p>
       </div>
       <div class="mform-err" id="lm-model-error" role="alert" tabindex="-1"></div>
     </div>
@@ -51,11 +45,6 @@
     <div class="row">
       <h2 id="lm-model-activity-title">上传任务</h2>
       <button type="button" class="btn btn-sm" id="lm-upload-refresh">刷新状态</button>
-    </div>
-    <p id="lm-upload-notice" role="status"></p>
-    <div id="lm-upload-transfer" hidden>
-      <progress id="lm-upload-progress" max="100" aria-label="文件传输进度"></progress>
-      <span id="lm-upload-percent" aria-hidden="true"></span>
     </div>
     <p id="lm-upload-sync" role="status"></p>
     <div id="lm-upload-list"></div>
