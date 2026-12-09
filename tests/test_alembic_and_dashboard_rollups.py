@@ -154,14 +154,14 @@ def test_reconcile_schema_sets_alembic_version_and_is_idempotent(monkeypatch, tm
             rev_first = conn.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalars().all()
-        assert rev_first == ["0009_curve_view_books"]
+        assert rev_first == ["0010_model_upload_jobs"]
 
         reconcile_schema()
         with db.engine.connect() as conn:
             rev_second = conn.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalars().all()
-        assert rev_second == ["0009_curve_view_books"]
+        assert rev_second == ["0010_model_upload_jobs"]
 
         existing_tables = set(inspect(db.engine).get_table_names())
         assert {
@@ -288,7 +288,7 @@ def test_legacy_db_upgrade_adds_governance_columns_and_backfills_rollups(
 
         with db.engine.connect() as conn:
             rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert rev == "0009_curve_view_books"
+        assert rev == "0010_model_upload_jobs"
 
         assert DashboardCaseFirstRun.query.filter_by(project_id=project_id).count() == 2
         assert DashboardDailyRollup.query.filter_by(project_id=project_id).count() == 2
@@ -700,7 +700,7 @@ def test_postgresql_disposable_schema_alembic_and_rollups(monkeypatch, tmp_path)
                         .scalars()
                         .all()
                     )
-                assert revisions == ["0009_curve_view_books"]
+                assert revisions == ["0010_model_upload_jobs"]
 
                 with db.engine.begin() as conn:
                     conn.execute(

@@ -269,6 +269,7 @@ def set_current(project_id: int, name: str,
     Exactly one row per project ends up current. Raises :class:`ModelError` if no
     model with that name exists in the project.
     """
+    lock_project(project_id)
     name = (name or "").strip()
     target = (_select_model(project_id, name, model_id=model_id)
               if name or model_id is not None else None)
@@ -693,6 +694,7 @@ def update_version(project_id: int, name: str, version: Optional[str],
     run records keep the value they were stamped with -- only future runs use
     the new label.
     """
+    lock_project(project_id)
     target = _select_model(project_id, name, model_id=model_id, lock=True)
     if target is None:
         raise ModelError("未找到该模型，请刷新后重试。")
@@ -727,6 +729,7 @@ def set_deprecated(project_id: int, name: str, deprecated: bool,
     names it, so a superseded model is flagged instead: it disappears from the
     pickers but stays fully resolvable for existing evidence.
     """
+    lock_project(project_id)
     target = _select_model(project_id, name, model_id=model_id)
     if target is None:
         raise ModelError("未找到该模型，请刷新后重试。")
@@ -785,6 +788,13 @@ def add_path_model(project_id: int, name: str, path: str,
     from flask import current_app
     saved = _materialise_saved_model(
         current_app.config_obj, project_id, name, version, source)
+    try:
+        lock_project(project_id)
+        _validate_identity(project_id, name, version)
+    except Exception:
+        # This is only the fresh local copy, never the source supplied by the user.
+        shutil.rmtree(saved.parent, ignore_errors=True)
+        raise
     for previous in _query(project_id).all():
         previous.is_current = False
     row = ProjectModel(project_id=project_id, name=name, kind="path",
@@ -947,28 +957,9 @@ def _bind_uploaded_sil(sil_path: Path, model_dir: Path, dll_ref: str, sbs_ref: s
     )
 
 
-def add_bundle_model(project_id: int, name: str, dll: FileStorage,
-                     sbs: FileStorage, config,
-                     pdb: Optional[FileStorage] = None,
-                     created_by: Optional[int] = None,
-                     version: Optional[str] = None,
-                     version_note: Optional[str] = None,
-                     extra: Optional[List[FileStorage]] = None,
-                     sil: Optional[FileStorage] = None) -> dict:
-    """Store an uploaded ``dll`` + ``sbs`` + ``pdb`` set.
-
-    When ``sil`` is uploaded, its modules, properties and SBS variables become
-    the runnable configuration and every referenced dll/sbs/pdb is retargeted
-    at the saved copies. Otherwise a fresh ``.sil`` is generated through the
-    Silver API (an empty config with a single ``<dll> -S <sbs>`` module).
-    The module line references the dll/sbs by their path relative to the Silver
-    working directory. The dll's matching ``.pdb`` must sit in the same
-    directory or Silver cannot locate the debug symbols.
-    """
+def bundle_inputs(name, dll, sbs, pdb, extra=None, sil=None):
+    """Validate manifest metadata without reading or moving any bytes."""
     name = (name or "").strip()
-    # Validate before any file is written: rejecting the version afterwards
-    # would leave an orphaned bundle directory on disk.
-    version = normalise_version(version)
     if dll is None or not dll.filename:
         raise ModelError("请上传 dll 文件。")
     if sbs is None or not sbs.filename:
@@ -987,7 +978,6 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
         raise ModelError("第三个文件必须是 .pdb。")
     if not name:
         name = Path(dll_name).stem or "model"
-    _validate_identity(project_id, name, version)
 
     extra_files = []
     filenames = {dll_name.lower(), sbs_name.lower(), pdb_name.lower()}
@@ -1008,18 +998,29 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
         if sil_name.lower() in filenames:
             raise ModelError(f"上传文件名重复：{sil_name}")
 
+    if len(name) > 120 or any(ord(char) < 32 for char in name):
+        raise ModelError("模型名称不能超过 120 个字符或包含控制字符。")
+    spec = {"dll": dll_name, "sbs": sbs_name, "pdb": pdb_name,
+            "extra": [fn for _, fn in extra_files], "sil": sil_name}
+    parts = [(dll, dll_name), (sbs, sbs_name), (pdb, pdb_name), *extra_files]
+    if sil_name:
+        parts.append((sil, sil_name))
+    if any(PureWindowsPath(fn).is_reserved() or len(fn) > 255 for _, fn in parts):
+        raise ModelError("文件名过长或为系统保留名称。")
+    return name, spec, parts
+
+
+def build_saved_bundle(model_dir: Path, config, name: str, version: str,
+                       spec: dict, on_stage=None) -> Path:
+    """Transform an isolated set of saved inputs. Does not register a model."""
+    dll_name, sbs_name, pdb_name = (spec[k] for k in ("dll", "sbs", "pdb"))
+    sil_name = spec["sil"]
     seg = _version_dir_name(name, version)
-    model_dir = None
-    stage = "bundle_store"
+    stage = "bundle_dependencies"
     try:
-        model_dir = _new_model_dir(config, project_id, name, version)
-        dll.save(str(model_dir / dll_name))
-        sbs.save(str(model_dir / sbs_name))
-        pdb.save(str(model_dir / pdb_name))
-        for upload, filename in extra_files:
-            upload.save(str(model_dir / filename))
-        stage = "bundle_dependencies"
-        uploaded_dlls = {filename.lower(): filename for _, filename in extra_files
+        if on_stage:
+            on_stage(stage)
+        uploaded_dlls = {filename.lower(): filename for filename in spec["extra"]
                          if Path(filename).suffix.lower() == ".dll"}
         _rebase_uploaded_submodules(model_dir / sbs_name, uploaded_dlls)
         destinations = {}
@@ -1039,7 +1040,7 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
             child = model_dir / filename
             destination.parent.mkdir(parents=True, exist_ok=True)
             child.rename(destination)
-            for _, filename in extra_files:
+            for filename in spec["extra"]:
                 if filename.lower() == child.with_suffix(".pdb").name.lower():
                     symbols_destination = _submodule_path(
                         model_dir, str(destination.with_suffix(".pdb").relative_to(model_dir.resolve())))
@@ -1053,17 +1054,21 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
             shutil.copy2(model_dir / pdb_name, alongside)
         if sil_name:
             stage = "bundle_bind"
-            sil.save(str(model_dir / sil_name))
+            if on_stage:
+                on_stage(stage)
             sil_path = model_dir / sil_name
             _bind_uploaded_sil(
                 sil_path, model_dir, dll_ref, sbs_ref, dll_name, sbs_name, pdb_name)
         else:
             stage = "bundle_generate"
+            if on_stage:
+                on_stage(stage)
             sil_path = model_dir / f"{seg}.sil"
             _generate_sil(config, sil_path, dll_ref, sbs_ref)
+        if not sil_path.is_file() or not sil_path.stat().st_size:
+            raise ModelError("未生成可用的 .sil 文件。")
+        return sil_path
     except Exception as exc:
-        if model_dir is not None:
-            shutil.rmtree(model_dir, ignore_errors=True)
         if isinstance(exc, ModelBuildError):
             raise
         if isinstance(exc, ModelError):
@@ -1073,17 +1078,51 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
                                   detail=f"{type(exc).__name__}: {exc}") from exc
         raise
 
-    for previous in _query(project_id).all():
-        previous.is_current = False
+def lock_project(project_id: int) -> None:
+    """Serialize short current-model changes, including the first empty project."""
+    db.session.query(Project.id).filter_by(id=project_id).with_for_update().one()
+
+
+def register_bundle(project_id, name, version, version_note, created_by, model_dir, sil_path):
+    """Publish a ready model in the caller's transaction, never a placeholder."""
+    lock_project(project_id)
+    _validate_identity(project_id, name, version)
+    _query(project_id).filter_by(is_current=True).update(
+        {ProjectModel.is_current: False}, synchronize_session="fetch")
     row = ProjectModel(project_id=project_id, name=name, kind="bundle",
                        sil_path=str(sil_path), bundle_dir=str(model_dir),
                        created_by=created_by, is_current=True,
-                       version=version or None,
-                       version_note=(version_note or "").strip())
+                       version=version or None, version_note=(version_note or "").strip())
     db.session.add(row)
     db.session.flush()
-    _query(project_id).filter(ProjectModel.id != row.id).update(
-        {ProjectModel.is_current: False}, synchronize_session="fetch")
+    return row
+
+
+def add_bundle_model(project_id: int, name: str, dll: FileStorage,
+                     sbs: FileStorage, config,
+                     pdb: Optional[FileStorage] = None,
+                     created_by: Optional[int] = None,
+                     version: Optional[str] = None,
+                     version_note: Optional[str] = None,
+                     extra: Optional[List[FileStorage]] = None,
+                     sil: Optional[FileStorage] = None) -> dict:
+    """Synchronous registered-model import for existing API and local callers."""
+    version = normalise_version(version)
+    name, spec, parts = bundle_inputs(name, dll, sbs, pdb, extra, sil)
+    _validate_identity(project_id, name, version)
+    model_dir = _new_model_dir(config, project_id, name, version)
+    try:
+        for upload, filename in parts:
+            upload.save(str(model_dir / filename))
+        sil_path = build_saved_bundle(model_dir, config, name, version, spec)
+        row = register_bundle(project_id, name, version, version_note, created_by, model_dir, sil_path)
+    except Exception as exc:
+        db.session.rollback()
+        shutil.rmtree(model_dir, ignore_errors=True)
+        if isinstance(exc, OSError):
+            raise ModelBuildError("bundle_store", "服务器读写模型文件失败。",
+                                  detail=f"{type(exc).__name__}: {exc}") from exc
+        raise
     db.session.commit()
     return _with_test_config(row.to_dict(include_path=True), row)
 
@@ -1091,6 +1130,7 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
 def remove_model(project_id: int, name: str,
                  model_id: Optional[int] = None) -> bool:
     """Remove a project model. Bundle files on disk are deleted too."""
+    lock_project(project_id)
     row = _select_model(project_id, name, model_id=model_id, lock=True)
     if row is None:
         return False

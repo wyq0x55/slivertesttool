@@ -2158,6 +2158,31 @@
    "summary": "add project model"
   },
   {
+   "body_fields": [],
+   "file_fields": [
+    "dll",
+    "extra",
+    "pdb",
+    "sbs",
+    "sil"
+   ],
+   "form_fields": [
+    "name",
+    "version",
+    "version_note"
+   ],
+   "method": "POST",
+   "mutating": true,
+   "name": "models.create_model_upload_job",
+   "path": "/api/v1/projects/<int:project_id>/models/upload-jobs",
+   "path_params": {
+    "project_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "create model upload job"
+  },
+  {
    "body_fields": [
     "deprecated",
     "model_id",
@@ -2219,6 +2244,22 @@
    "form_fields": [],
    "method": "GET",
    "mutating": false,
+   "name": "models.get_model_upload_job",
+   "path": "/api/v1/projects/<int:project_id>/models/upload-jobs/<int:job_id>",
+   "path_params": {
+    "job_id": "int",
+    "project_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "get model upload job"
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
    "name": "models.list_model_sbs_revisions",
    "path": "/api/v1/projects/<int:project_id>/models/sbs/revisions",
    "path_params": {
@@ -2230,6 +2271,21 @@
    ],
    "response_kind": "json",
    "summary": "list model sbs revisions"
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "models.list_model_upload_jobs",
+   "path": "/api/v1/projects/<int:project_id>/models/upload-jobs",
+   "path_params": {
+    "project_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "list model upload jobs"
   },
   {
    "body_fields": [],

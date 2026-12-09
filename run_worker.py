@@ -149,6 +149,9 @@ def _recover_owned_work(app, prewarm=None):
     if ut_recovery["interrupted"] or ut_recovery["stopped"]:
         logger.warning("Unit-test jobs interrupted by the previous worker: %s", ut_recovery)
     _require_worker_ownership()
+    from app.services import model_upload_service
+    model_upload_service.recover_interrupted()
+    _require_worker_ownership()
     if prewarm is not None:
         prewarm()
 

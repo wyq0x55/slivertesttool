@@ -750,3 +750,5 @@ def _mark_cancelled(db, task) -> None:
 # Registers the unit-test pipeline tasks with the same Huey instance so the
 # worker (which imports only this module) consumes them as well.
 from . import ut_tasks  # noqa: E402,F401
+
+from . import model_upload_tasks  # noqa: E402,F401
