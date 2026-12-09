@@ -16,10 +16,10 @@ from flask import (
 
 from ...extensions import db
 from ...models import (
-    DataJob, FieldDefinition, LMUser, Project, ProjectMember, Task, TaskStatus,
+    DataJob, FieldDefinition, LMUser, ModelUploadJob, Project, ProjectMember, Task, TaskStatus,
 )
 from ...services import (
-    event_service, license_service, project_model_service,
+    event_service, license_service, model_upload_service, project_model_service,
     report_service, task_service, upload_service,
 )
 from ...services.upload_service import UploadError
@@ -96,6 +96,46 @@ def upload_project_model(project_id):
     return ok({"model": entry,
                "models": project_model_service.list_models(
                    project_id, include_path=True)}, status=201)
+
+@bp.post("/projects/<int:project_id>/models/upload-jobs")
+@login_required
+def create_model_upload_job(project_id):
+    _project_and_role(project_id, "model.manage")
+    # Parsing multipart consumes the browser body. A 202 is intentionally not
+    # returned until all parts and the job itself are durably stored.
+    try:
+        job = model_upload_service.submit_upload(
+            project_id, request.form.get("name"), request.form.get("version"),
+            request.form.get("version_note"), g.user.id,
+            request.files.get("dll"), request.files.get("sbs"), request.files.get("pdb"),
+            request.files.getlist("extra"), request.files.get("sil"))
+    except model_upload_service.UploadConflict as exc:
+        return err("MODEL_UPLOAD_CONFLICT", str(exc), status=409)
+    except project_model_service.ModelError as exc:
+        return err("VALIDATION_ERROR", str(exc), status=400)
+    from ...jobqueue.model_upload_tasks import publish_upload
+    publish_upload(job["id"])
+    response, status = ok({"upload_job": job}, status=202)
+    response.headers["Location"] = f"{request.path}/{job['id']}"
+    return response, status
+
+
+@bp.get("/projects/<int:project_id>/models/upload-jobs")
+@login_required
+def list_model_upload_jobs(project_id):
+    _project_and_role(project_id, "model.manage")
+    return ok({"upload_jobs": model_upload_service.list_jobs(project_id)})
+
+
+@bp.get("/projects/<int:project_id>/models/upload-jobs/<int:job_id>")
+@login_required
+def get_model_upload_job(project_id, job_id):
+    _project_and_role(project_id, "model.manage")
+    job = ModelUploadJob.query.filter_by(id=job_id, project_id=project_id).first()
+    if job is None:
+        return err("NOT_FOUND", "未找到该项目的模型上传任务。", status=404)
+    return ok({"upload_job": job.public()})
+
 
 @bp.post("/projects/<int:project_id>/models/current")
 @login_required

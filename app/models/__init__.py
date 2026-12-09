@@ -28,6 +28,7 @@ from .lanmatrix import (
     TestItemRow,
     TestRunRecord,
 )
+from .model_upload import ModelUploadJob
 from .setting import Setting
 from .run_evidence import RunEvidence
 from .task import Task, TaskStatus
@@ -50,6 +51,7 @@ __all__ = [
     "ProjectMember",
     "Project",
     "ProjectModel",
+    "ModelUploadJob",
     "SbsRevision",
     "TestBook",
     "FieldDefinition",

@@ -38,6 +38,7 @@ import logging
 import os
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, List, Optional
@@ -270,6 +271,38 @@ class SilverInstancePool:
             self._cond.notify_all()
         for inst in surplus:
             self._dispose(inst)
+
+    @contextmanager
+    def dedicated_capacity(self, limit: int):
+        """Reserve physical capacity for a builder that must start an *empty* Silver.
+
+        A DB license alone is insufficient: every prewarmed idle process
+        already holds a seat. Keep the reservation in the pool's size counter
+        throughout its lifetime so neither prewarm nor a borrower can race it.
+        Never kill an in-use instance; a failed retirement defers the build.
+        """
+        self._retry_retiring()
+        retiring = None
+        reserved = False
+        with self._cond:
+            if not self._closed and limit > 0:
+                if self._size == limit and self._idle:
+                    retiring = self._idle.pop()
+                    self._retiring.add(retiring)
+                if self._size < limit or retiring is not None:
+                    self._size += 1
+                    reserved = True
+        try:
+            if retiring is not None:
+                self._dispose(retiring)
+            with self._cond:
+                allowed = reserved and not self._closed and retiring not in self._live
+            yield allowed
+        finally:
+            if reserved:
+                with self._cond:
+                    self._size -= 1
+                    self._cond.notify_all()
 
     def set_max_runs(self, max_runs: int) -> None:
         """Set the per-instance run limit before automatic retirement (0 = unlimited)."""
