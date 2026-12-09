@@ -452,11 +452,23 @@ Representative endpoints:
 | GET | `/api/v1/projects/<id>/tasks/download_batch` | Download selected reports |
 | GET | `/api/v1/projects/<id>/models` | List project models |
 | POST | `/api/v1/projects/<id>/models` | Register a project `.sil` path |
-| POST | `/api/v1/projects/<id>/models/upload` | Upload DLL/SBS/PDB model bundle |
+| POST | `/api/v1/projects/<id>/models/upload-jobs` | Accept a model bundle for background processing (202, `model.manage`) |
+| GET | `/api/v1/projects/<id>/models/upload-jobs` | Active and recent project uploads (`model.manage`) |
+| GET | `/api/v1/projects/<id>/models/upload-jobs/<job_id>` | Inspect an upload receipt (`model.manage`) |
+| POST | `/api/v1/projects/<id>/models/upload` | Legacy synchronous model bundle upload (201 on success) |
 | GET/POST | `/api/v1/admin/license` | Read/change concurrency limit |
 | GET | `/api/v1/admin/tasks` | System-admin cross-project task view |
 | GET | `/api/v1/projects/<id>/exemptions` | 項目作成=不要 sign-off queue |
 | POST | `/api/v1/projects/<id>/items/<uuid>/exemption` | Decide one 不要 claim |
+
+In **Model Management**, keep the tab open only while the DLL/SBS/PDB files
+are transferring. Once the page confirms receipt, you may leave or close it;
+the Silver worker builds (or binds an uploaded) `.sil` independently. Return to
+the same project to see queued, running, succeeded, or failed uploads. Expand a
+task for its stage, files, and failure guidance. Only a successful, completed
+build registers a runnable model. A failed upload leaves the previous model
+intact; correct the cause and submit again. A deployment upgrade must run the
+normal bootstrap migration (`0010_model_upload_jobs`) and the Silver worker.
 
 ## Tests
 
