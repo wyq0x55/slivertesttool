@@ -14,6 +14,7 @@
     GET  /jobs                           ?state&batch_id; host C0/C1/MC/DC digest per job
     GET  /repair-stats                   model-round outcomes per model
     GET  /approved/export                ?batch_id; zip of approved CSVs + manifest
+    POST /testcsv/export                 {job_ids}; zip of current candidates by C source/function
     GET  /stubs/export                   ?job_ids; zip of isolated WinAMS STUBs
     POST /stubs/export                   {job_ids} or {scope: project}; zip of isolated WinAMS STUBs
     GET  /jobs/<id>                      job + every attempt (origin, verdict, evidence)
@@ -43,6 +44,7 @@ from ...services.ut_pipeline import (
     server_paths,
     source_upload,
     stub_export,
+    testcsv_export,
     toolchains,
     witness,
 )
@@ -390,6 +392,18 @@ def export_approved(project_id: int):
     data, name = ut_export.build_archive(project_id, g.user.id, arg_int("batch_id", None))
     return Response(data, mimetype="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@bp.post("/testcsv/export")
+@login_required
+def export_selected_testcsv(project_id: int):
+    _project_and_role(project_id, "project.view")
+    body = _body()
+    if set(body) != {"job_ids"}:
+        raise ServiceError("请提供要导出的 job_ids", code="BAD_REQUEST")
+    data, name = testcsv_export.build_archive(project_id, body["job_ids"])
+    return Response(data, mimetype="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 def _stub_export_query_ids() -> list[int]:
