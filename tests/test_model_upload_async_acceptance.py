@@ -333,3 +333,89 @@ def test_periodic_worker_honors_drain_and_picks_up_an_unnotified_receipt(
     assert get_job(client, project, job["id"])["status"] == "succeeded"
     assert not staged.exists()
     assert accepted(client, project, "v2")["status"] == "queued"
+
+
+def test_path_import_losing_to_background_publication_removes_only_its_own_copy(
+        app_ctx, client, project, monkeypatch, tmp_path):
+    # The legacy path copy and the async builder can run concurrently. Let the
+    # async publication win after the path was privately copied but before its
+    # final project lock, then verify neither source nor winning model is lost.
+    source = tmp_path / "source.sil"
+    source.write_bytes(b"fixture source")
+    copied, release = Event(), Event()
+    copied_paths = []
+    materialise = models._materialise_saved_model
+    with client.session_transaction() as session:
+        actor_id = session["lm_user_id"]
+
+    def pause_after_copy(*args, **kwargs):
+        result = materialise(*args, **kwargs)
+        copied_paths.append(result)
+        copied.set()
+        assert release.wait(15)
+        return result
+
+    def import_path():
+        second = app_ctx.test_client()
+        login(second, actor_id)
+        return second.post(root(project), json={"name": "Plant", "version": "v1",
+                                                "path": str(source)}, headers=CSRF)
+
+    monkeypatch.setattr(models, "_materialise_saved_model", pause_after_copy)
+    job = accepted(client, project)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        attempt = pool.submit(import_path)
+        try:
+            assert copied.wait(10)
+            run_job(app_ctx, job["id"])
+            assert get_job(client, project, job["id"])["status"] == "succeeded"
+        finally:
+            release.set()
+        assert attempt.result(timeout=10).status_code == 400
+    losing, = copied_paths
+    assert not losing.parent.exists()
+    assert source.read_bytes() == b"fixture source"
+    winner, = get_models(client, project)
+    assert winner["is_current"] and winner["kind"] == "bundle" and Path(winner["path"]).is_file()
+
+
+def test_known_rejection_keeps_validation_history_but_is_not_a_receipt(client, project):
+    reply = submit(client, project, dll=(BytesIO(b"fixture"), "note.txt"))
+    assert reply.status_code == 400 and get_jobs(client, project) == []
+    failure = reply.json["error"]["details"]["upload_failure"]
+    assert "upload_job_id" not in failure and failure["stage"] == "bundle_validate"
+    history = client.get(root(project) + "?include_upload_failures=1").json["data"]
+    assert history["upload_failures"] == [failure]
+
+
+def test_cleanup_after_windows_style_locked_old_attempt_spares_published_files(
+        app_ctx, client, project, monkeypatch):
+    import os
+    from app.models import ModelUploadJob
+    from app.services import model_upload_service as uploads
+
+    jid = accepted(client, project)["id"]
+    with app_ctx.app_context():
+        job = db.session.get(ModelUploadJob, jid)
+        key = job.input_key
+        job.status, job.attempts = "running", 1
+        db.session.commit()
+    # The old worker is gone but Windows can briefly refuse its directory.
+    staging = Path(app_ctx.config_obj.UPLOAD_DIR) / "model-upload-staging" / key
+    stale = Path(app_ctx.config_obj.MODEL_DIR) / "ASYNC-UPLOAD" / f"upload-{key}-1"
+    stale.mkdir(parents=True)
+    (stale / "unfinished").write_bytes(b"partial")
+    remove = uploads._remove_dir
+    with monkeypatch.context() as locked:
+        locked.setattr(uploads, "_remove_dir", lambda p: False if p == stale else remove(p))
+        with app_ctx.app_context():
+            uploads.recover_interrupted()
+        run_job(app_ctx, jid)
+    assert get_job(client, project, jid)["status"] == "succeeded"
+    assert staging.exists() and stale.exists()
+    os.utime(staging, (1, 1))  # eligible for the regular stale-file sweep
+    with app_ctx.app_context():
+        uploads.reap_staged_files()
+    assert not staging.exists() and not stale.exists()
+    model, = get_models(client, project)
+    assert model["is_current"] and Path(model["path"]).is_file()
