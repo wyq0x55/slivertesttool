@@ -1,0 +1,335 @@
+"""Acceptance boundary: transferring bytes is a browser action, building a model is not.
+
+All data lives in the project's disposable PostgreSQL fixture and temporary file
+trees; the mock runner writes a synthetic .sil, never opening Silver or a seat.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from pathlib import Path
+from threading import Event
+
+import pytest
+
+from app.extensions import db
+from app.models import LMUser, Project, ProjectMember
+from app.services import project_model_service as models
+
+
+CSRF = {"X-CSRF-Token": "upload-qa"}
+
+
+def login(client, uid):
+    with client.session_transaction() as session:
+        session["lm_user_id"] = uid
+        session["csrf_token"] = CSRF["X-CSRF-Token"]
+
+
+@pytest.fixture
+def project(app_ctx, client, monkeypatch, tmp_path):
+    monkeypatch.setattr(app_ctx.config_obj, "MODEL_DIR", tmp_path / "models")
+    with app_ctx.app_context():
+        admin = LMUser.query.filter_by(username=app_ctx.config_obj.LM_ADMIN_USER).one()
+        row = Project(code="ASYNC-UPLOAD", name="Synthetic project", owner_id=admin.id)
+        db.session.add(row)
+        db.session.commit()
+        pid, uid = row.id, admin.id
+    login(client, uid)
+    return pid
+
+
+def root(pid):
+    return f"/api/v1/projects/{pid}/models"
+
+
+def bundle(version="v1", **overrides):
+    return {
+        "name": "Plant", "version": version, "version_note": "fixture note",
+        "dll": (BytesIO(b"test dll"), "plant.dll"),
+        "sbs": (BytesIO(b"test sbs"), "plant.sbs"),
+        "pdb": (BytesIO(b"test pdb"), "plant.pdb"),
+        **overrides,
+    }
+
+
+def submit(client, pid, version="v1", **files):
+    return client.post(root(pid) + "/upload-jobs", data=bundle(version, **files), headers=CSRF)
+
+
+def accepted(client, pid, version="v1", **files):
+    reply = submit(client, pid, version, **files)
+    assert reply.status_code == 202, reply.get_data(as_text=True)
+    return reply.json["data"]["upload_job"]
+
+
+def get_job(client, pid, jid):
+    return client.get(f"{root(pid)}/upload-jobs/{jid}").json["data"]["upload_job"]
+
+
+def get_jobs(client, pid):
+    return client.get(root(pid) + "/upload-jobs").json["data"]["upload_jobs"]
+
+
+def get_models(client, pid):
+    return client.get(root(pid)).json["data"]["models"]
+
+
+def run_job(app, jid):
+    # A worker (or redelivery) has a fresh app/request-independent DB session.
+    from app.services.model_upload_service import process_upload
+
+    with app.app_context():
+        return process_upload(jid)
+
+
+def test_receipt_outlives_browser_and_only_worker_publishes_a_model(app_ctx, client, project, monkeypatch):
+    generated = []
+    real_generate = models._generate_sil
+
+    def generate(*args, **kwargs):
+        generated.append(True)
+        return real_generate(*args, **kwargs)
+
+    monkeypatch.setattr(models, "_generate_sil", generate)
+    job = accepted(client, project, "  1A2B3C4  ",
+                   extra=[(BytesIO(b"child bytes"), "child.dll"),
+                          (BytesIO(b"child symbols"), "child.pdb")],
+                   sbs=(BytesIO(b"sub_module(child.dll)"), "plant.sbs"))
+    assert generated == []  # including in the suite's HUEY_IMMEDIATE mode
+    assert job["status"] == "queued" and job["model_id"] is None
+    assert job["version"] == "1a2b3c4" and job["name"] == "Plant"
+    assert set(job["files"]) == {"plant.dll", "plant.sbs", "plant.pdb", "child.dll", "child.pdb"}
+    assert get_models(client, project) == []
+
+    # The original request and browser session are gone.
+    reopened = app_ctx.test_client()
+    with app_ctx.app_context():
+        admin = LMUser.query.filter_by(username=app_ctx.config_obj.LM_ADMIN_USER).one()
+        login(reopened, admin.id)
+    assert [entry["id"] for entry in get_jobs(reopened, project)] == [job["id"]]
+    run_job(app_ctx, job["id"])
+    run_job(app_ctx, job["id"])  # delivery replay after durable success
+    assert generated == [True]
+    result = get_job(reopened, project, job["id"])
+    assert result["status"] == "succeeded" and result["finished_at"]
+    ready, = get_models(reopened, project)
+    assert ready["id"] == result["model_id"] and ready["is_current"]
+    assert ready["ref"] == "Plant@1a2b3c4" and ready["version_note"] == "fixture note"
+    output = Path(ready["path"])
+    assert output.is_file()
+    assert (output.parent / "child.dll").read_bytes() == b"child bytes"
+
+
+def test_failed_generation_is_visible_does_not_replace_ready_model_and_can_retry(
+        app_ctx, client, project, monkeypatch):
+    initial = client.post(root(project) + "/upload", data=bundle("v1"), headers=CSRF)
+    assert initial.status_code == 201  # preserve existing synchronous API clients
+    old, = get_models(client, project)
+    old_bytes = Path(old["path"]).read_bytes()
+    new = accepted(client, project, "v2")
+    assert submit(client, project, "v2").status_code == 409
+    assert get_models(client, project) == [old]
+
+    def fail(*args, **kwargs):
+        raise models.ModelBuildError("silver_add_module", "Cannot load synthetic module",
+                                     detail="fixture diagnostics", hint="Check fixture dependency")
+
+    with monkeypatch.context() as fake:
+        fake.setattr(models, "_generate_sil", fail)
+        run_job(app_ctx, new["id"])
+
+    failed = get_job(client, project, new["id"])
+    assert failed["status"] == "failed" and failed["model_id"] is None
+    assert failed["error"]["stage"] == "silver_add_module"
+    assert failed["error"]["message"] and failed["error"]["hint"]
+    history = client.get(root(project) + "?include_upload_failures=1").json["data"]
+    assert [error["upload_job_id"] for error in history["upload_failures"]] == [new["id"]]
+    assert get_models(client, project) == [old]
+
+    retry = accepted(client, project, "v2")
+    assert retry["id"] != new["id"]
+    run_job(app_ctx, retry["id"])
+    ready = get_models(client, project)
+    assert [(m["version"], m["is_current"]) for m in ready] == [("v1", False), ("v2", True)]
+    assert Path(old["path"]).read_bytes() == old_bytes
+    with app_ctx.app_context():
+        assert models.resolve_ref(project, "Plant@v1")[0] == old["id"]
+
+
+def test_parallel_deliveries_cannot_generate_twice(app_ctx, client, project, monkeypatch):
+    entered, release = Event(), Event()
+    calls = []
+    real_generate = models._generate_sil
+
+    def generate(*args, **kwargs):
+        calls.append(True)
+        entered.set()
+        assert release.wait(20), "test did not release fake Silver"
+        return real_generate(*args, **kwargs)
+
+    monkeypatch.setattr(models, "_generate_sil", generate)
+    jid = accepted(client, project)["id"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(run_job, app_ctx, jid)
+        try:
+            assert entered.wait(15)
+            repeat = pool.submit(run_job, app_ctx, jid)
+            assert get_job(client, project, jid)["status"] == "running"
+            assert get_models(client, project) == []
+        finally:
+            release.set()
+        first.result(timeout=15)
+        repeat.result(timeout=15)
+    assert len(calls) == 1
+    assert get_job(client, project, jid)["status"] == "succeeded"
+    assert len(get_models(client, project)) == 1
+
+
+def test_interrupted_claim_can_be_recovered_from_durable_inputs(app_ctx, client, project):
+    from app.models import ModelUploadJob
+    from app.services.model_upload_service import recover_interrupted
+
+    jid = accepted(client, project)["id"]
+    # Emulate the last durable database state left by a terminated worker. The
+    # new worker has no old Python objects or file handles from the request.
+    with app_ctx.app_context():
+        db.session.get(ModelUploadJob, jid).status = "running"
+        db.session.commit()
+    with app_ctx.app_context():
+        recover_interrupted()
+    assert get_job(client, project, jid)["status"] == "queued"
+    run_job(app_ctx, jid)
+    assert get_job(client, project, jid)["status"] == "succeeded"
+    with app_ctx.app_context():
+        recover_interrupted()
+    assert get_job(client, project, jid)["status"] == "succeeded"
+    assert len(get_models(client, project)) == 1
+
+
+def test_project_scope_manage_permission_and_csrf(app_ctx, client, project):
+    job = accepted(client, project)
+    with app_ctx.app_context():
+        other = Project(code="OTHER-QA", name="Other project")
+        reader = LMUser(username="qa-reader", display_name="QA Reader")
+        reader.set_password("fixture-only")
+        db.session.add_all([other, reader])
+        db.session.flush()
+        db.session.add(ProjectMember(project_id=project, user_id=reader.id, role="reader"))
+        db.session.commit()
+        other_id, reader_id = other.id, reader.id
+
+    assert get_jobs(client, other_id) == []
+    assert client.get(f"{root(other_id)}/upload-jobs/{job['id']}").status_code == 404
+    assert client.post(root(project) + "/upload-jobs", data=bundle("v2")).status_code == 403
+
+    login(client, reader_id)
+    assert client.get(root(project)).status_code == 200
+    assert client.get(root(project) + "/upload-jobs").status_code == 403
+    assert client.get(f"{root(project)}/upload-jobs/{job['id']}").status_code == 403
+    assert submit(client, project, "v2").status_code == 403
+
+
+def test_interrupted_multipart_and_oversize_body_never_get_receipts(
+        app_ctx, client, project, monkeypatch):
+    url = root(project) + "/upload-jobs"
+    # Disconnect after only part of the advertised multipart body arrived.
+    short = client.post(url, data=bundle(), headers=CSRF,
+                        environ_overrides={"CONTENT_LENGTH": str(1024 * 128)})
+    assert 400 <= short.status_code < 500
+    monkeypatch.setitem(app_ctx.config, "MAX_CONTENT_LENGTH", 1024)
+    large = client.post(url, data=bundle(dll=(BytesIO(b"x" * 2048), "plant.dll")), headers=CSRF)
+    assert large.status_code == 413
+    assert get_jobs(client, project) == [] and get_models(client, project) == []
+
+def test_uploaded_sil_is_preserved_without_invoking_the_generator(app_ctx, client, project, monkeypatch):
+    from test_uploaded_sil_config import XML
+
+    def reject(*args, **kwargs):
+        pytest.fail("an uploaded .sil must be rebound, not regenerated")
+
+    monkeypatch.setattr(models, "_generate_sil", reject)
+    job = accepted(client, project, "", sil=(BytesIO(XML.encode()), "provided.sil"))
+    run_job(app_ctx, job["id"])
+    assert get_job(client, project, job["id"])["status"] == "succeeded"
+    saved, = get_models(client, project)
+    assert saved["version"] == "" and saved["ref"] == "Plant"
+    assert saved["test_config"]["source"] == "uploaded-sil"
+    assert saved["test_config"]["properties"]["macroStep"] == "0.01"
+    assert "C:/client" not in Path(saved["path"]).read_text(encoding="utf-8")
+
+
+def test_dedicated_generator_cannot_steal_a_busy_license_or_race_prewarm(tmp_path):
+    from app.runners.silver_pool import SilverInstancePool
+    from test_silver_pool import FakeDriver
+
+    driver = FakeDriver()
+    sil = tmp_path / "fixture.sil"
+    pool = SilverInstancePool(driver, tmp_path / "pool", default_sil_getter=lambda: sil)
+    try:
+        pool.set_target(1)
+        assert pool.prewarm() == 1
+        active = pool.acquire(sil, blocking=False)
+        assert active is not None
+        with pool.dedicated_capacity(1) as allowed:
+            assert not allowed
+            assert driver.disposed == 0
+        pool.release(active)
+        with pool.dedicated_capacity(1) as allowed:
+            assert allowed
+            assert driver.disposed == 1
+            assert pool.prewarm() == 0 and pool.acquire(sil, blocking=False) is None
+            with pool.dedicated_capacity(1) as duplicate:
+                assert not duplicate
+        assert pool.prewarm() == 1 and driver.created == 2
+    finally:
+        pool.shutdown()
+
+
+def test_migration_preserves_ready_models_and_creates_empty_job_queue(app_ctx, client, project):
+    from sqlalchemy import inspect, text
+
+    from app.migrations.runner import run_migrations
+
+    previous = client.post(root(project) + "/upload", data=bundle(), headers=CSRF)
+    assert previous.status_code == 201
+    ready, = get_models(client, project)
+    # Reconstruct the previous revision on the explicitly disposable test DB:
+    # this feature's migration is additive; leave the complete project in situ.
+    with app_ctx.app_context():
+        with db.engine.begin() as conn:
+            conn.execute(text("DROP TABLE lm_model_upload_jobs"))
+            conn.execute(text("UPDATE alembic_version SET version_num='0009_curve_view_books'"))
+        assert run_migrations(db.engine) == "0010_model_upload_jobs"
+        assert run_migrations(db.engine) == "0010_model_upload_jobs"
+        assert inspect(db.engine).has_table("lm_model_upload_jobs")
+    assert get_models(client, project) == [ready] and get_jobs(client, project) == []
+    assert accepted(client, project, "v2")["status"] == "queued"
+
+
+def test_periodic_worker_honors_drain_and_picks_up_an_unnotified_receipt(
+        app_ctx, client, project, monkeypatch):
+    from app.jobqueue import model_upload_tasks, tasks
+    from app.services import license_service, model_upload_service
+
+    # Deliberately lose the post-COMMIT best-effort notification. No component
+    # receives a Python callback or the id of the new job from the HTTP request.
+    monkeypatch.setattr(model_upload_tasks, "publish_upload", lambda *_: None)
+    monkeypatch.setattr(tasks, "_get_app", lambda: app_ctx)
+    monkeypatch.setattr(model_upload_service, "MAX_ACTIVE", 1)
+    staging = Path(app_ctx.config_obj.UPLOAD_DIR) / "model-upload-staging"
+    job = accepted(client, project)
+    staged, = staging.iterdir()
+    assert (staged / "plant.dll").read_bytes() == b"test dll"
+    assert submit(client, project, "v2").status_code == 409
+    assert list(staging.iterdir()) == [staged]
+    with app_ctx.app_context():
+        license_service.begin_drain()
+    try:
+        model_upload_tasks.recover_model_uploads.call_local()
+        assert get_job(client, project, job["id"])["status"] == "queued"
+    finally:
+        with app_ctx.app_context():
+            license_service.end_drain()
+    model_upload_tasks.recover_model_uploads.call_local()
+    assert get_job(client, project, job["id"])["status"] == "succeeded"
+    assert not staged.exists()
+    assert accepted(client, project, "v2")["status"] == "queued"
