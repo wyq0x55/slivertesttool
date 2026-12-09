@@ -21,4 +21,4 @@ class Setting(db.Model):
     LICENSE_INUSE = "license_inuse"
     LICENSE_DRAINING = "license_draining"
     def __repr__(self) -> str:  # pragma: no cover
-        return f"<Setting {self.key}={self.value}>"
+        return f"<Setting {self.key}>"

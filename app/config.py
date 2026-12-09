@@ -122,6 +122,7 @@ class Config:
     # died across a network blip or a server restart.
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_pre_ping": True,
+        "hide_parameters": True,  # app_settings can contain service credentials
         "pool_recycle": 1800,
         "pool_size": 10,
         "max_overflow": 20,

@@ -24,7 +24,7 @@ def test_stream_reconstructs_content_cache_usage_and_timing(monkeypatch):
     http = Mock(return_value=_sse(_delta('{"rows":'), _delta('[]}', finish_reason="stop"), {
         "choices": [], "usage": {"prompt_tokens": 2000, "completion_tokens": 10,
                                   "prompt_tokens_details": {"cached_tokens": 1700}}}))
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
+    monkeypatch.setattr(provider.gateway, "open_request", http)
     usage = {}
     assert provider.invoke_chat([{"role": "user", "content": "hi"}], stream=True, usage=usage) == '{"rows":[]}'
     body = json.loads(http.call_args.args[0].data)
@@ -56,7 +56,7 @@ def test_stream_error_keeps_actionable_upstream_reason_and_redacts_credentials(m
         config.KEY_MODEL: "test", config.KEY_TIMEOUT: 7})
     response = _sse({"error": {"type": "api_error", "code": 502,
         "message": f"connect 10.0.0.1:8095 timed out; {secret}; Bearer other-secret " + "x" * 1000}})
-    monkeypatch.setattr(provider.urllib.request, "urlopen", Mock(return_value=response))
+    monkeypatch.setattr(provider.gateway, "open_request", Mock(return_value=response))
     with pytest.raises(provider.ProviderError) as failed:
         provider.invoke_chat([{"role": "user", "content": "hi"}], stream=True)
     message = str(failed.value)

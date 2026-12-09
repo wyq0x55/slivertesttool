@@ -16,6 +16,9 @@ from app.services.ai import base, config, jobs, provider, scenarios
 from test_ai_api import _admin, _login, project_env
 
 
+ORIGINAL_OPEN = provider.gateway.open_request
+
+
 MESSAGES = [{"role": "user", "content": "private-prompt-marker"}]
 
 
@@ -49,7 +52,7 @@ def isolated_provider(monkeypatch, request):
         config.KEY_TIMEOUT: 7,
     })
     blocked = Mock(side_effect=AssertionError("Unexpected unmocked HTTP call"))
-    monkeypatch.setattr(provider.urllib.request, "urlopen", blocked)
+    monkeypatch.setattr(provider.gateway, "open_request", blocked)
     return blocked
 
 
@@ -57,7 +60,7 @@ def test_original_http_return_records_counters_only(monkeypatch):
     http = Mock(return_value=http_reply(usage={
         "prompt_tokens": 11, "completion_tokens": 5,
     }))
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
+    monkeypatch.setattr(provider.gateway, "open_request", http)
     usage = {}
 
     with provider.capture_provider_provenance() as captured:
@@ -96,18 +99,22 @@ def test_local_endpoints_bypass_the_system_proxy(monkeypatch, base):
         return Opener()
 
     monkeypatch.setattr(provider.urllib.request, "build_opener", build_opener)
+    monkeypatch.setattr(provider.gateway, "open_request", ORIGINAL_OPEN)
     assert provider.chat(MESSAGES) == "local"
-    [handler] = handlers
+    no_redirect, handler = handlers
+    assert isinstance(no_redirect, provider.gateway._NoRedirect)
     assert isinstance(handler, provider.urllib.request.ProxyHandler)
     assert handler.proxies == {}
 
 
-def test_remote_endpoints_keep_default_urlopen(monkeypatch):
+def test_remote_endpoints_keep_default_proxy_but_reject_redirects(monkeypatch):
     http = Mock(return_value=http_reply("remote"))
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
-    monkeypatch.setattr(provider.urllib.request, "build_opener",
-                        Mock(side_effect=AssertionError("remote must use urlopen")))
+    builder = Mock(return_value=Mock(open=http))
+    monkeypatch.setattr(provider.urllib.request, "build_opener", builder)
+    monkeypatch.setattr(provider.gateway, "open_request", ORIGINAL_OPEN)
     assert provider.chat(MESSAGES) == "remote"
+    [handler] = builder.call_args.args
+    assert isinstance(handler, provider.gateway._NoRedirect)
     assert http.call_count == 1
 
 
@@ -136,7 +143,7 @@ def test_chat_signature_and_keyword_only_fake_remain_compatible(monkeypatch):
 
 
 def test_mixed_original_and_patched_returns_cannot_look_all_real(monkeypatch):
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(return_value=http_reply()))
     with provider.capture_provider_provenance() as captured:
         provider.invoke_chat(MESSAGES)
@@ -151,7 +158,7 @@ def test_failed_http_attempt_then_reply_keeps_attempt_count(monkeypatch):
         "https://provider.invalid/v1", 503, "private-error-marker", {},
         io.BytesIO(b"private-error-body-marker"),
     )
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(side_effect=[failure, http_reply()]))
 
     with provider.capture_provider_provenance() as captured:
@@ -167,7 +174,7 @@ def test_failed_http_attempt_then_reply_keeps_attempt_count(monkeypatch):
     b'{"choices": [{"message": null}]}',
 ])
 def test_unparsed_http_reply_has_no_api_receipt(monkeypatch, payload):
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(return_value=io.BytesIO(payload)))
     with provider.capture_provider_provenance() as captured:
         with pytest.raises(provider.ProviderError):
@@ -178,7 +185,7 @@ def test_unparsed_http_reply_has_no_api_receipt(monkeypatch, payload):
 
 @pytest.mark.parametrize("content", ["", None])
 def test_empty_http_content_counts_as_a_returned_call(monkeypatch, content):
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(return_value=http_reply(content)))
     with provider.capture_provider_provenance() as captured:
         assert provider.invoke_chat(MESSAGES) == ""
@@ -197,7 +204,7 @@ def test_empty_patched_content_counts_as_a_returned_call(monkeypatch, content):
 
 @pytest.mark.parametrize("content", ["", None])
 def test_empty_http_then_nonempty_stub_cannot_look_all_real(monkeypatch, content):
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(return_value=http_reply(content)))
     with provider.capture_provider_provenance() as captured:
         assert provider.invoke_chat(MESSAGES) == ""
@@ -209,7 +216,7 @@ def test_empty_http_then_nonempty_stub_cannot_look_all_real(monkeypatch, content
 
 
 def test_empty_http_then_actual_retry_keeps_all_return_counts(monkeypatch):
-    monkeypatch.setattr(provider.urllib.request, "urlopen", Mock(side_effect=[
+    monkeypatch.setattr(provider.gateway, "open_request", Mock(side_effect=[
         http_reply(""), http_reply('{"ok": true}'),
     ]))
     with provider.capture_provider_provenance() as captured:
@@ -236,7 +243,7 @@ def test_no_configuration_has_only_attempt_count(monkeypatch, isolated_provider)
 
 
 def test_original_chat_alone_cannot_supply_success_or_attempt_count(monkeypatch):
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(return_value=http_reply()))
     with provider.capture_provider_provenance() as captured:
         assert provider.chat(MESSAGES) == "private-response-marker"
@@ -329,7 +336,7 @@ def test_copied_context_capture_restores_its_parent(monkeypatch):
 
 def test_validated_generator_includes_all_validation_retries(monkeypatch):
     http = Mock(side_effect=[http_reply("invalid-json"), http_reply('{"ok": true}')])
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
+    monkeypatch.setattr(provider.gateway, "open_request", http)
     with provider.capture_provider_provenance() as captured:
         result = base.generate_validated(
             build_prompt=lambda feedback: MESSAGES,
@@ -373,7 +380,7 @@ def test_procedure_capture_aggregates_plan_chunks_and_retry(monkeypatch):
         {"procedures": [item(refs[8])]},
     ]
     http = Mock(side_effect=[http_reply(json.dumps(reply)) for reply in replies])
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
+    monkeypatch.setattr(provider.gateway, "open_request", http)
     with provider.capture_provider_provenance() as captured:
         result = scenarios.generate_procedure({
             "viewpoints": [{"ref": ref, "title": "Controlled viewpoint"}
@@ -405,7 +412,7 @@ def test_worker_persists_observed_receipt_for_controlled_generators(
 
     monkeypatch.setattr(tasks, "_get_app", lambda: app_ctx)
     http = Mock(side_effect=lambda *args, **kwargs: http_reply("{}"))
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
+    monkeypatch.setattr(provider.gateway, "open_request", http)
 
     def generate(*args, **kwargs):
         if mode == "http":
@@ -423,7 +430,7 @@ def test_worker_persists_observed_receipt_for_controlled_generators(
                 provider.invoke_chat(MESSAGES)
         elif mode == "empty-http-then-patched":
             with monkeypatch.context() as patch:
-                patch.setattr(provider.urllib.request, "urlopen",
+                patch.setattr(provider.gateway, "open_request",
                               Mock(return_value=http_reply("")))
                 provider.invoke_chat(MESSAGES)
             with monkeypatch.context() as patch:
@@ -431,7 +438,7 @@ def test_worker_persists_observed_receipt_for_controlled_generators(
                 provider.invoke_chat(MESSAGES)
         elif mode == "failed-then-http":
             with monkeypatch.context() as patch:
-                patch.setattr(provider.urllib.request, "urlopen", Mock(
+                patch.setattr(provider.gateway, "open_request", Mock(
                     side_effect=urllib.error.URLError("private-error-marker")))
                 with pytest.raises(provider.ProviderError):
                     provider.invoke_chat(MESSAGES)
@@ -463,7 +470,7 @@ def test_worker_error_persists_attempts_and_cleans_up_capture(
     from app.models import AiDraft
 
     monkeypatch.setattr(tasks, "_get_app", lambda: app_ctx)
-    monkeypatch.setattr(provider.urllib.request, "urlopen", Mock(
+    monkeypatch.setattr(provider.gateway, "open_request", Mock(
         side_effect=urllib.error.URLError("private-error-marker")))
     monkeypatch.setattr(scenarios, "run_scenario",
                         lambda *args, **kwargs: provider.invoke_chat(MESSAGES))
@@ -596,7 +603,7 @@ def test_immediate_route_generation_persists_worker_capture(
                 provider.invoke_chat(MESSAGES)
         return base.GenerationResult(output={"ok": True}, model="configured-model-marker")
 
-    monkeypatch.setattr(provider.urllib.request, "urlopen",
+    monkeypatch.setattr(provider.gateway, "open_request",
                         Mock(side_effect=lambda *args, **kwargs: http_reply("{}")))
     monkeypatch.setattr(scenarios, "run_scenario", generate)
     response = client.post(
@@ -618,7 +625,7 @@ def test_reported_prompt_cache_hits_are_recorded(monkeypatch):
         "prompt_tokens": 900, "completion_tokens": 5,
         "prompt_tokens_details": {"cached_tokens": 850},
     }))
-    monkeypatch.setattr(provider.urllib.request, "urlopen", http)
+    monkeypatch.setattr(provider.gateway, "open_request", http)
     usage = {}
 
     provider.invoke_chat(MESSAGES, usage=usage)

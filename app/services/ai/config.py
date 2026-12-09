@@ -1,23 +1,14 @@
-"""AI provider configuration (Setting table first, environment fallback).
-
-The platform itself runs on an internal network, but may reach an external or
-intranet-hosted OpenAI-compatible endpoint. Configuration precedence:
-
-    1. ``app_settings`` rows (admin-editable at runtime, shared by web+worker)
-    2. environment variables (bootstrap default for fresh installs)
-
-Setting keys / env names:
-
-    ai_api_base   / SILVERTOOL_AI_API_BASE    e.g. https://api.example.com/v1
-    ai_api_key    / SILVERTOOL_AI_API_KEY
-    ai_model      / SILVERTOOL_AI_MODEL       e.g. glm-4.7 / deepseek-chat
-    ai_timeout    / SILVERTOOL_AI_TIMEOUT     seconds, default 120
-"""
+"""Shared AI connection settings (database first, environment bootstrap defaults)."""
 
 from __future__ import annotations
 
 import os
-from typing import Any, Optional
+import re
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+from flask import has_app_context
+from sqlalchemy import select, text
 
 from ...extensions import db
 from ...models.setting import Setting
@@ -26,75 +17,136 @@ KEY_API_BASE = "ai_api_base"
 KEY_API_KEY = "ai_api_key"
 KEY_MODEL = "ai_model"
 KEY_TIMEOUT = "ai_timeout"
-
 _ENV = {
     KEY_API_BASE: "SILVERTOOL_AI_API_BASE",
     KEY_API_KEY: "SILVERTOOL_AI_API_KEY",
     KEY_MODEL: "SILVERTOOL_AI_MODEL",
     KEY_TIMEOUT: "SILVERTOOL_AI_TIMEOUT",
 }
-
 DEFAULT_TIMEOUT = 120
+_MASKS = ("***set***", "***unset***")
+_CONTROLS = re.compile(r"[\x00-\x1f\x7f]")
+# Both are bounded by the pre-existing app_settings.value column.
+_FIELD_LIMIT = 255
 
-# Never leak the key through any API response.
-_SECRET_KEYS = {KEY_API_KEY}
+
+class SettingsError(ValueError):
+    def __init__(self, message: str, code: str = "AI_SETTINGS_INVALID"):
+        super().__init__(message)
+        self.code = code
 
 
-def _from_settings(key: str) -> Optional[str]:
+def base_url(value: str) -> str:
+    """Accept an API base (including custom prefixes), never credentials or a query."""
+    if (not isinstance(value, str) or not value or _CONTROLS.search(value)
+            or any(c.isspace() or c in "\\?#" for c in value)):
+        raise SettingsError("请填写 HTTP(S) API Base URL，不要包含账号、密码、查询参数或空格。")
     try:
-        row = db.session.get(Setting, key)
-    except Exception:  # noqa: BLE001 - settings table may not exist yet
-        return None
-    if row is None or row.value is None or row.value.strip() == "":
-        return None
-    return row.value.strip()
+        parts = urlsplit(value)
+        valid = (parts.scheme in {"http", "https"} and parts.hostname and
+                 parts.username is None and parts.password is None and
+                 parts.port != 0 and not parts.netloc.endswith(":"))
+        # urllib's HTTP request target accepts ASCII; reject at the form boundary.
+        value.encode("ascii")
+    except (ValueError, UnicodeError):
+        valid = False
+    if not valid:
+        raise SettingsError("API Base URL 格式不正确；示例：https://api.example.com/v1")
+    path = parts.path.rstrip("/")
+    if path.endswith(("/chat/completions", "/models")):
+        raise SettingsError("请填写 API Base URL（例如以 /v1 结尾），不要填 /models 或 /chat/completions。")
+    return urlunsplit((parts.scheme, parts.netloc.lower(), path, "", ""))
 
 
 def get_ai_config(*, include_secret: bool = False) -> dict[str, Any]:
-    """Resolve the effective AI configuration.
-
-    ``include_secret=False`` (the default) masks the API key as ``***set***``
-    or ``***unset***`` — the settings endpoint must never echo the key back.
-    """
-    resolved: dict[str, Any] = {}
-    for key in (KEY_API_BASE, KEY_API_KEY, KEY_MODEL, KEY_TIMEOUT):
-        value = _from_settings(key) or os.environ.get(_ENV[key], "")
-        if key == KEY_TIMEOUT:
-            try:
-                resolved[key] = int(value) if value else DEFAULT_TIMEOUT
-            except ValueError:
-                resolved[key] = DEFAULT_TIMEOUT
-        else:
-            resolved[key] = value
+    """Select the endpoint and credential in one statement (one database snapshot)."""
+    rows = dict(db.session.execute(
+        select(Setting.key, Setting.value).where(Setting.key.in_(_ENV))
+    ).all()) if has_app_context() else {}
+    resolved = {key: (rows.get(key) or "").strip() or os.environ.get(env, "").strip()
+                for key, env in _ENV.items()}
+    try:
+        resolved[KEY_TIMEOUT] = int(resolved[KEY_TIMEOUT] or DEFAULT_TIMEOUT)
+    except ValueError:
+        resolved[KEY_TIMEOUT] = DEFAULT_TIMEOUT
     if not include_secret:
-        resolved[KEY_API_KEY] = "***set***" if resolved[KEY_API_KEY] else "***unset***"
+        # Older versions accepted URLs containing credentials. Do not round-trip
+        # such a URL (or a pasted key used as a model ID) into any browser.
+        resolved[KEY_API_BASE] = _previous_base(resolved[KEY_API_BASE])
+        if contains_key(resolved[KEY_MODEL], resolved[KEY_API_KEY]):
+            resolved[KEY_MODEL] = ""
+        if contains_key(resolved[KEY_API_BASE], resolved[KEY_API_KEY]):
+            resolved[KEY_API_BASE] = ""
+        resolved[KEY_API_KEY] = _MASKS[0] if resolved[KEY_API_KEY] else _MASKS[1]
     return resolved
 
 
 def is_configured() -> bool:
     cfg = get_ai_config(include_secret=True)
-    return bool(cfg[KEY_API_BASE]) and bool(cfg[KEY_API_KEY]) and bool(cfg[KEY_MODEL])
+    return bool(cfg[KEY_API_BASE] and cfg[KEY_API_KEY] and cfg[KEY_MODEL])
+
+
+def _resolve(values: dict, current: dict, *, require_model: bool) -> tuple[dict, dict]:
+    if not isinstance(values, dict) or values.keys() - _ENV.keys():
+        raise SettingsError("请求必须是包含 AI 接口设置的 JSON 对象。")
+    changes = {}
+    for key, val in values.items():
+        if key == KEY_TIMEOUT:
+            if (isinstance(val, bool) or not isinstance(val, (int, str))
+                    or not re.fullmatch(r"[0-9]{1,4}", str(val)) or not 1 <= int(val) <= 3600):
+                raise SettingsError("超时时间必须为 1 到 3600 秒的整数。")
+            changes[key] = int(val)
+            continue
+        if not isinstance(val, str) or _CONTROLS.search(val):
+            raise SettingsError("地址、密钥和模型必须是单行文本。")
+        val = val.strip()
+        if key == KEY_API_KEY and (not val or val in _MASKS):
+            continue
+        if not val or len(val) > _FIELD_LIMIT:
+            raise SettingsError("设置不能为空，且不能超过 255 个字符。")
+        if key == KEY_API_KEY and (not val.isascii() or any(c.isspace() for c in val)):
+            raise SettingsError("API Key 格式无效；请使用服务商提供的密钥。")
+        changes[key] = base_url(val) if key == KEY_API_BASE else val
+    effective = {**current, **changes}
+    effective[KEY_API_BASE] = base_url(effective[KEY_API_BASE])
+    if (KEY_API_BASE in changes and current[KEY_API_KEY] and KEY_API_KEY not in changes
+            and effective[KEY_API_BASE] != _previous_base(current[KEY_API_BASE])):
+        raise SettingsError("接口地址已改变，请重新输入该地址的 API Key。", "AI_KEY_REQUIRED_FOR_NEW_URL")
+    if not effective[KEY_API_KEY]:
+        raise SettingsError("请填写 API Key。")
+    if any(contains_key(effective[k], effective[KEY_API_KEY]) for k in (KEY_MODEL, KEY_API_BASE)):
+        raise SettingsError("请将密钥只填在 API Key 栏中。")
+    if require_model and not effective[KEY_MODEL]:
+        raise SettingsError("请先选择或输入模型 ID。")
+    return effective, changes
+
+
+def contains_key(value: str, key: str) -> bool:
+    return bool(key) and (value == key or (len(key) >= 8 and key in value))
+
+
+def _previous_base(value: str) -> str:
+    # An invalid legacy address is never a match for reusing a credential.
+    try:
+        return base_url(value)
+    except SettingsError:
+        return ""
+
+
+def draft_config(values: dict, *, require_model: bool) -> dict:
+    return _resolve(values, get_ai_config(include_secret=True), require_model=require_model)[0]
 
 
 def update_ai_config(values: dict[str, Any]) -> dict[str, Any]:
-    """Persist non-empty provided values into ``app_settings``.
-
-    A masked ``***set***`` / empty key value is ignored, so the settings UI can
-    round-trip the masked form without wiping the stored secret.
-    """
-    for key in (KEY_API_BASE, KEY_API_KEY, KEY_MODEL, KEY_TIMEOUT):
-        if key not in values:
-            continue
-        value = str(values.get(key) or "").strip()
-        if key in _SECRET_KEYS and value in ("", "***set***", "***unset***"):
-            continue
-        if not value:
-            continue
+    # Serialize admin saves even before a fresh installation has any settings rows.
+    if db.engine.dialect.name == "postgresql":
+        db.session.execute(text("SELECT pg_advisory_xact_lock(1936288882, 1634300015)"))
+    _, changes = _resolve(values, get_ai_config(include_secret=True), require_model=True)
+    for key, value in changes.items():
         row = db.session.get(Setting, key)
         if row is None:
-            row = Setting(key=key, value=value)
-            db.session.add(row)
+            db.session.add(Setting(key=key, value=str(value)))
         else:
-            row.value = value
+            row.value = str(value)
     db.session.commit()
     return get_ai_config()

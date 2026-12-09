@@ -36,6 +36,7 @@ from ...models import AiDraft
 from ...services.ai import apply as ai_apply
 from ...services.ai import config as ai_config
 from ...services.ai import context as ai_context
+from ...services.ai import gateway as ai_gateway
 from ...services.ai import jobs as ai_jobs
 from ...services.ai import scenarios as ai_scenarios
 from ...services.ai import signal_dict as ai_signal_dict
@@ -65,8 +66,33 @@ def get_settings():
 @bp.put("/settings")
 @system_admin_required
 def put_settings():
-    values = request.get_json(silent=True) or {}
-    return ok(ai_config.update_ai_config(values))
+    try:
+        return ok(ai_config.update_ai_config(request.get_json(silent=True)))
+    except ai_config.SettingsError as exc:
+        return err(exc.code, str(exc))
+
+
+def _connection_probe(call, *, require_model):
+    try:
+        cfg = ai_config.draft_config(request.get_json(silent=True), require_model=require_model)
+        return ok(call(cfg))
+    except ai_config.SettingsError as exc:
+        return err(exc.code, str(exc))
+    except ai_gateway.ProbeError as exc:
+        details = {"http_status": exc.http_status} if exc.http_status is not None else None
+        return err(exc.code, str(exc), details=details, status=502)
+
+
+@bp.post("/settings/models")
+@system_admin_required
+def discover_models():
+    return _connection_probe(ai_gateway.list_models, require_model=False)
+
+
+@bp.post("/settings/test")
+@system_admin_required
+def test_model():
+    return _connection_probe(ai_gateway.test_model, require_model=True)
 
 
 @bp.get("/scenarios")
