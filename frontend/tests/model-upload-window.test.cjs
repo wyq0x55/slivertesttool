@@ -37,7 +37,15 @@ function makeUI() {
   vm.runInNewContext(code, { window, document: {getElementById: byId}, LMApi: api,
     crypto: require("node:crypto").webcrypto, performance, FormData: Payload });
   const submit = () => form.dispatchEvent(new Event("submit", {cancelable:true}));
-  const canLeave = () => window.dispatchEvent(new Event("beforeunload", {cancelable:true}));
+  // Browsers dispatch a specialized BeforeUnloadEvent with writable returnValue;
+  // Node 20's generic Event only has a getter. Model both ways the guard signals.
+  class BeforeUnload extends Event { returnValue = ""; }
+  const canLeave = () => {
+    const event = new BeforeUnload("beforeunload", {cancelable:true});
+    const allowed = window.dispatchEvent(event);
+    assert.equal(Boolean(event.returnValue), event.defaultPrevented);
+    return allowed;
+  };
   return {window, byId, form, button, publications, calls, submit, canLeave, api};
 }
 test("child owns transfer, omits absent optional SIL, distinguishes sent from receipt, and releases its guard", async () => {
