@@ -149,6 +149,10 @@ export interface UtJobItem {
   var query = (window.LMUrl && LMUrl.get("q")) || "";
   var batchId = (window.LMUrl && LMUrl.get("batch")) || "";
   var stubCandidates: { id: number; batch_id: number; generation: any }[] = [];
+  const selectedCsvJobs = new Set<number>();
+  const MAX_CSV_JOBS = 100;
+  let loadedCsvBatch: string | null = null;
+  let exportingCsv = false;
   var selectedStubJobs = new Set<number>();
   var exportingStubs = "";
   var showOld = false;
@@ -247,7 +251,12 @@ export interface UtJobItem {
   }
 
   function setStubBatch(nextBatch: string) {
-    if (String(batchId) !== String(nextBatch)) selectedStubJobs.clear();
+    if (String(batchId) !== String(nextBatch)) {
+      selectedStubJobs.clear();
+      selectedCsvJobs.clear();
+      loadedCsvBatch = null;
+      updateCsvSelection([]);
+    }
     batchId = nextBatch;
     renderStubExport();
   }
@@ -259,24 +268,64 @@ export interface UtJobItem {
     say("");
     try {
       var response: Response = await (jobIds ? LMApi.utStubExport(pid, jobIds) : LMApi.utProjectStubExport(pid));
-      if (response.headers.get("Content-Type") !== "application/zip") {
-        throw new Error("服务器没有返回 STUB ZIP，请检查登录状态后重试");
-      }
-      var filename = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
-      var url = window.URL.createObjectURL(await response.blob());
-      var link = document.createElement("a");
-      link.href = url;
-      link.download = filename ? filename[1] : "ut-stubs-p" + pid + ".zip";
-      document.body.appendChild(link);
-      try { link.click(); } finally {
-        link.remove();
-        window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 1000);
-      }
+      await saveZip(response, "STUB", "ut-stubs-p" + pid + ".zip");
     } catch (e: any) {
       say(e.message, true);
     } finally {
       exportingStubs = "";
       renderStubExport();
+    }
+  }
+
+  async function saveZip(response: Response, kind: string, fallback: string) {
+    if (response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/zip") {
+      throw new Error("服务器没有返回 " + kind + " ZIP，请检查登录状态后重试");
+    }
+    const filename = /(?:^|;)\s*filename=(?:"([^"]+)"|([^;\s]+))/i.exec(response.headers.get("Content-Disposition") || "");
+    const url = window.URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename?.[1] || filename?.[2] || fallback;
+    document.body.appendChild(link);
+    try { link.click(); } finally {
+      link.remove();
+      window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 1000);
+    }
+  }
+
+  // Batch downloads match the existing per-job link: current version, not only reviewed jobs.
+  function csvEligible(row: UtJobItem): boolean {
+    return loadedCsvBatch === batchId && (row.project_id == null || row.project_id === pid) && !!row.current_attempt_id;
+  }
+
+  function updateCsvSelection(rows: UtJobItem[]) {
+    const eligible = new Set(rows.filter(csvEligible).map(row => row.id));
+    selectedCsvJobs.forEach(id => { if (!eligible.has(id)) selectedCsvJobs.delete(id); });
+    const count = selectedCsvJobs.size;
+    const all = $("ut-csv-select-all");
+    all.disabled = !eligible.size;
+    all.checked = count > 0 && count === eligible.size;
+    all.indeterminate = count > 0 && count < eligible.size;
+    const btn = $("ut-selected-csv-export");
+    btn.disabled = !count || exportingCsv;
+    btn.textContent = exportingCsv ? "正在打包 TestCSV…" :
+      count ? "下载所选 TestCSV（" + count + "）" : "下载所选 TestCSV";
+  }
+
+  async function downloadSelectedCsv() {
+    updateCsvSelection(jobs.filter(visible));
+    if (exportingCsv || !selectedCsvJobs.size) return;
+    exportingCsv = true;
+    updateCsvSelection(jobs.filter(visible));
+    say("");
+    try {
+      const response = await LMApi.utTestCsvExport(pid, Array.from(selectedCsvJobs));
+      await saveZip(response, "TestCSV", "testcsv-P" + pid + ".zip");
+    } catch (e: any) {
+      say(e.message, true);
+    } finally {
+      exportingCsv = false;
+      updateCsvSelection(jobs.filter(visible));
     }
   }
 
@@ -319,6 +368,10 @@ export interface UtJobItem {
           ? '<input type="checkbox" aria-label="选择作业 #' + j.id + '" data-requeue-target="' + t.id + '"' +
             (selected.has(t.id) ? " checked" : "") + (requeueable(j) ? "" : " disabled") + ">"
           : "") + "</td>" +
+        '<td class="ut-check">' + (csvEligible(j)
+          ? '<input type="checkbox" aria-label="选择任务 #' + j.id + ' 下载 TestCSV" data-csv-job="' + j.id + '"' +
+            (selectedCsvJobs.has(j.id) ? " checked" : "") + ">"
+          : "") + "</td>" +
         '<td class="ut-check">' + (j.stub_available
           ? '<input type="checkbox" aria-label="选择作业 #' + j.id + ' 导出 STUB" data-stub-job="' + j.id + '"' +
             (selectedStubJobs.has(j.id) ? " checked" : "") + ">"
@@ -337,9 +390,10 @@ export interface UtJobItem {
         '<td class="lm-row-actions"><span class="row-acts">' +
         iconButton(U.actionable(j) ? "审核" : "查看", ICO.view, 'data-job="' + j.id + '"') +
         stop + retry + again + download + "</span></td></tr>";
-    }).join("") : '<tr><td colspan="10" class="muted">' +
+    }).join("") : '<tr><td colspan="11" class="muted">' +
       (jobs.length ? "没有符合条件的作业" : "还没有作业：在「实施一览」勾选函数后加入队列") + "</td></tr>";
     updateStubSelection(rows);
+    updateCsvSelection(rows);
   }
 
   // The current version's Clang/LLVM C0/C1/MC/DC on one line. The per-line
@@ -555,6 +609,7 @@ export interface UtJobItem {
     ]);
     if (epoch !== listEpoch) return;
     jobs = rows;
+    loadedCsvBatch = selectedBatch;
     stubCandidates = candidates;
     renderRows();
   }
@@ -2295,6 +2350,18 @@ export interface UtJobItem {
   $("ut-d-stub-export").addEventListener("click", function (this: HTMLButtonElement) {
     if (hasStub(job) && job.generation.ir_json) void downloadStubs(this.id, [job.id]);
   });
+  $("ut-selected-csv-export").addEventListener("click", downloadSelectedCsv);
+  $("ut-csv-select-all").addEventListener("change", function (this: HTMLInputElement) {
+    const eligible = jobs.filter(visible).filter(csvEligible);
+    if (this.checked && eligible.length > MAX_CSV_JOBS) {
+      say("一次最多下载 " + MAX_CSV_JOBS + " 个任务，请缩小筛选范围或逐项勾选。", true);
+      updateCsvSelection(jobs.filter(visible));
+      return;
+    }
+    selectedCsvJobs.clear();
+    if (this.checked) eligible.forEach(row => selectedCsvJobs.add(row.id));
+    renderRows();
+  });
   $("ut-stub-select-all").addEventListener("change", function (this: HTMLInputElement) {
     $("ut-rows").querySelectorAll("input[data-stub-job]").forEach((input: HTMLInputElement) => {
       var id = Number(input.dataset.stubJob);
@@ -2304,6 +2371,18 @@ export interface UtJobItem {
     updateStubSelection(jobs.filter(visible));
   });
   $("ut-rows").addEventListener("change", function (e) {
+    if (e.target.dataset.csvJob) {
+      const id = Number(e.target.dataset.csvJob);
+      const rows = jobs.filter(visible);
+      if (!rows.some(row => row.id === id && csvEligible(row))) return;
+      if (e.target.checked && !selectedCsvJobs.has(id) && selectedCsvJobs.size >= MAX_CSV_JOBS) {
+        e.target.checked = false;
+        say("一次最多下载 " + MAX_CSV_JOBS + " 个任务。", true);
+      } else if (e.target.checked) selectedCsvJobs.add(id);
+      else selectedCsvJobs.delete(id);
+      updateCsvSelection(rows);
+      return;
+    }
     if (e.target.dataset.stubJob) {
       var jobId = Number(e.target.dataset.stubJob);
       if (!jobs.some(row => row.id === jobId && row.stub_available && visible(row))) return;

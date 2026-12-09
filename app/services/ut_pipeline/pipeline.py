@@ -2084,20 +2084,20 @@ def attempt_csv(project_id: int, job_id: int, attempt_id: int) -> tuple[bytes, s
     attempt = _csv_attempt(project_id, job_id, attempt_id)
     data = _read_attempt_csv(attempt)
     job = db.session.get(UtJob, job_id)
-    return data, _candidate_csv_name(job)
+    return data, candidate_csv_name(job.target.function)
 
 
-def _candidate_csv_name(job: UtJob) -> str:
-    if not _C_IDENTIFIER.fullmatch(job.target.function):
+def candidate_csv_name(function: str) -> str:
+    if not _C_IDENTIFIER.fullmatch(function):
         raise ServiceError("Invalid target function name", code="INTEGRITY_ERROR")
-    return f"{job.target.function}.csv"
+    return f"{function}.csv"
 
 
 def attempt_csv_preview(project_id: int, job_id: int, attempt_id: int) -> dict[str, Any]:
     attempt = _csv_attempt(project_id, job_id, attempt_id)
     data = _read_attempt_csv(attempt)
     job = db.session.get(UtJob, job_id)
-    preview: dict[str, Any] = {"name": _candidate_csv_name(job), "text": data.decode("cp932", "replace")}
+    preview: dict[str, Any] = {"name": candidate_csv_name(job.target.function), "text": data.decode("cp932", "replace")}
     reviser = getattr(attempt, "reviser", None)
     evidence = (reviser or {}).get("branch_input_evidence") if isinstance(reviser, dict) else None
     if (getattr(attempt, "origin", None) == UtAttempt.ORIGIN_GENERATOR
@@ -2122,10 +2122,18 @@ def _csv_attempt(project_id: int, job_id: int, attempt_id: int) -> UtAttempt:
 
 
 def _read_attempt_csv(attempt: UtAttempt) -> bytes:
+    return read_candidate_csv(attempt)
+
+
+def read_candidate_csv(attempt: UtAttempt, *, max_bytes: int | None = None) -> bytes:
+    """Read the same immutable bytes for single-file and bounded bulk downloads."""
     try:
-        data = Path(attempt.csv_path).read_bytes()
+        with Path(attempt.csv_path).open("rb") as candidate:
+            data = candidate.read(-1 if max_bytes is None else max_bytes + 1)
     except OSError as exc:
         raise ServiceError("Candidate CSV is missing", code="NOT_FOUND") from exc
+    if max_bytes is not None and len(data) > max_bytes:
+        raise ServiceError("所选 TestCSV 的总大小超限，请分批下载", code="EXPORT_TOO_LARGE")
     if not attempt.csv_sha256 or hashlib.sha256(data).hexdigest() != attempt.csv_sha256:
         raise ServiceError("Candidate CSV changed after capture", code="INTEGRITY_ERROR")
     return data

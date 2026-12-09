@@ -559,6 +559,10 @@
     utExportUrl(pid, batchId) {
       return `/api/v1/projects/${pid}/ut/approved/export` + (batchId ? `?batch_id=${batchId}` : "");
     },
+    utTestCsvExport(pid, jobIds) {
+      return request("POST", `/projects/${pid}/ut/testcsv/export`,
+        { body: { job_ids: jobIds }, raw: true, jsonErrors: true });
+    },
     utStubExportUrl(pid, jobIds) { return BASE + utStubExportPath(pid, jobIds); },
     utStubExport(pid, jobIds) {
       if (jobIds.length > 100) {
