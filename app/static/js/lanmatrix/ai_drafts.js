@@ -675,31 +675,6 @@
       });
   }
 
-  // --------------------------------------------------------------- settings
-  function bindSettings() {
-    var box = document.getElementById("lm-ai-settings");
-    if (!box) return;  // admin-only block
-    LMApi.aiGetSettings().then(function (cfg) {
-      document.getElementById("lm-ai-set-base").value = cfg.ai_api_base || "";
-      document.getElementById("lm-ai-set-key").value = cfg.ai_api_key || "";
-      document.getElementById("lm-ai-set-model").value = cfg.ai_model || "";
-      document.getElementById("lm-ai-set-timeout").value = cfg.ai_timeout || "";
-    }).catch(function () { /* leave blank */ });
-    document.getElementById("lm-ai-set-save").addEventListener("click", async function () {
-      var statusEl = document.getElementById("lm-ai-set-status");
-      try {
-        var cfg2 = await LMApi.aiPutSettings({
-          ai_api_base: document.getElementById("lm-ai-set-base").value,
-          ai_api_key: document.getElementById("lm-ai-set-key").value,
-          ai_model: document.getElementById("lm-ai-set-model").value,
-          ai_timeout: document.getElementById("lm-ai-set-timeout").value
-        });
-        statusEl.textContent = "已保存（key：" + cfg2.ai_api_key + "）";
-        toast("AI 设置已保存", true);
-      } catch (ex) { statusEl.textContent = ""; toast(ex.message, false); }
-    });
-  }
-
   // ------------------------------------------------------------------- init
   async function loadPermissions() {
     try {
@@ -744,7 +719,6 @@
   bindGenerate();
   document.getElementById("lm-ai-signals-save").disabled = true;
   document.getElementById("lm-ai-signals-text").disabled = true;
-  bindSettings();
   bindSignals();
   load();
   loadUsage();

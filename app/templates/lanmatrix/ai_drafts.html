@@ -76,22 +76,8 @@
     </div>
   </div>
 
-  {% if user.is_system_admin or user.is_bootstrap_admin %}
-  {# LLM gateway settings. Admin-only; the key never echoes back (masked), and
-     a masked/empty value on submit leaves the stored key untouched. #}
-  <details id="lm-ai-settings" class="panel mt-4">
-    <summary>LLM 网关设置（系统管理员）</summary>
-    <div class="row wrap mt-3">
-      <label class="uplbl">API Base <input id="lm-ai-set-base" class="inbox" placeholder="https://llm-gateway.example.com/v1"></label>
-      <label class="uplbl">API Key <input id="lm-ai-set-key" class="inbox" type="password" autocomplete="off" placeholder="***set***（留空保持不变）"></label>
-      <label class="uplbl">模型 <input id="lm-ai-set-model" class="inbox" placeholder="glm-4.7"></label>
-      <label class="uplbl">超时(秒) <input id="lm-ai-set-timeout" class="inbox" type="number" min="10" max="600"></label>
-    </div>
-    <div class="row mt-3">
-      <button class="btn small" id="lm-ai-set-save" type="button">保存设置</button>
-      <span id="lm-ai-set-status" class="muted"></span>
-    </div>
-  </details>
+  {% if user.is_system_admin %}
+  <p class="muted text-small mt-3">模型及接口统一在<a href="{{ url_for('lanmatrix_pages.admin_console', tab='ai') }}">管理台 · AI 模型接口</a>配置。</p>
   {% endif %}
 
   {# Project signal dictionary — the one hand-curated registry source. It only

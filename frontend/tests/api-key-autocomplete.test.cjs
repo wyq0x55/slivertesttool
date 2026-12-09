@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const app = path.resolve(__dirname, "../../app");
-const template = fs.readFileSync(path.join(app, "templates/lanmatrix/ai_drafts.html"), "utf8");
+const template = fs.readFileSync(path.join(app, "templates/lanmatrix/admin.html"), "utf8");
 const inputs = template.match(/<input\b[^<>]*>/g) || [];
 
 function inputById(id) {
@@ -19,26 +19,21 @@ function attribute(tag, name) {
 }
 
 test("the LLM gateway API key field is a password input that browser password managers leave alone", () => {
-  const tag = inputById("lm-ai-set-key");
+  const tag = inputById("lm-ai-key");
 
   // The field still masks the pasted key.
   assert.equal(attribute(tag, "type"), "password");
   // autocomplete="off" marks this as an API credential, not a login password,
   // so browsers neither offer to save it nor autofill a saved password into it.
   assert.equal(attribute(tag, "autocomplete"), "off");
-  // Nothing else about the field changed.
-  assert.equal(attribute(tag, "class"), "inbox");
-  assert.equal(attribute(tag, "placeholder"), "***set***（留空保持不变）");
+  assert.equal(attribute(tag, "value"), undefined);
+  assert.doesNotMatch(tag, /\*\*\*set\*\*\*/);
 });
 
-test("no other input gained an autocomplete attribute", () => {
-  // Before this change the only autocomplete in the file was on
-  // lm-ai-gen-item-ids; the API key field is the second and last.
-  const withAutocomplete = inputs
-    .map((tag) => ({ tag, id: attribute(tag, "id") }))
-    .filter(({ tag }) => /\sautocomplete=/.test(tag))
-    .map(({ id }) => id);
-
-  assert.deepEqual(withAutocomplete.sort(), ["lm-ai-gen-item-ids", "lm-ai-set-key"]);
-  assert.equal((template.match(/\sautocomplete=/g) || []).length, 2);
+test("project AI drafts link to global settings instead of requesting the credential", () => {
+  const drafts = fs.readFileSync(path.join(app, "templates/lanmatrix/ai_drafts.html"), "utf8");
+  const script = fs.readFileSync(path.join(app, "static/js/lanmatrix/ai_drafts.js"), "utf8");
+  assert.doesNotMatch(drafts, /lm-ai-set-|type="password"/);
+  assert.match(drafts, /url_for\('lanmatrix_pages.admin_console', tab='ai'\)/);
+  assert.doesNotMatch(script, /aiGetSettings|aiPutSettings|ai_api_key/);
 });

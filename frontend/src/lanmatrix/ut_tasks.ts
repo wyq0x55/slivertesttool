@@ -39,14 +39,12 @@ export interface UtPipelineConfigData {
   toolchain_profile?: string;
   available_toolchains?: UtToolchainProfile[] | Record<string, Partial<UtToolchainProfile>>;
   stub_mode?: string;
-  stub_model?: string;
   stub_max_rounds?: number;
   host_clang?: string;
   host_llvm_cov?: string;
   host_llvm_profdata?: string;
   host_profile_runtime?: string;
   max_repair_rounds?: number;
-  repair_model?: string;
   updated_at?: string;
   manifest_document?: any;
   manifest_sha256?: string | null;

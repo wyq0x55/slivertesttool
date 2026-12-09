@@ -49,7 +49,55 @@
     <button type="button" class="tab on" id="lm-admin-tab-users" data-tab="users" role="tab" aria-selected="true" tabindex="0">账号管理</button>
     <button type="button" class="tab" id="lm-admin-tab-license" data-tab="license" role="tab" aria-selected="false" tabindex="-1">授权 / 并发</button>
     <button type="button" class="tab" id="lm-admin-tab-tasks" data-tab="tasks" role="tab" aria-selected="false" tabindex="-1">任务管理</button>
+    <button type="button" class="tab" id="lm-admin-tab-ai" data-tab="ai" role="tab" aria-selected="false" tabindex="-1">AI 模型接口</button>
   </div>
+
+  <section class="pane" data-pane="ai" role="tabpanel" aria-labelledby="lm-admin-tab-ai" hidden>
+    <form class="ctrl-card lm-ai-config" id="lm-ai-config" aria-labelledby="lm-ai-config-title"
+          method="post" action="/api/v1/ai/settings" novalidate>
+      <h2 id="lm-ai-config-title">AI 模型接口</h2>
+      <p class="muted">所有项目的 AI 草稿、Stub 候选及补用例共用此配置。保存后，新请求使用所选模型。</p>
+      <fieldset id="lm-ai-config-fields" disabled>
+        <legend class="lm-sr-only">OpenAI 兼容接口配置</legend>
+        <div class="field">
+          <label for="lm-ai-base">接口地址（Base URL，必填）</label>
+          <input id="lm-ai-base" name="ai_api_base" type="url" required maxlength="255" spellcheck="false" autocapitalize="none"
+                 aria-describedby="lm-ai-base-hint" placeholder="https://gateway.example.com/v1">
+          <small class="muted" id="lm-ai-base-hint">填写服务商的 API 根地址，例如以 /v1 结尾的地址；不要填 /chat/completions，不要在地址里放密钥。</small>
+        </div>
+        <div class="field">
+          <label for="lm-ai-key">API Key</label>
+          <input id="lm-ai-key" name="ai_api_key" type="password" maxlength="255" autocomplete="off" spellcheck="false" autocapitalize="none"
+                 aria-describedby="lm-ai-key-hint">
+          <small class="muted" id="lm-ai-key-hint">密钥不会回显。</small>
+        </div>
+        <div class="field">
+          <label for="lm-ai-model-list">模型</label>
+          <div class="lm-ai-select-row">
+            <select id="lm-ai-model-list" aria-describedby="lm-ai-list-hint"><option value="">手动输入模型 ID</option></select>
+            <button class="btn" type="button" id="lm-ai-models">获取模型列表</button>
+          </div>
+          <small class="muted" id="lm-ai-list-hint">从接口获取可选模型，或直接输入模型 ID。</small>
+        </div>
+        <div class="field" id="lm-ai-manual-field">
+          <label for="lm-ai-model-id">模型 ID（必填）</label>
+          <input id="lm-ai-model-id" name="ai_model" required maxlength="255" autocomplete="off" spellcheck="false" autocapitalize="none">
+        </div>
+        <details class="field">
+          <summary>高级设置</summary>
+          <label class="mt-2" for="lm-ai-timeout">请求超时（秒）</label>
+          <input id="lm-ai-timeout" name="ai_timeout" type="number" min="1" max="3600" step="1" required>
+        </details>
+        <p class="muted text-small">测试会用当前填写的配置发送一条简短请求，可能产生少量费用。不会发送项目数据，也不会自动保存。</p>
+        <div class="row wrap mt-2">
+          <button class="btn" type="button" id="lm-ai-test">测试模型</button>
+          <button class="btn primary" type="submit" id="lm-ai-save">保存全局设置</button>
+        </div>
+      </fieldset>
+      <p class="mt-2" id="lm-ai-config-status" role="status" aria-live="polite"></p>
+      <button class="btn small" type="button" id="lm-ai-config-retry" hidden>重新读取配置</button>
+    </form>
+  </section>
 
   <!-- Accounts -->
   <section class="pane on" data-pane="users" role="tabpanel" aria-labelledby="lm-admin-tab-users">
@@ -149,5 +197,6 @@
 </dialog>
 {% endblock %}
 {% block scripts %}
+<script src="{{ static_asset_url('js/lanmatrix/admin_ai_settings.js') }}"></script>
 <script src="{{ static_asset_url('js/lanmatrix/admin_console.js') }}"></script>
 {% endblock %}

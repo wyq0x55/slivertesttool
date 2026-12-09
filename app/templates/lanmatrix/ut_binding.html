@@ -96,11 +96,12 @@
       </div>
       <div class="ut-subsection">
         <h3>AI 辅助</h3>
+        <p class="ut-hint">Stub 候选及补用例统一使用全局 AI 模型。{% if user.is_system_admin %}<a href="{{ url_for('lanmatrix_pages.admin_console', tab='ai') }}">前往管理台配置</a>{% endif %}</p>
         <label class="ut-check-option"><input id="ut-c-stub_mode" type="checkbox" aria-describedby="ut-stub-mode-hint"><span><span class="ut-check-title">使用模型提议 Stub 候选</span><span class="ut-hint" id="ut-stub-mode-hint">默认自动生成确定性 Stub。启用后，模型候选仍须校验和人工审核。</span></span></label>
         <div id="ut-stub-llm-controls" hidden>
-          <div class="ut-fields"><div class="field"><label for="ut-c-stub_model">Stub 模型</label><input id="ut-c-stub_model" autocomplete="off" placeholder="留空使用全局 AI 模型"></div><div class="field"><label for="ut-c-stub_max_rounds">候选轮数</label><input id="ut-c-stub_max_rounds" type="number" min="1" max="5" step="1" value="2"></div></div>
+          <div class="ut-fields"><div class="field"><label for="ut-c-stub_max_rounds">候选轮数</label><input id="ut-c-stub_max_rounds" type="number" min="1" max="5" step="1" value="2"></div></div>
         </div>
-        <div class="ut-fields ut-repair-fields"><div class="field"><label for="ut-c-max_repair_rounds">自动补用例上限（次）</label><input id="ut-c-max_repair_rounds" type="number" min="0" max="20" step="1"><p class="ut-hint">0 为不自动补用例；达到上限后转人工处理。</p></div><div class="field"><label for="ut-c-repair_model">补用例模型</label><input id="ut-c-repair_model" autocomplete="off" placeholder="留空使用全局 AI 模型"></div></div>
+        <div class="ut-fields ut-repair-fields"><div class="field"><label for="ut-c-max_repair_rounds">自动补用例上限（次）</label><input id="ut-c-max_repair_rounds" type="number" min="0" max="20" step="1"><p class="ut-hint">0 为不自动补用例；达到上限后转人工处理。</p></div></div>
       </div>
       <details id="ut-host-controls" class="ut-advanced">
         <summary>Clang/LLVM 工具路径</summary>

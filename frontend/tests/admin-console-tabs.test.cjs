@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const app = path.resolve(__dirname, "../../app");
 const template = fs.readFileSync(path.join(app, "templates/lanmatrix/admin.html"), "utf8");
 const scripts = path.join(app, "static/js/lanmatrix");
-const tabNames = ["users", "license", "tasks"];
+const tabNames = ["users", "license", "tasks", "ai"];
 
 function attributes(selector) {
   const tag = template.match(new RegExp(`<[^<>]*\\s${selector}(?=[\\s>])[^<>]*>`));
@@ -109,6 +109,7 @@ function loadPage(query = "") {
     },
   });
   Object.assign(window, { location, history, LMReady: Promise.resolve() });
+  window.LMAdminAI = { load: () => calls.push({ name: "aiTabLoad" }) };
   const context = vm.createContext({
     window, document, URLSearchParams, LMApi,
     LMPill: { TASK_ZH: {}, apply() {} },
@@ -173,8 +174,8 @@ test("navigation keys move focus and the roving tab stop without selecting", asy
 
   users.focus();
   const moves = [
-    ["ArrowRight", 1], ["ArrowRight", 2], ["ArrowRight", 0], // wraps forward
-    ["ArrowLeft", 2], ["Home", 0], ["End", 2], ["ArrowLeft", 1], ["Home", 0],
+    ["ArrowRight", 1], ["ArrowRight", 2], ["ArrowRight", 3], ["ArrowRight", 0],
+    ["ArrowLeft", 3], ["Home", 0], ["End", 3], ["ArrowLeft", 2], ["Home", 0],
   ];
   for (const [key, target] of moves) {
     assert.equal(press(page.document.activeElement, key), true, `${key} is handled`);
@@ -196,7 +197,7 @@ test("navigation keys move focus and the roving tab stop without selecting", asy
 
   // Leaving the tablist puts the tab stop back on the selected tab.
   press(users, "End");
-  assertSelected(page, 0, 2);
+  assertSelected(page, 0, 3);
   page.focus(page.document.getElementById("lm-user-new"));
   assertSelected(page, 0);
 
@@ -239,6 +240,10 @@ test("clicks select tabs and keep the ?tab= deep-link contract", async () => {
   const unknown = loadPage("?tab=bogus");
   await unknown.window.LMReady;
   assertSelected(unknown, 0); // unknown values fall back to the default tab
+  const ai = loadPage("?tab=ai");
+  await ai.window.LMReady;
+  assertSelected(ai, 3);
+  assert.equal(ai.calls.filter(c => c.name === "aiTabLoad").length, 1);
 });
 
 test("restoring a tab follows focus that would otherwise be left at tabindex -1", async () => {

@@ -111,7 +111,7 @@
   // --- tabs ---------------------------------------------------------------- //
   // The active tab lives in `?tab=`, so an admin can link straight to 授权 or
   // 任务 and Back steps between tabs instead of leaving the page.
-  const loaders = { users: loadUsers, license: loadLicense, tasks: loadTasks };
+  const loaders = { users: loadUsers, license: loadLicense, tasks: loadTasks, ai: () => window.LMAdminAI.load() };
   const TABS = Object.keys(loaders);
   const DEFAULT_TAB = TABS[0];
   const tabEls = Array.from(root.querySelectorAll(".tab"));
@@ -646,8 +646,7 @@
     loadStats();
     const initial = window.LMUrl ? LMUrl.get("tab", DEFAULT_TAB) : DEFAULT_TAB;
     if (initial !== DEFAULT_TAB) {
-      // users/license just fetched above; only 任务 needs a load of its own.
-      activateTab(initial, { load: initial === "tasks" });
+      activateTab(initial, { load: initial === "tasks" || initial === "ai" });
     }
   });
 })();

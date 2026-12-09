@@ -153,12 +153,12 @@ test("llvm execution controls stay visible and stub options follow the selected 
   const h = harness();
   await settle();
   assert.equal(h.get("ut-host-controls").hidden, false);
-  assert.equal(h.get("ut-c-stub_model").disabled, true);
+  assert.equal(h.get("ut-c-stub_max_rounds").disabled, true);
   assert.equal(h.get("ut-stub-llm-controls").hidden, true);
   assert.equal(h.get("ut-settings-advanced").open, false);
   h.change("stub_mode", "llm");
   assert.equal(h.get("ut-stub-llm-controls").hidden, false);
-  assert.equal(h.get("ut-c-stub_model").disabled, false);
+  assert.equal(h.get("ut-c-stub_max_rounds").disabled, false);
 });
 
 test("routine settings use checkboxes and omit retired or specialized form fields", () => {
@@ -168,6 +168,7 @@ test("routine settings use checkboxes and omit retired or specialized form field
   }
   assert.match(html, /<select id="ut-m-test_policy-relational_adjacent"[^>]* required>/);
   assert.match(html, /id="ut-c-stub_mode" type="checkbox"/);
+  assert.doesNotMatch(html, /id="ut-c-(?:stub|repair)_model"/);
   assert.match(html, /id="ut-m-execution_contract-const_volatile_single_invocation_stable" type="checkbox"/);
   assert.doesNotMatch(html, /id="ut-m-(rules-project_pack|build-config|profile-approved_exceptions|winams-[^"]+|interfaces-contract)"/);
   assert.doesNotMatch(html, /ut-interface-add|ut-interface-entries/);
@@ -402,10 +403,11 @@ test("catalog text is displayed as text and never inserted as markup", async () 
 test("saving uses numeric limits, CSRF and the document contract while keeping Clang", async () => {
   const h = harness(); await settle();
   h.change("stub_mode", "llm");
-  h.get("ut-c-stub_model").value = " local-stub "; h.get("ut-c-stub_max_rounds").value = "3";
+  h.get("ut-c-stub_max_rounds").value = "3";
   await h.save();
   assert.equal(h.writes[0].stub_max_rounds, 3);
-  assert.equal(h.writes[0].stub_model, "local-stub");
+  assert.equal(Object.hasOwn(h.writes[0], "stub_model"), false);
+  assert.equal(Object.hasOwn(h.writes[0], "repair_model"), false);
   assert.equal(Object.hasOwn(h.writes[0], "execution_backend"), false);
   assert.equal(h.writes[0].host_clang, "clang");
   assert.equal(h.writes[0].max_repair_rounds, 5);
@@ -676,7 +678,7 @@ test("import rejects extension, oversize, invalid UTF-8 and non-object JSON with
 
 test("readers can inspect and export but cannot import, validate or save", async () => {
   const h = harness(false, { manifest_document: manifest(), execution_backend: "clang", stub_mode: "llm" }); await settle();
-  for (const id of ["ut-c-stub_mode", "ut-c-stub_model", "ut-c-stub_max_rounds", "ut-c-host_clang", "ut-m-project-id", "ut-manifest-file", "ut-manifest-import", "ut-source-file", "ut-index-file", "ut-source-upload"]) assert.equal(h.get(id).disabled, true);
+  for (const id of ["ut-c-stub_mode", "ut-c-stub_max_rounds", "ut-c-host_clang", "ut-m-project-id", "ut-manifest-file", "ut-manifest-import", "ut-source-file", "ut-index-file", "ut-source-upload"]) assert.equal(h.get(id).disabled, true);
   assert.equal(h.get("ut-manifest-json").readOnly, true);
   assert.deepEqual(JSON.parse(h.get("ut-manifest-json").value), manifest());
   await h.import(JSON.stringify({ project: { id: "forbidden" } }));

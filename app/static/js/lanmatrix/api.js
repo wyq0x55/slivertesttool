@@ -475,6 +475,8 @@
     aiScenarios() { return request("GET", "/ai/scenarios"); },
     aiGetSettings() { return request("GET", "/ai/settings"); },
     aiPutSettings(values) { return request("PUT", "/ai/settings", { body: values }); },
+    aiListModels(values) { return request("POST", "/ai/settings/models", { body: values }); },
+    aiTestModel(values) { return request("POST", "/ai/settings/test", { body: values }); },
     listAiDrafts(params) { return request("GET", "/ai/drafts", { query: params }); },
     getAiDraft(id) { return request("GET", `/ai/drafts/${id}`); },
     createAiDraft(scenario, projectId, payload) {

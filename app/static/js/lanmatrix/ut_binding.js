@@ -5,11 +5,10 @@
   var root = document.querySelector(".lm-ut-binding");
   if (!root) return;
   var pid = Number(root.dataset.project);
-  var KEYS = ["max_repair_rounds", "repair_model",
-    "stub_mode", "stub_model", "stub_max_rounds", "function_step_limit", "budget_stop_observations", "host_clang", "host_llvm_cov", "host_llvm_profdata", "host_profile_runtime"];
+  var KEYS = ["max_repair_rounds",
+    "stub_mode", "stub_max_rounds", "function_step_limit", "budget_stop_observations", "host_clang", "host_llvm_cov", "host_llvm_profdata", "host_profile_runtime"];
   var DEFAULTS = { stub_mode: "deterministic", stub_max_rounds: 2,
     host_clang: "clang", host_llvm_cov: "llvm-cov", host_llvm_profdata: "llvm-profdata", max_repair_rounds: 5 };
-  var MODEL = ["stub_model", "stub_max_rounds"];
   var RELATIONAL_MODES = ["none", "opposite_truth", "both"];
   var POLICY_V1 = ["boundary_adjacent", "c1", "mcdc", "arithmetic", "combination_group"];
   var POLICY_BOOL = [
@@ -510,7 +509,7 @@
     $("ut-stub-llm-controls").hidden = !llm;
     KEYS.forEach(function (k) {
       $("ut-c-" + k).disabled = locked || readonly ||
-        (!llm && MODEL.indexOf(k) >= 0);
+        (!llm && k === "stub_max_rounds");
     });
     FIELDS.forEach(function (p) { field(p).disabled = locked || readonly ||
       (!choices && p === "build.profile"); });
@@ -768,7 +767,6 @@
         if (!Number.isInteger(values.stub_max_rounds) || values.stub_max_rounds < 1 || values.stub_max_rounds > 5)
           throw error("Stub 候选轮数必须是 1 至 5 之间的整数。", $("ut-c-stub_max_rounds"));
       } else {
-        delete values.stub_model;
         delete values.stub_max_rounds;
       }
       if (!Number.isInteger(values.max_repair_rounds) || values.max_repair_rounds < 0 || values.max_repair_rounds > 20)
