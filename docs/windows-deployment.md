@@ -128,6 +128,33 @@ incomplete release. Fix the failure and run `Resume` to retry activation.
 Keep the installed releases and their snapshots for as long as you need to be
 able to recover them. The service logs are in `logs\`.
 
+### Pair an update with a Git-based unit-test engine
+
+Keep the current ZIP and its adjacent checksum. On the trusted release machine, create a **private** lock for the tested pair:
+
+~~~powershell
+@{
+    schema = 'silver.engine-lock/1'
+    silver_zip_sha256 = (Get-FileHash -Algorithm SHA256 $package).Hash
+    engine_commit = $testedEngineCommit  # full 40-character Git SHA, not a branch
+} | ConvertTo-Json | Set-Content -Encoding UTF8 .\engine-lock.json
+~~~
+
+A checksum binds files; it does not authenticate who approved them. Transfer both via your trusted release channel. Never put private engine sources, actual pins or credentials in public Releases.
+
+On the host, use the updater from a Silver ZIP containing paired-runtime support. Point it at a trusted, admin-owned checkout containing the reviewed deployment/Prepare-WindowsUpgrade.ps1 helper. Never take the helper or its path from an untrusted lock. The engine host needs Git access, a dependency cache and a compatible build toolchain. The Windows service identity also needs read access to Python, all Git metadata and the staged engine. Ensure the same LLVM bin directory (clang, llvm-cov, llvm-profdata and runtime DLLs) is on the Windows service PATH, not only in the administrator’s shell. Where required, trust only the specific engine directories in Git; do not give the service admin rights or configure a global safe-directory wildcard.
+
+~~~powershell
+.\deployment\Manage-Silver.ps1 Update -Package $package -Python $python -EngineLock .\engine-lock.json -UtAgentRepository $repo
+.\deployment\Manage-Silver.ps1 Status
+~~~
+
+Use -UtAgentPython if the engine should use a different base Python. The helper stages the pinned engine and validates a synthetic sample. Before draining services, Silver verifies receipt/extractor hashes and calls configuration-options and grouped stub export on that sample. For paired releases the services' three engine paths override the shared .env without changing it. Status shows the active/pending engine commit.
+
+Existing, unpaired deployments keep their old workflow. After opting in, supply a matching lock on every update; the same Silver ZIP can take a new engine pin. A platform-only change reuses the active engine slot after verifying it against the new platform, without rebuilding the extractor. An unchanged pair is rejected. The original Git checkout is not replaced. Retain the exact engine slots, receipts and platform releases referenced by active/pending state or retained snapshots. A failed preflight does not switch services, but may leave unused staged files.
+
+Rollback to a paired snapshot reuses its old slot. Pre-pairing snapshots continue to use their original checkout and .env: preserve those too. After database migration, use the normal empty-database restore below, not an automatic code-only rollback. A CI smoke with a synthetic engine is not a substitute for an internal check with both real products.
+
 ## Roll back to a pre-upgrade snapshot
 
 1. If the new release is running, finish jobs and run `Stop`. Confirm all

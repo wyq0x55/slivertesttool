@@ -27,6 +27,23 @@ try {
     [IO.File]::WriteAllText("$root\config\.env", $config)
     & $manage Install -Root $root -Package $Package -Python $Python -Collab
     $original = Get-Content -LiteralPath "$root\active.json" -Raw | ConvertFrom-Json
+    # Adopt a pinned engine for an unchanged Silver ZIP.
+    $engineRepo = Join-Path $tools 'test-engine'
+    [IO.Directory]::CreateDirectory((Join-Path $engineRepo 'deployment')) | Out-Null
+    Copy-Item (Join-Path $PSScriptRoot 'smoke_engine_adapter.ps1') (Join-Path $engineRepo 'deployment\Prepare-WindowsUpgrade.ps1')
+    $pairFile = Join-Path $tools 'engine-lock.json'
+    $first = 'a' * 40
+    $second = 'b' * 40
+    function Write-TestLock([string]$zip, [string]$commit) {
+        @{schema='silver.engine-lock/1'; silver_zip_sha256=(Get-FileHash -LiteralPath $zip).Hash
+          engine_commit=$commit} | ConvertTo-Json | Set-Content -LiteralPath $pairFile -Encoding UTF8
+    }
+    Write-TestLock $Package $first
+    & $manage Update -Root $root -Package $Package -Python $Python -EngineLock $pairFile -UtAgentRepository $engineRepo
+    $paired = Get-Content -LiteralPath "$root\active.json" -Raw | ConvertFrom-Json
+    if ($paired.engine.commit -ne $first -or !$paired.collab -or $paired.checksum -ne $original.checksum) {
+        throw 'Pair adoption did not bind the existing ZIP.'
+    }
     [IO.File]::WriteAllText("$root\data\instance\smoke.txt", 'before update')
 
     # Two distinct packages exercise the version switch without building the wheels twice.
@@ -36,17 +53,33 @@ try {
     & $Python -c $fixture $candidate
     if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the upgrade fixture.' }
     (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash | Set-Content -Encoding Ascii "$candidate.sha256"
-    & $manage Update -Root $root -Package $candidate -Python $Python
+    # An invalid pair must be rejected without stopping the old worker.
+    $rejected = $false
+    try { & $manage Update -Root $root -Package $candidate -Python $Python -EngineLock $pairFile -UtAgentRepository $engineRepo }
+    catch {
+        if ($_ -notmatch 'ZIP digest mismatch') { throw }
+        $rejected = $true
+    }
+    if (!$rejected -or (Get-Service 'SilverTestPlatform-worker').Status -ne 'Running' -or
+        (Test-Path "$root\pending.json") -or @(Get-ChildItem "$root\backups" -Directory).Count -ne 1) {
+        throw 'Rejected update disturbed the active deployment.'
+    }
+    Write-TestLock $candidate $second
+    & $manage Update -Root $root -Package $candidate -Python $Python -EngineLock $pairFile -UtAgentRepository $engineRepo
     $updated = Get-Content -LiteralPath "$root\active.json" -Raw | ConvertFrom-Json
-    if ($updated.checksum -eq $original.checksum) { throw 'Upgrade did not switch releases.' }
+    if ($updated.engine.commit -ne $second -or $updated.checksum -eq $original.checksum) { throw 'Upgrade did not switch releases.' }
     [IO.File]::WriteAllText("$root\data\instance\smoke.txt", 'after update')
     & $manage Stop -Root $root
     $snapshots = @(Get-ChildItem -LiteralPath "$root\backups" -Directory)
-    if ($snapshots.Count -ne 1) { throw 'Expected one pre-upgrade snapshot.' }
+    $pairSnapshot = @($snapshots | Where-Object {
+        $record = Get-Content (Join-Path $_.FullName 'release.json') -Raw | ConvertFrom-Json
+        $record.PSObject.Properties['engine'] -and $record.engine.commit -eq $first
+    })
+    if ($snapshots.Count -ne 2 -or $pairSnapshot.Count -ne 1) { throw 'Expected a paired pre-upgrade snapshot.' }
     [IO.File]::WriteAllText("$root\config\.env", $config.Replace('silver_deploy', 'silver_rollback'))
-    & $manage Rollback -Root $root -Backup $snapshots[0].Name
+    & $manage Rollback -Root $root -Backup $pairSnapshot[0].Name
     $restored = Get-Content -LiteralPath "$root\active.json" -Raw | ConvertFrom-Json
-    if ($restored.checksum -ne $original.checksum -or
+    if ($restored.engine.slot -ne $paired.engine.slot -or $restored.checksum -ne $original.checksum -or
         [IO.File]::ReadAllText("$root\data\instance\smoke.txt") -ne 'before update') {
         throw 'Rollback did not restore the original release and data.'
     }

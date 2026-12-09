@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
@@ -23,7 +26,48 @@ ENTRYPOINTS = {
 }
 
 
-def configure(root: Path) -> None:
+def engine_environment(root: Path, binding: str) -> dict[str, str]:
+    # The selector contains no paths from the command line; its digest binds
+    # the immutable adapter result to the active/pending/snapshot record.
+    match = re.fullmatch(r"([a-f0-9]{40})-([a-f0-9]{32})\.([a-f0-9]{64})", binding)
+    if not match:
+        raise ValueError("Invalid managed engine binding")
+    commit, nonce, expected = match.groups()
+    store = (root / "engines").resolve(strict=True)
+    slot = f"{commit}-{nonce}"
+    receipt = (store / f"{slot}.json").read_bytes()
+    if hashlib.sha256(receipt).hexdigest() != expected:
+        raise ValueError("Managed engine receipt digest mismatch")
+    data = json.loads(receipt.decode("utf-8-sig"))
+    target = (store / slot).resolve(strict=True)
+    if target.parent != store or data["commit"] != commit:
+        raise ValueError("Managed engine slot mismatch")
+    paths = {}
+    for key in ("root", "python", "extractor"):
+        path = Path(data[key])
+        if not path.is_absolute():
+            raise ValueError(f"Managed engine {key} is not an absolute path")
+        paths[key] = path.resolve(strict=True)
+    if paths["root"] != target or not target.is_dir():
+        raise ValueError("Managed engine root does not match its slot")
+    for key in ("python", "extractor"):
+        if not paths[key].is_relative_to(target) or not paths[key].is_file():
+            raise ValueError(f"Managed engine {key} is outside its slot or not a file")
+    h = hashlib.sha256()
+    with paths["extractor"].open("rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            h.update(chunk)
+    if h.hexdigest() != data["extractor_sha256"].lower():
+        raise ValueError("Managed engine extractor digest mismatch")
+    ready = Path(data["smoke_unit_ready"])
+    if not ready.is_absolute() or not ready.resolve(strict=True).is_relative_to(target) or not ready.is_file():
+        raise ValueError("Engine smoke receipt is outside its slot or not a file")
+    return {f"UT_AGENT_{key.upper()}": str(value) for key, value in paths.items()} | {
+        "SILVER_MANAGED_SMOKE_UNIT_READY": str(ready),
+    }
+
+
+def configure(root: Path, binding: str | None = None) -> None:
     env_file = root / "config/.env"
     if not env_file.is_file():
         raise SystemExit(f"Missing {env_file}")
@@ -48,6 +92,8 @@ def configure(root: Path) -> None:
         "CURVE_CACHE_DIR": str(root / "data/instance/cache/curves"),
         "LOG_DIR": str(root / "logs"),
     })
+    if binding:
+        os.environ.update(engine_environment(root, binding))
     sys.path.insert(0, str(RELEASE))
     os.chdir(RELEASE)
 
@@ -133,10 +179,23 @@ def main() -> None:
     parser.add_argument("command", choices=[*ENTRYPOINTS, "preflight", "idle", "empty-db", "backup", "restore", "health"])
     parser.add_argument("path", nargs="?", type=Path)
     parser.add_argument("--collab", action="store_true")
+    parser.add_argument("--engine-binding", help="Managed installation selector and receipt digest")
     args = parser.parse_args()
     if (args.command in ("backup", "restore")) != (args.path is not None):
         parser.error("A path is required for backup and restore only.")
-    configure(args.root.resolve())
+    configure(args.root.resolve(), args.engine_binding)
+    if args.engine_binding and args.command in ("preflight", "worker", "empty-db"):
+        # Exercise the bridge from the platform interpreter with exactly the
+        # paths and identity the candidate worker will use.
+        from app.config import Config
+        from app.services.ut_pipeline.bridge import BridgeSettings, UtAgentBridge
+
+        bridge = UtAgentBridge(BridgeSettings.from_config(vars(Config)))
+        options = bridge.configuration_options()
+        if not isinstance(options, dict) or options.get("contract") != "ut-agent.configuration-options/2":
+            raise SystemExit("Candidate engine returned incompatible configuration options.")
+        with TemporaryDirectory(prefix="silver-engine-smoke-") as output:
+            bridge.export_stubs([Path(os.environ["SILVER_MANAGED_SMOKE_UNIT_READY"])], Path(output) / "export")
     if args.command in ENTRYPOINTS:
         script, *argv = ENTRYPOINTS[args.command]
         sys.argv = [script, *argv]

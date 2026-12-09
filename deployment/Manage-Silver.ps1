@@ -9,7 +9,10 @@ param(
     [string]$WinSWPath,
     [string]$Python = 'python.exe',
     [switch]$Collab,
-    [string]$Backup
+    [string]$Backup,
+    [string]$EngineLock,
+    [string]$UtAgentRepository,
+    [string]$UtAgentPython
 )
 
 Set-StrictMode -Version Latest
@@ -52,19 +55,74 @@ function Release-Path($Release) {
     Join-Path $Root "releases\$($Release.directory)"
 }
 
+# Legacy state and snapshots do not contain an engine member.
+function Get-Engine($Release) {
+    if ($Release -is [Collections.IDictionary]) { return $Release['engine'] }
+    if ($Release -and $Release.PSObject.Properties['engine']) { return $Release.engine }
+}
+
+function Get-Binding($Release) {
+    $engine = Get-Engine $Release
+    if ($engine) {
+        if ($engine.slot -cnotmatch '^[0-9a-f]{40}-[0-9a-f]{32}$' -or
+            $engine.receipt_sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+            $engine.commit -cne $engine.slot.Substring(0, 40)) { throw 'Invalid engine binding in release state.' }
+        return "$($engine.slot).$($engine.receipt_sha256)"
+    }
+}
+
+function Read-PairLock([string]$ZipHash) {
+    $pair = Read-Json (Resolve-Path -LiteralPath $EngineLock).ProviderPath
+    if (!$pair -or $pair.schema -cne 'silver.engine-lock/1' -or
+        $pair.silver_zip_sha256 -notmatch '^[0-9a-f]{64}$' -or $pair.silver_zip_sha256 -ne $ZipHash -or
+        $pair.engine_commit -notmatch '^[0-9a-f]{40}$') { throw 'Invalid engine lock or Silver ZIP digest mismatch.' }
+    return $pair.engine_commit.ToLowerInvariant()
+}
+
+function Stage-Engine([string]$Commit) {
+    $repo = (Resolve-Path -LiteralPath $UtAgentRepository).ProviderPath
+    $helper = Join-Path $repo 'deployment\Prepare-WindowsUpgrade.ps1'
+    if (!(Test-Path -LiteralPath $helper -PathType Leaf)) { throw 'Engine preparation script missing from trusted checkout.' }
+    $base = if ($UtAgentPython) { $UtAgentPython } else { $Python }
+    $base = (Get-Command $base -CommandType Application -ErrorAction Stop).Source
+    $store = Join-Path $Root 'engines'
+    [IO.Directory]::CreateDirectory($store) | Out-Null
+    $slot = "$Commit-$([guid]::NewGuid().ToString('N'))"
+    $dest = Join-Path $store $slot
+    $receipt = Join-Path $store "$slot.json"
+    # Absolute paths only. Run the trusted local adapter in a separate process;
+    # do not let its output or environment mutate the running services.
+    $filename = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' }
+                elseif ($env:OS -eq 'Windows_NT') { 'pwsh.exe' } else { 'pwsh' }
+    $shell = Join-Path $PSHOME $filename
+    Invoke-Native $shell @('-NoProfile','-NonInteractive','-File',$helper,'-Repository',$repo,
+        '-Commit',$Commit,'-Destination',$dest,'-ResultPath',$receipt,'-Python',$base)
+    $result = Read-Json $receipt
+    if (!$result -or $result.commit -cne $Commit) { throw 'Engine receipt does not match the pinned commit.' }
+    # The candidate runtime also checks the receipt digest, absolute paths,
+    # containment and extractor hash before draining the active deployment.
+    return [ordered]@{slot=$slot; commit=$Commit; root=$result.root; python=$result.python
+        extractor=$result.extractor; extractor_sha256=$result.extractor_sha256
+        receipt_sha256=(Get-FileHash -LiteralPath $receipt -Algorithm SHA256).Hash.ToLowerInvariant()}
+}
+
 function Invoke-Runtime($Release, [string[]]$Arguments) {
     $directory = Release-Path $Release
     $interpreter = Join-Path $directory '.venv\Scripts\python.exe'
     $runtime = Join-Path $directory 'deployment\runtime.py'
+    $binding = Get-Binding $Release
+    if ($binding) { $Arguments += @('--engine-binding', $binding) }
     Invoke-Native $interpreter (@('-X', 'utf8', $runtime, $Root) + $Arguments)
 }
 
-function Stage-Release([bool]$WithCollab) {
+function Stage-Release([bool]$WithCollab, [ref]$Pin) {
     if (!$Package) { throw 'Supply -Package with a release ZIP and its adjacent .sha256 file.' }
     $zip = (Resolve-Path -LiteralPath $Package).ProviderPath
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     $expected = ([IO.File]::ReadAllText("$zip.sha256").Trim() -split '\s+')[0]
     if ($hash -ne $expected) { throw 'Release ZIP SHA256 does not match its checksum file.' }
+
+    if ($EngineLock) { $Pin.Value = Read-PairLock $hash }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
@@ -139,6 +197,8 @@ function Set-ServiceConfig($Release) {
         $executable = [Security.SecurityElement]::Escape((Join-Path $directory '.venv\Scripts\python.exe'))
         $arguments = [Security.SecurityElement]::Escape(('-X utf8 "{0}" "{1}" {2}' -f
             (Join-Path $directory 'deployment\runtime.py'), $Root, $role))
+        $binding = Get-Binding $Release
+        if ($binding) { $arguments += " --engine-binding $binding" }
         $working = [Security.SecurityElement]::Escape($directory)
         $logs = [Security.SecurityElement]::Escape((Join-Path $Root 'logs'))
         $xml = @"
@@ -210,10 +270,18 @@ function Complete-Deployment($Pending) {
     Write-Host "Active release $($candidate.release). Logs: $(Join-Path $Root 'logs')"
 }
 
+if ($EngineLock -or $UtAgentRepository -or $UtAgentPython) {
+    if ($Action -notin @('Install','Update') -or !$EngineLock -or !$UtAgentRepository) {
+        throw 'Supply -EngineLock and -UtAgentRepository together for Install or Update.'
+    }
+}
+
 if ($Action -eq 'Status') {
     $state = Read-Json $StatePath
     $pending = Read-Json $PendingPath
     if ($state) { Write-Host "Recorded active release: $($state.release)" }
+    if ($state -and (Get-Engine $state)) { Write-Host "Pinned engine: $($state.engine.commit)" }
+    if ($pending -and (Get-Engine $pending.candidate)) { Write-Host "Pending engine: $($pending.candidate.engine.commit)" }
     if ($pending) { Write-Host "Incomplete deployment: $($pending.candidate.release). Recovery snapshot: $($pending.backup)" }
     foreach ($role in $Roles) { Find-Service $role }
     return
@@ -308,9 +376,17 @@ try {
     if ($Action -in @('Install', 'Update')) {
         $withCollab = $Collab.IsPresent
         if ($state) { $withCollab = $state.collab }
-        $candidate = Stage-Release $withCollab
+        $activeEngine = Get-Engine $state
+        if ($activeEngine -and !$EngineLock) { throw 'Paired deployment requires an engine lock on each update.' }
+        $commit = $null
+        $candidate = Stage-Release $withCollab ([ref]$commit)
+        if ($state -and $candidate.checksum -eq $state.checksum -and
+            (!$commit -or ($activeEngine -and $activeEngine.commit -ceq $commit))) { throw 'This package and engine are already active.' }
+        if ($commit) {
+            if ($activeEngine -and $activeEngine.commit -ceq $commit) { $candidate['engine'] = $activeEngine }
+            else { $candidate['engine'] = Stage-Engine $commit }
+        }
         Invoke-Runtime $candidate @('preflight')
-        if ($state -and $candidate.checksum -eq $state.checksum) { throw 'This package is already active.' }
     }
     if ($state) {
         $wasRunning = @($Roles | ForEach-Object { Find-Service $_ } | Where-Object Status -eq Running).Count -gt 0
