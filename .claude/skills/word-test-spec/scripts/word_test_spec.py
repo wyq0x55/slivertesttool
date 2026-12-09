@@ -13,6 +13,7 @@ import sys
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
@@ -465,11 +466,10 @@ def json_text(value):
     return json.dumps(value, ensure_ascii=False, indent=2) + '\n'
 
 
-def extract(source, out):
+@contextmanager
+def open_docx(source):
     if source.suffix.lower() != '.docx':
         raise ValueError('Expected a .docx file')
-    if out.exists() or out.is_symlink():
-        raise ValueError(f'Output already exists: {out}. Choose a fresh directory.')
     with source.open('rb') as stream:
         data = stream.read(MAX_SOURCE + 1)
     if len(data) > MAX_SOURCE:
@@ -480,11 +480,18 @@ def extract(source, out):
             raise ValueError('DOCX exceeds the 256 MiB expanded package limit')
         if len({entry.filename for entry in entries}) != len(entries):
             raise ValueError('DOCX package has duplicate part names')
+        yield package, hashlib.sha256(data).hexdigest()
+
+
+def extract(source, out):
+    if out.exists() or out.is_symlink():
+        raise ValueError(f'Output already exists: {out}. Choose a fresh directory.')
+    with open_docx(source) as (package, digest):
         extractor = Extractor(package)
         items = extractor.extract()
     warnings = extractor.warnings
     manifest = {'schema_version': SCHEMA_VERSION, 'extractor_version': VERSION,
-                'source_file': source.name, 'source_sha256': hashlib.sha256(data).hexdigest(),
+                'source_file': source.name, 'source_sha256': digest,
                 'item_count': len(items), 'image_count': extractor.image_count,
                 'unique_asset_count': len(extractor.assets), 'warning_count': len(warnings),
                 'warning_counts': dict(sorted(Counter(warning['code'] for warning in warnings).items())),
