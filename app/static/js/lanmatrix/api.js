@@ -43,17 +43,20 @@
     if (raw && !jsonErrors) {
       throw new ApiError("HTTP_" + resp.status, "请求失败", null, resp.status);
     }
-    const rawBody = await resp.text();
-    if (!rawBody) throw new ApiError("BAD_RESPONSE", "服务器无响应", null, resp.status);
+    return decodeEnvelope(await resp.text(), resp.status);
+  }
+
+  function decodeEnvelope(rawBody, status) {
+    if (!rawBody) throw new ApiError("BAD_RESPONSE", "服务器无响应", null, status);
     let payload = null;
     try { payload = JSON.parse(rawBody); } catch (e) { payload = null; }
     if (!payload || typeof payload !== "object" || typeof payload.success !== "boolean") {
-      throw new ApiError("BAD_RESPONSE", "服务器返回了非 JSON 响应（HTTP " + resp.status + "）",
-        rawBody.slice(0, 500), resp.status);
+      throw new ApiError("BAD_RESPONSE", "服务器返回了非 JSON 响应（HTTP " + status + "）",
+        rawBody.slice(0, 500), status);
     }
     if (!payload.success) {
       const err = payload.error || {};
-      throw new ApiError(err.code || "ERROR", err.message || "操作失败", err.details, resp.status);
+      throw new ApiError(err.code || "ERROR", err.message || "操作失败", err.details, status);
     }
     return payload.data;
   }
@@ -365,6 +368,30 @@
     addProjectModel(id, name, path, version, versionNote) {
         return request("POST", `/projects/${id}/models`,
             { body: { name, path, version: version || "", version_note: versionNote || "" } });
+    },
+    listModelUploadJobs(id) { return request("GET", `/projects/${id}/models/upload-jobs`); },
+    queueModelUpload(id, formData, onProgress) {
+      // fetch has no portable upload progress signal. XHR uses the same session,
+      // CSRF header and JSON envelope; only a 202 receipt means durable acceptance.
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = (e) => onProgress(e.lengthComputable && e.total > 0
+          ? Math.min(100, Math.floor(e.loaded * 100 / e.total)) : null);
+        xhr.upload.onload = () => onProgress(100);
+        xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new Error("未收到上传回执"));
+        xhr.onload = () => {
+          try {
+            const data = decodeEnvelope(xhr.responseText, xhr.status);
+            if (xhr.status !== 202 || !Number.isSafeInteger(data?.upload_job?.id)) {
+              throw new ApiError("BAD_RESPONSE", "未收到后台任务编号", null, xhr.status);
+            }
+            resolve(data);
+          } catch (error) { reject(error); }
+        };
+        xhr.open("POST", BASE + `/projects/${id}/models/upload-jobs`);
+        xhr.setRequestHeader("X-CSRF-Token", csrfToken || "");
+        xhr.send(formData);
+      });
     },
     uploadProjectModel(id, formData) { return request("POST", `/projects/${id}/models/upload`, { body: formData }); },
     removeProjectModel(id, modelId) { return request("DELETE", `/projects/${id}/models`, { body: { model_id: modelId } }); },

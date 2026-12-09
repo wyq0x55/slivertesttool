@@ -12,7 +12,7 @@
       <p>每个项目维护自己的 Silver <code>.sil</code> 模型。上传 <code>.sil + dll + pdb + sbs</code> 后，平台按其中的模块、属性和变量形成可测试配置；也可以只上传 <code>dll + sbs + pdb</code> 生成空配置，或登记服务器上已有的 <code>.sil</code> 路径。</p>
     </div>
     <div class="head-actions">
-      <button type="button" id="lm-model-toggle" class="btn btn-primary" hidden>
+      <button type="button" id="lm-model-toggle" aria-expanded="false" aria-controls="lm-model-add" class="btn btn-primary" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         添加模型
       </button>
@@ -47,9 +47,18 @@
     </div>
   </div>
 
-  <section class="lm-model-failures" id="lm-model-failures" aria-labelledby="lm-model-failures-title" hidden>
-    <h2 id="lm-model-failures-title">最近的模型上传失败</h2>
-    <div class="mgrid" id="lm-model-failure-rows"></div>
+  <section class="lm-model-activity" id="lm-model-activity" aria-labelledby="lm-model-activity-title" hidden>
+    <div class="row">
+      <h2 id="lm-model-activity-title">上传任务</h2>
+      <button type="button" class="btn btn-sm" id="lm-upload-refresh">刷新状态</button>
+    </div>
+    <p id="lm-upload-notice" role="status"></p>
+    <div id="lm-upload-transfer" hidden>
+      <progress id="lm-upload-progress" max="100" aria-label="文件传输进度"></progress>
+      <span id="lm-upload-percent" aria-hidden="true"></span>
+    </div>
+    <p id="lm-upload-sync" role="status"></p>
+    <div id="lm-upload-list"></div>
   </section>
 
   <div class="mgrid" id="lm-model-rows">
@@ -126,5 +135,6 @@
 </script>
 <link rel="prefetch" as="script" href="{{ static_asset_url('vendor/sbs/sbs-editor.umd.js') }}">
 <script src="{{ static_asset_url('js/lanmatrix/sbs_editor.js') }}"></script>
+<script src="{{ static_asset_url('js/lanmatrix/project_model_uploads.js') }}"></script>
 <script src="{{ static_asset_url('js/lanmatrix/project_models.js') }}"></script>
 {% endblock %}
