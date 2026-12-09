@@ -17,18 +17,18 @@ from . import pipeline
 
 MAX_JOBS = 100
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
-_UNSAFE = re.compile(r'[\x00-\x1f<>:"|?*]')
+_UNSAFE = re.compile(r'[\x00-\x1f<>:"|?*/\\]')
 
 
-def _component_ok(part: str) -> bool:
-    return bool(part and part not in (".", "..") and not part.endswith((" ", "."))
+def _component_ok(part: object) -> bool:
+    return bool(isinstance(part, str) and part and part not in (".", "..") and not part.endswith((" ", "."))
                 and not _UNSAFE.search(part) and not PureWindowsPath(part).is_reserved())
 
 
 def _member_path(source: str, function: str) -> str:
     # Validate stored metadata too. Never strip a drive or ".." and pretend
     # we know the correct relative source hierarchy.
-    parts = source.replace("\\", "/").split("/")
+    parts = source.replace("\\", "/").split("/") if isinstance(source, str) else []
     while parts and parts[0] == ".":
         parts.pop(0)
     if not parts or not all(map(_component_ok, parts)) or not _component_ok(function):

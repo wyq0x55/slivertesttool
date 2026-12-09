@@ -108,6 +108,21 @@ def test_zip_never_invents_or_trusts_an_unsafe_source_path(source):
         testcsv_export._member_path(source, "valid_function")
 
 
+@pytest.mark.parametrize("function", ["group/name", r"group\name"])
+def test_function_is_one_archive_component(function):
+    assert not testcsv_export._component_ok(function)
+    with pytest.raises(ServiceError) as exc:
+        testcsv_export._member_path("src/a.c", function)
+    assert exc.value.code == "INTEGRITY_ERROR"
+
+
+@pytest.mark.parametrize("source,function", [(None, "f"), (17, "f"), ("a.c", None), ("a.c", 17)])
+def test_invalid_legacy_metadata_is_a_structured_error(source, function):
+    with pytest.raises(ServiceError) as exc:
+        testcsv_export._member_path(source, function)
+    assert exc.value.code == "INTEGRITY_ERROR"
+
+
 def test_job_without_candidate_or_with_damaged_bytes_fails_entire_export(env, app_ctx, monkeypatch):
     targets = _configure(env)
     first, second = _enqueue(env, targets["f"], targets["g"])
