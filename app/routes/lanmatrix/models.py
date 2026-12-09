@@ -112,7 +112,13 @@ def create_model_upload_job(project_id):
     except model_upload_service.UploadConflict as exc:
         return err("MODEL_UPLOAD_CONFLICT", str(exc), status=409)
     except project_model_service.ModelError as exc:
-        return err("VALIDATION_ERROR", str(exc), status=400)
+        # This request reached the server but was rejected before acceptance.
+        # Keep it in the existing validation-failure history; requests whose
+        # multipart bodies never arrived are not fabricated as jobs.
+        failure = project_model_service.record_bundle_failure(
+            project_id, g.user.id, request.form.get("name", ""), request.form.get("version", ""),
+            [part.filename for part in request.files.values(multi=True)], exc)
+        return err("VALIDATION_ERROR", str(exc), details={"upload_failure": failure}, status=400)
     from ...jobqueue.model_upload_tasks import publish_upload
     publish_upload(job["id"])
     response, status = ok({"upload_job": job}, status=202)

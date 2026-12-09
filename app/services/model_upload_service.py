@@ -63,6 +63,16 @@ def _remove_dir(path):
     return True
 
 
+def _clean_terminal(cfg, root, key, attempt, *, ready):
+    # A dead worker may have left an older epoch's output locked on Windows.
+    # Keep the staging marker until *all* such directories have been removed,
+    # so maintenance can retry cleanup without ever deleting a published model.
+    for epoch in range(1, attempt + (0 if ready else 1)):
+        if not _remove_dir(_work_dir(root, key, epoch)):
+            return
+    _remove_dir(_input_dir(cfg, key))
+
+
 def _admit(project_id, name, version):
     query = ModelUploadJob.query.filter_by(project_id=project_id).filter(
         ModelUploadJob.status.in_(ACTIVE))
@@ -213,8 +223,19 @@ _FAILURES = {
 }
 
 
-def _fail_locked(job, stage):
+def _fail_locked(job, stage, cause=None):
     message, hint = _FAILURES[stage]
+    # Distinguish known actionable causes while returning only server-authored
+    # strings. Never serialize a native exception, absolute path, or console.
+    if isinstance(cause, models.ModelBuildError) and stage.startswith("silver_"):
+        if cause.detail == "timeout":
+            message, hint = "Silver 在此阶段超时。", "请管理员按任务编号检查工作进程的 Silver 日志。"
+        elif "SILVER_HOME environment variable is not set" in cause.detail:
+            message, hint = "工作进程未配置 Silver 安装路径。", "请管理员检查工作进程的 SILVER_HOME 并重启服务。"
+        elif "ConnectionClosedError" in cause.detail:
+            message = "Silver 在此阶段意外断开连接。"
+    elif isinstance(cause, PermissionError):
+        message = "工作进程没有读写模型文件的权限。"
     job.status, job.stage, job.finished_at = "failed", stage, _utcnow()
     job.error = {"stage": stage, "message": message, "hint": hint}
     audit.record("model.upload.failed", project_id=job.project_id, actor_id=job.created_by,
@@ -223,13 +244,13 @@ def _fail_locked(job, stage):
                             "files": job.public()["files"], **job.error}, error_summary=message)
 
 
-def _finish_failure(data, stage):
+def _finish_failure(data, stage, cause):
     with worker_lock.ownership_guard() as owned:
         job = _lock_job(data["job_id"], "running", data["attempt"]) if owned else None
         if job is None:
             db.session.rollback()
             return False
-        _fail_locked(job, stage)
+        _fail_locked(job, stage, cause)
         db.session.commit()
         return True
 
@@ -275,11 +296,10 @@ def _build(data):
         db.session.rollback()
         log.exception("Model upload %s failed at %s (attempt %s)", job_id, stage, attempt)
         cause = getattr(exc, "stage", stage)
-        if _finish_failure(data, cause if cause in _FAILURES else stage):
-            _remove_dir(target)
-            _remove_dir(inputs)
+        if _finish_failure(data, cause if cause in _FAILURES else stage, exc):
+            _clean_terminal(cfg, data["root"], key, attempt, ready=False)
         return
-    _remove_dir(inputs)
+    _clean_terminal(cfg, data["root"], key, attempt, ready=True)
 
 
 def process_upload(job_id):
@@ -322,10 +342,10 @@ def recover_interrupted():
                 else:
                     job.status, job.stage, job.started_at = "queued", "queued", None
                 db.session.commit()
-            if attempt:
-                _remove_dir(_work_dir(root, key, attempt))
             if failed:
-                _remove_dir(_input_dir(current_app.config_obj, key))
+                _clean_terminal(current_app.config_obj, root, key, attempt, ready=False)
+            elif attempt:
+                _remove_dir(_work_dir(root, key, attempt))
 
 
 def reap_staged_files():
@@ -336,12 +356,15 @@ def reap_staged_files():
         return
     cutoff = time.time() - 48 * 3600
     for entry in directory.iterdir():
-        if (not _KEY.fullmatch(entry.name) or entry.is_symlink() or not entry.is_dir()
-                or entry.stat().st_mtime >= cutoff):
+        try:
+            if (not _KEY.fullmatch(entry.name) or entry.is_symlink() or not entry.is_dir()
+                    or entry.stat().st_mtime >= cutoff):
+                continue
+        except FileNotFoundError:  # live worker just finished cleanup
             continue
         job = ModelUploadJob.query.filter_by(input_key=entry.name).first()
-        if job is None or job.status not in ACTIVE:
-            if job and job.status == "failed" and job.attempts:
-                root = models._models_root(cfg, job.project_id)
-                _remove_dir(_work_dir(root, job.input_key, job.attempts))
+        if job is None:
             _remove_dir(entry)
+        elif job.status not in ACTIVE:
+            root = models._models_root(cfg, job.project_id)
+            _clean_terminal(cfg, root, job.input_key, job.attempts, ready=job.status == "succeeded")

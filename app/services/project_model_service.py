@@ -788,8 +788,13 @@ def add_path_model(project_id: int, name: str, path: str,
     from flask import current_app
     saved = _materialise_saved_model(
         current_app.config_obj, project_id, name, version, source)
-    lock_project(project_id)
-    _validate_identity(project_id, name, version)
+    try:
+        lock_project(project_id)
+        _validate_identity(project_id, name, version)
+    except Exception:
+        # This is only the fresh local copy, never the source supplied by the user.
+        shutil.rmtree(saved.parent, ignore_errors=True)
+        raise
     for previous in _query(project_id).all():
         previous.is_current = False
     row = ProjectModel(project_id=project_id, name=name, kind="path",
