@@ -117,7 +117,7 @@ def create_model_upload_job(project_id):
         # multipart bodies never arrived are not fabricated as jobs.
         failure = project_model_service.record_bundle_failure(
             project_id, g.user.id, request.form.get("name", ""), request.form.get("version", ""),
-            [part.filename for part in request.files.values(multi=True)], exc)
+            [part.filename for _, part in request.files.items(multi=True)], exc)
         return err("VALIDATION_ERROR", str(exc), details={"upload_failure": failure}, status=400)
     from ...jobqueue.model_upload_tasks import publish_upload
     publish_upload(job["id"])

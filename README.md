@@ -469,6 +469,9 @@ task for its stage, files, and failure guidance. Only a successful, completed
 build registers a runnable model. A failed upload leaves the previous model
 intact; correct the cause and submit again. A deployment upgrade must run the
 normal bootstrap migration (`0010_model_upload_jobs`) and the Silver worker.
+If Web and worker run separately, both need access to the same upload and model
+storage. Queued inputs survive a worker restart and interrupted builds restart
+from the saved original files (up to three attempts).
 
 ## Tests
 
