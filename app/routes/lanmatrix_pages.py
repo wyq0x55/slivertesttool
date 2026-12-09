@@ -7,6 +7,7 @@ same server-side authority applies. Auth state lives in the session cookie
 
 from __future__ import annotations
 
+import hmac
 import os
 
 from flask import (Blueprint, current_app, g, redirect, render_template, request,
@@ -41,6 +42,18 @@ def _project(project_id: int):
 
 def _is_ut(proj) -> bool:
     return bool(proj) and proj.project_type == "unit_test"
+
+
+@pages_bp.context_processor
+def _upload_display_namespace():
+    """Public browser UI namespace, rotated on login; never expose a credential."""
+    csrf = session.get("csrf_token")
+    if not csrf or not session.get("lm_user_id"):
+        return {}
+    # Domain-separated one-way tag. Neither this value nor the counters stored
+    # under it are accepted by any API as authentication, CSRF or job evidence.
+    tag = hmac.digest(csrf.encode(), b"model-upload-display/v1", "sha256").hex()[:32]
+    return {"upload_display_scope": tag}
 
 
 @pages_bp.context_processor

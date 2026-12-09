@@ -1,0 +1,13 @@
+{# Public, non-authorizing login namespace. The source tab is responsible for
+   the transfer; this compact entry simply mirrors its nonsecret status. #}
+<details id="lm-upload-indicator" class="lm-upload-indicator" data-scope="{{ upload_display_scope }}" hidden>
+  <summary class="btn btn-sm" aria-label="模型上传进度">
+    <span aria-hidden="true">↑</span> <span id="lm-upload-indicator-text">模型上传</span>
+  </summary>
+  <div class="lm-upload-panel">
+    <strong>本次登录的模型上传</strong>
+    <div id="lm-upload-indicator-list"></div>
+    <button type="button" id="lm-upload-clear" class="btn btn-sm" hidden>清除已结束的提示</button>
+  </div>
+</details>
+<div id="lm-upload-indicator-live" class="lm-visually-hidden" role="status" aria-atomic="true"></div>
