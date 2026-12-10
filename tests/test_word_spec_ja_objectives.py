@@ -267,6 +267,7 @@ class ObjectiveSkillTest(unittest.TestCase):
             {'key':b,'decision':'EDIT','fields':{'expected':[999]}},
             {'key':b,'decision':'EDIT','fields':{'expected':[{'at':0,'quote':'not from doc'}]}},
             {'key':b,'decision':'EDIT','fields':{'purpose_evidence':[]}},
+            {'key':b,'decision':'EDIT','fields':{'purpose_ja':'保持を確認する。'}},
             {'key':b,'decision':'UNSURE','issue':' '},
             {'key':b,'decision':'KEEP','fields':{}},
             {'key':a,'decision':'KEEP'},
