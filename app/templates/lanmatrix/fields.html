@@ -4,40 +4,41 @@
 {% block title %}字段配置{% endblock %}
 {% block crumb %}{{ project_crumb(project_id, "字段配置", "设置") }}{% endblock %}
 {% block content %}
-<div class="content lm-fields" data-project-id="{{ project_id }}">
+{% set manage = project_capabilities.manage_fields %}
+<div class="content lm-fields" data-project-id="{{ project_id }}" data-manage-fields="{{ 1 if manage else 0 }}">
   {{ settings_tabs(project_id, "fields") }}
   <div class="page-head">
     <div class="ttl">
       <h1>字段配置</h1>
-      <p>定义测试项的动态字段，拖拽调整顺序，编辑器列顺序随之更新</p>
+      <p>{{ "定义测试项的动态字段，拖拽调整顺序，编辑器列顺序随之更新" if manage else "查看测试矩阵使用的字段。只有项目管理员可以更改字段和排列顺序。" }}</p>
     </div>
-    <div class="head-actions">
+    {% if manage %}<div class="head-actions">
       <button class="btn primary" id="lm-add-field">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>新增字段
       </button>
-    </div>
+    </div>{% endif %}
   </div>
 
   <div class="tablecard">
     <div class="tc-head">
       <h2 id="lm-fields-list-title">字段列表</h2>
-      <span class="muted text-small">拖动 <span class="lm-fields-grip-glyph">⠿</span> 或用方向键调整顺序</span>
+      {% if manage %}<span class="muted text-small">拖动 <span class="lm-fields-grip-glyph">⠿</span> 或用方向键调整顺序</span>{% endif %}
       <span id="lm-fields-status" class="lm-fields-status" role="status" aria-live="polite" aria-atomic="true"></span>
     </div>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-fields-list-title">
       <table class="dt lm-fields-table">
         <caption class="lm-sr-only">字段列表</caption>
         <thead>
-          <tr><th scope="col" class="col-actions"><span class="lm-sr-only">排序</span></th><th scope="col">Sheet</th><th scope="col">标识</th><th scope="col">显示名</th>
-            <th scope="col">类型</th><th scope="col">必填</th><th scope="col">只读</th><th scope="col">选项 / 提示</th><th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th></tr>
+          <tr>{% if manage %}<th scope="col" class="col-actions"><span class="lm-sr-only">排序</span></th>{% endif %}<th scope="col">Sheet</th><th scope="col">标识</th><th scope="col">显示名</th>
+            <th scope="col">类型</th><th scope="col">必填</th><th scope="col">只读</th><th scope="col">选项 / 提示</th>{% if manage %}<th scope="col" class="col-actions"><span class="lm-sr-only">操作</span></th>{% endif %}</tr>
         </thead>
-        <tbody id="lm-fields-rows"><tr><td colspan="9" class="muted">加载中…</td></tr></tbody>
+        <tbody id="lm-fields-rows"><tr><td colspan="{{ 9 if manage else 7 }}" class="muted">加载中…</td></tr></tbody>
       </table>
     </div>
   </div>
 </div>
 
-<dialog id="lm-field-dialog" class="lm-dialog" aria-labelledby="lm-field-dialog-title">
+{% if manage %}<dialog id="lm-field-dialog" class="lm-dialog" aria-labelledby="lm-field-dialog-title">
   <form method="dialog" class="dialog-form">
     <h3 id="lm-field-dialog-title" class="dialog-title">新增字段</h3>
     <div class="field"><label for="lm-f-key">字段标识（英文）</label><input id="lm-f-key" required placeholder="test_env"></div>
@@ -75,7 +76,7 @@
       <button value="ok" id="lm-f-ok" class="btn primary">创建</button>
     </menu>
   </form>
-</dialog>
+</dialog>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_asset_url('js/lanmatrix/fields.js') }}"></script>

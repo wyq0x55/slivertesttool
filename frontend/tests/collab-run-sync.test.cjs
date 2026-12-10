@@ -201,11 +201,11 @@ test("steps_editor open() binds onPrepare and awaits it before onEnqueue", async
   ]);
 });
 
-test("project_tasks onEnqueue resolves case_id fallback via logicalId", () => {
+test("project_tasks onEnqueue resolves case_id fallback via shared logical ID", () => {
   const openStepsSection = sliceBetween(
     tasksSource, "  async function openSteps(", "  function closeDetail("
   );
-  assert.match(openStepsSection, /items\.filter\(\(item\)\s*=>\s*logicalId\(item\)\s*===\s*targetId\)/);
+  assert.match(openStepsSection, /items\.filter\(\(item\)\s*=>\s*LMTaskRow\.stepTestId\(item\)\s*===\s*targetId\)/);
 });
 
 test("project_tasks keeps the steps drawer in the task's book and row", async () => {
@@ -224,6 +224,8 @@ test("project_tasks keeps the steps drawer in the task's book and row", async ()
     tasksSource, "  async function openSteps(", "  function closeDetail("
   ), context);
 
+  vm.runInContext(fs.readFileSync(path.join(root, "app/static/js/lanmatrix/task_row.js"), "utf8"), context);
+  context.LMTaskRow = context.window.LMTaskRow;
   await context.openSteps("TC-1", "deleted-row", 7);
   assert.deepEqual(opened, []);
   assert.match(messages[0], /未找到/);

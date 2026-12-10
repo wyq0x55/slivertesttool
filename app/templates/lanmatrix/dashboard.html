@@ -1,6 +1,7 @@
 {% extends "lanmatrix/base_lm.html" %}
 {% from "lanmatrix/_crumb.html" import project_crumb %}
 {% set is_ut = project and project.project_type == 'unit_test' %}
+{% block styles %}{% if is_ut %}<link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-ut.css') }}">{% endif %}{% endblock %}
 {% block title %}项目仪表盘{% endblock %}
 {% block crumb %}{{ project_crumb(project_id, "仪表盘") }}{% endblock %}
 {% block content %}
@@ -84,24 +85,6 @@
       <div class="lm-chart-box" id="lm-chart-review"></div>
     </div>
 
-    {% if is_ut %}
-    {# Whether the model rounds are worth their time: a round that reaches
-       Clang/LLVM is useful; one that proposes nothing only costs the wait. #}
-    <div class="lm-chart-card wide" id="ut-repair-card">
-      <div class="lm-chart-head">
-        <h2 id="lm-ut-repair-title">模型修订效果</h2>
-        <span class="muted">每轮调用模型的结果；"有效"指产出了进入 Clang/LLVM 执行的候选</span>
-      </div>
-      <div class="ut-repair-sum" id="ut-repair-sum"></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-repair-title">
-        <table class="dt ut-table ut-repair-table">
-          <caption class="lm-sr-only">模型修订效果</caption>
-          <thead><tr><th scope="col">模型</th><th scope="col">作业</th><th scope="col">轮次</th><th scope="col">有效</th><th scope="col">无进展</th>
-            <th scope="col">其他未产出</th><th scope="col">输入 token/轮</th><th scope="col">缓存命中</th><th scope="col">平均耗时</th></tr></thead>          <tbody id="ut-repair-rows"><tr><td colspan="9" class="muted">加载中…</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-    {% endif %}
 
     {% if not is_ut %}
     <div class="lm-chart-card wide">
@@ -123,6 +106,25 @@
     </div>
     {% endif %}
   </div>
+
+  {% if is_ut %}
+  {# Whether the model rounds are worth their time: a round that reaches
+     Clang/LLVM is useful; one that proposes nothing only costs the wait. #}
+  <div class="lm-chart-card mt-4" id="ut-repair-card">
+    <div class="lm-chart-head">
+      <h2 id="lm-ut-repair-title">模型修订效果</h2>
+      <span class="muted">每轮调用模型的结果；"有效"指产出了进入 Clang/LLVM 执行的候选</span>
+    </div>
+    <div class="ut-repair-sum" id="ut-repair-sum"></div>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-repair-title">
+      <table class="dt ut-table ut-repair-table">
+        <caption class="lm-sr-only">模型修订效果</caption>
+        <thead><tr><th scope="col">模型</th><th scope="col">作业</th><th scope="col">轮次</th><th scope="col">有效</th><th scope="col">无进展</th>
+          <th scope="col">其他未产出</th><th scope="col">输入 token/轮</th><th scope="col">缓存命中</th><th scope="col">平均耗时</th></tr></thead>          <tbody id="ut-repair-rows"><tr><td colspan="9" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
 
   {% if not is_ut %}
     {# Read-only left-to-right compare. The link uses row_uuid. #}
@@ -193,7 +195,6 @@
 <script src="{{ static_asset_url('vendor/charts/echarts.min.js') }}"></script>
 <script src="{{ static_asset_url('js/lanmatrix/charts_theme.js') }}"></script>
 {% endif %}
-{% if is_ut %}<link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-ut.css') }}">
-<script src="{{ static_asset_url('js/lanmatrix/ut_common.js') }}"></script>{% endif %}
+{% if is_ut %}<script src="{{ static_asset_url('js/lanmatrix/ut_common.js') }}"></script>{% endif %}
 <script src="{{ static_asset_url('js/lanmatrix/dashboard.js') }}"></script>
 {% endblock %}

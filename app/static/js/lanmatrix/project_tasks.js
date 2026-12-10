@@ -360,8 +360,11 @@
     return Array.from(selected).filter((k) => allTasks.some((t) => t.task_id === k));
   }
   function updateBatchBar() {
-    const n = selectedKeys().length;
-    $("lm-batch-status").textContent = `已选 ${n} 个`;
+    const picked = allTasks.filter((task) => selected.has(task.task_id));
+    const n = picked.length;
+    LMTaskRow.paintBatchControls($, "lm-batch-", picked, () => capabilities.delete);
+    const summary = n ? `已选 ${n} 个运行` : "未选择运行";
+    if ($("lm-batch-status").textContent !== summary) $("lm-batch-status").textContent = summary;
     const vis = visibleTasks();
     const checkAll = $("lm-check-all");
     const total = vis.length;
@@ -371,6 +374,11 @@
     // indeterminate dash unless it is written explicitly.
     checkAll.checked = total > 0 && ticked === total;
     checkAll.indeterminate = ticked > 0 && ticked < total;
+    checkAll.disabled = !total;
+    const hint = $("lm-batch-hint");
+    const text = n > ticked ? `其中 ${n - ticked} 个不在当前筛选中，仍计入操作。`
+      : n ? "按钮上的数量为符合该操作条件的运行数。" : "勾选第一列后可批量操作";
+    if (hint && hint.textContent !== text) hint.textContent = text;
   }
 
   function batchDownload() {
@@ -936,19 +944,10 @@
     if (!tid) { toast("该任务缺少 test id", false); return; }
     try {
       const items = await fetchTestItems();
-      const logicalId = (it) => {
-        const direct = it && it.test_id != null ? String(it.test_id).trim() : "";
-        return direct || (it && it.case_id != null ? String(it.case_id).trim() : "");
-      };
       const taskBookId = bookId ? Number(bookId) : null;
-      const matchingRow = wantUuid && items.find((item) => item
-        && (taskBookId == null || Number(item.book_id) === taskBookId)
-        && String(item.uuid || "") === wantUuid);
-      const row = matchingRow || ((!wantUuid || taskBookId == null) && items.find((item) => item
-        && (taskBookId == null || Number(item.book_id) === taskBookId)
-        && logicalId(item) === tid));
+      const row = LMTaskRow.resolveStepRow(items, tid, wantUuid, taskBookId);
       if (!row) {
-        toast(`在测试表中未找到 test id「${tid}」对应的行`, false);
+        toast(`未找到唯一匹配 test id「${tid}」的测试行，请在矩阵中核对。`, false);
         return;
       }
       const scopedBookId = row.book_id != null
@@ -990,7 +989,7 @@
           const items = await fetchSheetItems("test");
           const matched = (scopedBookId != null && row.uuid)
             ? items.filter((item) => item && String(item.uuid || "") === String(row.uuid))
-            : items.filter((item) => logicalId(item) === targetId);
+            : items.filter((item) => LMTaskRow.stepTestId(item) === targetId);
           const libs = await fetchSheetItems("lib");
           const constants = await fetchSheetItems("const");
           const expected = {

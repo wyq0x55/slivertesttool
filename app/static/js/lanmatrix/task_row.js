@@ -42,6 +42,44 @@
   const retestConfirmationBody = "将使用此任务保存的 .sil 模型副本，并按当前项目 test/lib/const 表重新生成输入。"
     + "确认后会重新入队并清空旧结果与报告引用；旧报告文件不保证继续可用。";
 
+  // The workspace and project list use the same eligibility as their row
+  // actions. No-op commands stay disabled; the count is the number affected.
+  function paintBatchControls(get, prefix, tasks, canDeleteIn) {
+    const enabled = {
+      download: tasks.filter(canDownload).length,
+      cancel: tasks.filter(canCancel).length,
+      retest: tasks.filter(canRetest).length,
+      delete: tasks.filter(canDeleteIn).length,
+    };
+    Object.entries(enabled).forEach(([verb, count]) => {
+      const button = get(prefix + verb);
+      if (button) button.disabled = !count;
+      const label = get(prefix + verb + "-count");
+      if (label) label.textContent = count ? `（${count}）` : "";
+    });
+  }
+
+  function stepTestId(item) {
+    return String(item?.test_id ?? "").trim() || String(item?.case_id ?? "").trim();
+  }
+
+  // Book IDs are part of the row identity: two books can use the same test
+  // ID. Never open another book's procedure if a reference was deleted.
+  function resolveStepRow(items, testId, rowUuid, bookId) {
+    const scoped = bookId != null && bookId !== "";
+    const pool = items.filter((item) => item && (!scoped || String(item.book_id) === String(bookId)));
+    if (rowUuid) {
+      const exact = pool.find((item) => String(item.uuid || "") === String(rowUuid));
+      if (exact || scoped) return exact;
+    }
+    const matches = pool.filter((item) => stepTestId(item) === testId);
+    // Legacy runs without stable row references may only fall back to an
+    // unambiguous match. Preserve ordinary matrix duplicate-ID behavior,
+    // but never guess a book row from its display ID.
+    if (matches.length > 1 && matches.some((item) => item.book_id != null)) return undefined;
+    return matches[0];
+  }
+
   /* Merge the execution ``status`` with the judge ``result`` (verdict) into one
      label. A finished-but-failing run carries status ``failed``; split a genuine
      test failure (verdict FAIL) from an execution/judge error (verdict ERROR),
@@ -184,7 +222,7 @@
 
     const check = unit ? '<td class="lm-col-check"><span class="muted" title="在作业详情中操作">—</span></td>'
       : `<td class="lm-col-check">`
-      + `<input type="checkbox" class="lm-task-sel" ${data}${o.selected ? " checked" : ""}></td>`;
+      + `<input type="checkbox" class="lm-task-sel" aria-label="选择运行 ${key}" ${data}${o.selected ? " checked" : ""}></td>`;
 
     const view = o.viewHref
       ? `<a class="btn small btn-icon lm-task-view" href="${esc(o.viewHref)}" ${data} title="查看">${ICO.view}</a>`
@@ -251,6 +289,6 @@
     canCancel, canRetest, canDownload, retestConfirmationBody,
     mergedVerdict, mergedBadge, fmtTime, fmtFinished,
     REVIEW_ZH, reviewBadge, reviewHref, reviewCell, reviewRank,
-    cmp, signature, rowHtml, ICO,
+    cmp, signature, rowHtml, ICO, paintBatchControls, stepTestId, resolveStepRow,
   };
 })(window);

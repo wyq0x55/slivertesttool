@@ -548,18 +548,25 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .toolbar .search{ flex:1 1 180px; max-width:420px; }
 .toolbar .search input{ width:100%; }
 
-/* Project task filters and batch actions each own a row. */
-#lm-tasks-actions{ flex-wrap:wrap; }
-#lm-tasks-actions .btn{ white-space:nowrap; }
-#lm-tasks-body .toolbar .search{ flex:1 1 200px; max-width:320px; min-width:0; }
-#lm-tasks-body .toolbar #lm-f-submitter{ max-width:150px; }
-#lm-f-seg{ flex-wrap:wrap; max-width:100%; gap:2px; }
-#lm-f-seg button{ white-space:nowrap; }
-.lm-task-batch{ display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap;
-  margin-bottom:12px; }
-.lm-task-batch > .muted{ font-size:var(--font-sm); white-space:nowrap; }
+/* Project commands, filters, and selection each have a separate scope.
+   All worklists use the same card header regardless of their execution engine. */
+.lm-tasks .head-actions, .lm-ut-tasks .head-actions{ flex-wrap:wrap; justify-content:flex-end; }
+.lm-worklist-filters .search{ flex:1 1 200px; max-width:320px; min-inline-size:0; }
+.lm-worklist-filters .selbox{ max-inline-size:min(100%, 16rem); }
+.lm-worklist-filters .segmented{ flex-wrap:wrap; max-inline-size:100%; gap:2px; }
+.lm-worklist-filters .segmented button{ white-space:nowrap; }
+.lm-worklist .lm-task-batch{ flex-wrap:wrap; gap:var(--space-2) var(--space-4); }
 .lm-task-batch .toolbar-batch{ flex-wrap:wrap; }
-.lm-task-batch .btn{ white-space:nowrap; }
+.lm-selection-copy{ display:grid; gap:var(--space-1); min-inline-size:0; color:var(--text-2); font-size:var(--font-sm); }
+.lm-selection-copy strong{ font-weight:600; font-variant-numeric:tabular-nums; }
+.lm-selection-copy span{ font-size:var(--font-xs); }
+.lm-selection-copy span:empty{ display:none; }
+.lm-worklist :is(.ut-check,.lm-col-check){ text-align:center; }
+.lm-worklist input[type=checkbox]{ accent-color:var(--brand); }
+.lm-worklist tbody tr:has(td:first-child input:checked){ background:var(--brand-soft); }
+@media (max-width:720px){
+  .lm-worklist .toolbar-batch{ margin-inline-start:0; }
+}
 
 /* ---- inline task detail view (replaces the old dialog) ---- */
 .task-detail{ width:100%; max-width:1160px; margin:0 auto; padding:40px 32px 64px; }
@@ -675,7 +682,14 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .lm-tasks-table .row-acts{ position:absolute; top:0; right:8px; height:100%;
   align-items:center; padding-left:36px; pointer-events:none;
   background:linear-gradient(to right, transparent, var(--surface-2) 36px); }
-.lm-tasks-table tbody tr:hover .row-acts{ pointer-events:auto; }
+.lm-tasks-table tbody tr:is(:hover,:focus-within) .row-acts{ pointer-events:auto; }
+/* Touch has no hover to reveal the overlay. Keep actions in their own cell,
+   inside the local scroller, so a tap cannot hit a hidden/overlaid button. */
+@media (hover:none){
+  .lm-tasks-table .lm-row-actions{ width:auto; }
+  .lm-tasks-table .row-acts{ position:static; height:auto; padding-inline:var(--space-2);
+    pointer-events:auto; background:none; }
+}
 
 .tabs{ display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:20px; }
 .tab{ border:none; background:transparent; color:var(--text-2); font:inherit; font-size:var(--font-base); font-weight:550;
@@ -731,7 +745,8 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .dt.dt--compact th.lm-sortable{ padding:0; }
 .dt.dt--compact .lm-sort-btn{ padding:var(--space-2) var(--space-3); }
 .dt.dt--compact tbody td{ padding:var(--space-2) var(--space-3); font-size:var(--font-sm); }
-.table-scroll{ max-inline-size:100%; overflow-x:auto; }
+/* Contain absolute row actions and visually hidden column headers in the local scrollport. */
+.table-scroll{ position:relative; max-inline-size:100%; overflow-x:auto; }
 .table-scroll:focus-visible{ outline:2px solid var(--brand); outline-offset:-2px; box-shadow:none; border-radius:0; }
 .col-actions{ width:1%; }
 .lm-col-check{ width:36px; }

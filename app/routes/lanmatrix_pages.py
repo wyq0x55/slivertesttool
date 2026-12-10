@@ -77,6 +77,8 @@ def _inject_project():
         for key, capability in (
             ("view", "project.view"), ("configure", "project.edit"),
             ("edit", "item.edit"), ("review", "item.review"),
+            ("audit", "audit.view"), ("trash", "trash.view"),
+            ("manage_fields", "field.manage"), ("manage_members", "project.members"),
         )
     }
     return {

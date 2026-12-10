@@ -1,0 +1,6 @@
+{# The controls differ by engine; their placement and accessible grouping do not. #}
+{% macro selection_bar(label) -%}
+<div class="tc-head lm-task-batch" role="group" aria-label="{{ label }}">
+  {{ caller() }}
+</div>
+{%- endmacro %}

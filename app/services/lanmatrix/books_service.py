@@ -12,12 +12,27 @@ from pathlib import Path
 from typing import Any, Optional
 
 from flask import current_app
+from sqlalchemy import tuple_
 
 from ...extensions import db
 from ...models import Project, ProjectModel, Task, TestBook, TestItemRow
 from ...services import project_model_service
 from . import audit, book_excel
 from .errors import ServiceError
+
+
+def attach_task_book_names(payload: list[dict]) -> None:
+    """Enrich already-authorized runs without looking up a book in another project."""
+    pairs = {(row["project_id"], row["book_id"]) for row in payload
+             if row.get("project_id") and row.get("book_id")}
+    if not pairs:
+        return
+    names = {(pid, bid): name for pid, bid, name in db.session.query(
+        TestBook.project_id, TestBook.id, TestBook.name).filter(
+            tuple_(TestBook.project_id, TestBook.id).in_(pairs))}
+    for row in payload:
+        if row.get("book_id"):
+            row["book_name"] = names.get((row.get("project_id"), row["book_id"]), "")
 
 
 def _clean_name(value: str) -> str:

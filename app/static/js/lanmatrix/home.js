@@ -348,15 +348,23 @@
   }
 
   function updateBatchBar() {
-    const n = selectedTasks().length;
+    const picked = selectedTasks();
+    const n = picked.length;
+    TR.paintBatchControls($, "lm-h-batch-", picked, (task) => canDeleteIn(task.project_id));
     const st = $("lm-h-batch-status");
-    if (st) st.textContent = n ? `已选 ${n} 个 Silver 运行` : "";
+    const summary = n ? `已选 ${n} 个 Silver 运行` : "未选择运行";
+    if (st && st.textContent !== summary) st.textContent = summary;
+    const hint = $("lm-h-batch-hint");
+    const text = n ? "按钮上的数量为符合该操作条件的 Silver 运行数。"
+      : "勾选第一列可批量操作 Silver 运行；单元测试请在项目任务页操作。";
+    if (hint && hint.textContent !== text) hint.textContent = text;
     const all = $("lm-h-check-all");
     if (all) {
       const total = taskRows.length;
       // Both properties every time: .checked does not clear a previously mixed
       // state, so a full selection after a partial one would keep painting the
       // indeterminate dash unless it is written explicitly.
+      all.disabled = !total;
       all.checked = total > 0 && n === total;
       all.indeterminate = n > 0 && n < total;
     }
@@ -364,7 +372,7 @@
     // the user may delete in — task.delete is project_admin only, and the
     // workspace mixes projects with different roles.
     const del = $("lm-h-batch-delete");
-    if (del) del.hidden = !selectedTasks().some((t) => canDeleteIn(t.project_id));
+    if (del) del.hidden = !picked.some((t) => canDeleteIn(t.project_id));
     const bar = document.querySelector("#lm-pane-tasks .toolbar-batch");
     if (bar) bar.hidden = taskRows.length === 0;
   }
@@ -468,7 +476,7 @@
     host.querySelectorAll(".lm-task-del").forEach((b) =>
       b.addEventListener("click", () => deleteOne(b.dataset.p, b.dataset.k)));
     host.querySelectorAll(".lm-task-steps").forEach((b) =>
-      b.addEventListener("click", () => openSteps(b.dataset.p, b.dataset.tid)));
+      b.addEventListener("click", () => openSteps(b.dataset.p, b.dataset.tid, b.dataset.rowUuid, b.dataset.bookId)));
     host.querySelectorAll(".lm-task-sel").forEach((cb) =>
       cb.addEventListener("change", () => {
         if (cb.checked) selected.add(cb.dataset.k); else selected.delete(cb.dataset.k);
@@ -634,14 +642,14 @@
     return acc;
   }
 
-  async function openSteps(projectId, testId) {
+  async function openSteps(projectId, testId, rowUuid, bookId) {
     if (!global.LMStepsEditor) { toast("步骤编辑器未加载", false); return; }
     const tid = String(testId == null ? "" : testId).trim();
     if (!tid) { toast("该任务缺少 test id", false); return; }
     try {
       const items = await fetchTestItems(projectId);
-      const row = items.find((it) => String(it.test_id == null ? "" : it.test_id).trim() === tid);
-      if (!row) { toast(`在测试表中未找到 test id「${tid}」对应的行`, false); return; }
+      const row = TR.resolveStepRow(items, tid, rowUuid, bookId);
+      if (!row) { toast(`未找到唯一匹配 test id「${tid}」的测试行，请在矩阵中核对。`, false); return; }
       LMStepsEditor.open(row, {
         fieldKey: "steps",
         testId: tid,
@@ -656,7 +664,7 @@
             try { return await fetchSheetItems(projectId, sheet); } catch (_e) { return []; }
           };
           const [lib, cst, io] = await Promise.all([grab("lib"), grab("const"), grab("io")]);
-          return { lib, const: cst, io };
+          return { lib, const: cst, io: row.book_id != null ? io.filter((it) => String(it.book_id) === String(row.book_id)) : io };
         },
       });
     } catch (ex) { toast(ex.message, false); }

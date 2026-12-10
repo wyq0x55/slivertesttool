@@ -196,21 +196,11 @@
 .ut-attempts tr.ut-att-run td{ background:var(--surface-2); color:var(--text-2); font-size:var(--font-sm); cursor:default; }
 .ut-attempts tr.ut-att-run .btn{ margin-left:6px; }
 .ut-attempts tr.ut-att-run td:first-child{ white-space:nowrap; }
-/* Keep row actions with the table, separate from project actions and filters. */
-.lm-ut-tasks .ut-bulk{ margin:0; gap:var(--space-2) var(--space-4); }
-.ut-selection-copy{ display:grid; gap:var(--space-1); min-width:0; color:var(--text-2); font-size:var(--font-sm); }
-#ut-selection-count{ font-weight:600; font-variant-numeric:tabular-nums; }
-#ut-selection-hint{ font-size:var(--font-xs); }
-#ut-selection-hint:empty{ display:none; }
-.lm-ut-tasks .head-actions{ justify-content:flex-end; }
-.lm-ut-tasks .head-actions, .lm-ut-tasks #ut-filter{ flex-wrap:wrap; max-inline-size:100%; }
-/* Contain the absolutely positioned accessible column label inside the scrollport. */
-.lm-ut-tasks .table-scroll{ position:relative; }
-.lm-ut-tasks .ut-check input{ accent-color:var(--brand); }
-#ut-rows tr:has([data-select-job]:checked){ background:var(--brand-soft); }
-@media (max-width:720px){
-  .lm-ut-tasks .ut-bulk .toolbar-batch{ margin-inline-start:0; }
-}
+/* Batch-wide actions apply to the selected batch, not checked job rows. */
+.lm-batch-scope{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2);
+  margin-bottom:var(--space-3); }
+.lm-batch-scope .mform-cap{ margin:0; }
+.lm-batch-scope:not(:has(> button:not([hidden]))){ display:none; }
 /* Selected batch summary under the job-list toolbar. */
 .ut-batch-info{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin:-4px 0 12px;
   font-size:var(--font-sm); color:var(--text-2); }

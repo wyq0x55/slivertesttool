@@ -101,6 +101,7 @@ function projectTasksHarness(tasks) {
     clearInterval() {},
     LMUrl: { all: () => ({}), get: () => "", onPop() {}, replace() {} },
     LMApi: {
+      projectTaskDownloadUrl: (pid, task) => `/download/${pid}/${task}`,
       async listProjectTasks() {
         return { tasks, total: tasks.length, models: [] };
       },
@@ -137,6 +138,7 @@ function homeHarness(tasks) {
     setInterval() { return 1; },
     clearInterval() {},
     LMApi: {
+      projectTaskDownloadUrl: (pid, task) => `/download/${pid}/${task}`,
       async meOverview() { return { kpi: {}, projects: [project] }; },
       async meTasks() { return { tasks, projects: [project], ut_jobs: [] }; },
     },
@@ -264,4 +266,29 @@ test("workspace list: empty, partial and full selection drive both states", asyn
   all.fire("change");
   assert.equal(all.checked, false);
   assert.equal(all.indeterminate, false);
+});
+test("both Silver worklists show counts only for eligible selected runs", async () => {
+  const data = [
+    { task_id: "T1", test_id: "C1", project_id: 9, status: "running" },
+    { task_id: "T2", test_id: "C2", project_id: 9, status: "passed", has_result: true },
+  ];
+  for (const [h, prefix, selectAll] of [
+    [projectTasksHarness(data), "lm-batch-", "lm-check-all"],
+    [homeHarness(data), "lm-h-batch-", "lm-h-check-all"],
+  ]) {
+    if (h.start) h.start();
+    await settle();
+    for (const verb of ["download", "cancel", "retest", "delete"]) {
+      assert.equal(h.get(prefix + verb).disabled, true);
+    }
+    const all = h.get(selectAll);
+    all.checked = true;
+    all.fire("change");
+    assert.match(h.get(prefix + "status").textContent, /已选 2/);
+    for (const verb of ["download", "cancel", "retest"]) {
+      assert.equal(h.get(prefix + verb).disabled, false);
+      assert.equal(h.get(prefix + verb + "-count").textContent, "（1）");
+    }
+    assert.equal(h.get(prefix + "delete").disabled, true);
+  }
 });

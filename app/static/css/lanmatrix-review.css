@@ -355,7 +355,7 @@
    -------------------------------------------------------------------------- */
 .lm-dash-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 14px;
   margin-top: 16px;
 }
@@ -367,6 +367,7 @@
 /* Title and caption on one baseline, caption pushed right. */
 .lm-chart-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
@@ -374,6 +375,7 @@
 }
 .lm-chart-head .muted { font-size: var(--font-xs); color: var(--text-3); }
 .lm-chart-card {
+  min-inline-size: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);

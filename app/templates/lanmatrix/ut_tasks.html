@@ -1,4 +1,5 @@
 {% extends "lanmatrix/base_lm.html" %}
+{% from "lanmatrix/_worklist.html" import selection_bar %}
 {% from "lanmatrix/_crumb.html" import project_crumb %}
 {% from "lanmatrix/_ut_filters.html" import ut_filters %}
 {% block styles %}<link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-ut.css') }}">{% endblock %}
@@ -13,7 +14,7 @@
         返回我的工作台
       </a>
       <h1 id="lm-ut-tasks-title">任务/运行</h1>
-    <p>单元测试作业：生成、Clang/LLVM 执行与覆盖率校验、模型补例，最终停在人工审核</p>
+      <p>单元测试作业：生成、Clang/LLVM 执行与覆盖率校验、模型补例，最终停在人工审核</p>
     </div>
     <div class="head-actions">
       {# The hand-off after approval: each function's approved CSV plus a
@@ -38,12 +39,22 @@
   </div>
   <p id="ut-status" role="status" aria-live="polite"></p>
 
-  <div class="toolbar">
+  <div class="toolbar lm-worklist-filters" role="group" aria-label="筛选作业">
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
       <input type="search" id="ut-q" placeholder="搜索函数 / 源文件…" aria-label="搜索函数 / 源文件…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
     </div>
     <select id="ut-batch" class="selbox" title="按批次筛选" aria-label="按批次筛选"><option value="">全部批次</option></select>
+    {{ ut_filters(show_rejected=true) }}
+    {# Older jobs of a function queued again: kept as history, hidden from the
+       working list by default so every row shown is current work. #}
+    <label class="ut-old-toggle" id="ut-old-wrap" hidden>
+      <input type="checkbox" id="ut-show-old"> 显示已被取代的 <span id="ut-old-n"></span> 个
+    </label>
+  </div>
+  <div class="ut-batch-info" id="ut-batch-info" hidden></div>
+  <div class="lm-batch-scope" role="group" aria-label="当前批次操作">
+    <span class="mform-cap">当前批次</span>
     <button class="btn" id="ut-batch-stub-export" type="button" hidden>导出批次 STUB</button>
     <button class="btn" id="ut-batch-derive" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/></svg>
@@ -53,14 +64,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
       停止批次
     </button>
-    {{ ut_filters(show_rejected=true) }}
-    {# Older jobs of a function queued again: kept as history, hidden from the
-       working list by default so every row shown is current work. #}
-    <label class="ut-old-toggle" id="ut-old-wrap" hidden>
-      <input type="checkbox" id="ut-show-old"> 显示已被取代的 <span id="ut-old-n"></span> 个
-    </label>
   </div>
-  <div class="ut-batch-info" id="ut-batch-info" hidden></div>
   <div class="ut-compare" id="ut-compare" hidden>
     <table>
       <caption>与源批次的对照（只读，不改变任何批次）</caption>
@@ -71,9 +75,9 @@
     </table>
   </div>
 
-  <div class="tablecard">
-    <div class="tc-head lm-task-batch ut-bulk" role="group" aria-label="所选作业的批量操作">
-      <div class="ut-selection-copy" role="status">
+  <div class="tablecard lm-worklist">
+    {% call selection_bar("所选作业的批量操作") %}
+      <div class="lm-selection-copy" role="status">
         <strong id="ut-selection-count">未选择作业</strong>
         <span id="ut-selection-hint">勾选第一列后可批量操作</span>
       </div>
@@ -85,7 +89,7 @@
           <span id="ut-requeue-label">重新入队</span>
         </button>
       </div>
-    </div>
+    {% endcall %}
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-tasks-title">
       <table class="dt ut-table lm-tasks-table">
         <caption class="lm-sr-only">单元测试作业列表</caption>

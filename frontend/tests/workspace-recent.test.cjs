@@ -26,6 +26,7 @@ test("a poll racing a filter request resets the shared pager for the new filter"
     task_id: `T${i}`, status, project_id: 2, created_at: "2026-10-19T00:00:00Z",
   }));
   const sharedRow = {
+    paintBatchControls() {},
     FINAL: ["passed", "failed", "cancelled"],
     cmp: (a, b, key) => String(a[key]).localeCompare(String(b[key])),
     signature: (row) => row.status,

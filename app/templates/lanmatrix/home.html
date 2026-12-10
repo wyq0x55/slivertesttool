@@ -1,4 +1,5 @@
 {% extends "lanmatrix/base_lm.html" %}
+{% from "lanmatrix/_worklist.html" import selection_bar %}
 {% block title %}工作台{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-ut.css') }}">{% endblock %}
 {% block crumb %}<b>工作台</b>{% endblock %}
@@ -104,7 +105,7 @@
       <span class="muted" id="lm-home-count"></span>
     </div>
 
-    <div class="toolbar">
+    <div class="toolbar lm-worklist-filters" role="group" aria-label="筛选最近任务">
       <div class="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
         <input type="search" id="lm-h-text" placeholder="搜索任务 / test id / 函数…" aria-label="搜索任务 / test id / 函数…" autocomplete="off">
@@ -123,36 +124,37 @@
       <label class="lm-check-inline">
         <input type="checkbox" id="lm-h-mine"> 只看我提交的
       </label>
-      <span class="grow"></span>
-      {# Same batch verbs as the project task list. The selection spans projects,
-         so every one of these fans out per project_id and reports how many rows
-         actually succeeded -- see home.js. #}
-      <div class="toolbar-batch">
-        <span id="lm-h-batch-status" class="muted text-small"></span>
-        <button class="btn ghost small" id="lm-h-batch-download" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-          下载所选
-        </button>
-        <button class="btn ghost small" id="lm-h-batch-cancel" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-          取消运行
-        </button>
-        <button class="btn ghost small" id="lm-h-batch-retest" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-          重新测试
-        </button>
-        <button class="btn small danger" id="lm-h-batch-delete" type="button" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
-          删除所选
-        </button>
-      </div>
     </div>
 
     {# Columns mirror the project task list (project_tasks.html) one for one,
        plus a leading 项目 column: the workspace spans projects, so a task id
        alone does not say where the row lives. Rows are rendered by the shared
        LMTaskRow module, so both pages stay in step. #}
-    <div class="tablecard" id="lm-h-runs-card">
+    <div class="tablecard lm-worklist" id="lm-h-runs-card">
+      {% call selection_bar("所选运行的批量操作") %}
+      <div class="lm-selection-copy" role="status">
+        <strong id="lm-h-batch-status">未选择运行</strong>
+        <span id="lm-h-batch-hint">勾选第一列可批量操作 Silver 运行；单元测试请在项目任务页操作。</span>
+      </div>
+      <div class="toolbar-batch">
+        <button class="btn small" id="lm-h-batch-download" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          <span>下载所选<span id="lm-h-batch-download-count"></span></span>
+        </button>
+        <button class="btn small" id="lm-h-batch-cancel" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          <span>取消运行<span id="lm-h-batch-cancel-count"></span></span>
+        </button>
+        <button class="btn small" id="lm-h-batch-retest" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span>重新测试<span id="lm-h-batch-retest-count"></span></span>
+        </button>
+        <button class="btn small danger" id="lm-h-batch-delete" type="button" disabled hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+          <span>删除所选<span id="lm-h-batch-delete-count"></span></span>
+        </button>
+      </div>
+      {% endcall %}
       <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-h-recent-title">
         <table class="dt lm-tasks-table">
           <caption class="lm-sr-only">最近任务列表</caption>

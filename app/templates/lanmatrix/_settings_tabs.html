@@ -36,10 +36,12 @@
 {% endif %}
 {% endif %}
 {% set items = head + [
-  ("members", "成员管理", "/lanmatrix/projects/%d/members" % project_id),
-  ("audit",   "审计日志", "/lanmatrix/projects/%d/audit"   % project_id)
+  ("members", "成员管理", "/lanmatrix/projects/%d/members" % project_id)
 ] %}
-{% if not is_ut %}
+{% if project_capabilities.audit %}
+{% set items = items + [("audit", "审计日志", "/lanmatrix/projects/%d/audit" % project_id)] %}
+{% endif %}
+{% if not is_ut and project_capabilities.trash %}
 {% set items = items + [("trash", "回收站", "/lanmatrix/projects/%d/trash" % project_id)] %}
 {% endif %}
 <nav class="tabs lm-settings-tabs" aria-label="项目设置">

@@ -274,7 +274,7 @@ function makeField(id, name, order, overrides) {
   }, overrides || {});
 }
 
-async function open(fields) {
+async function open(fields, canManage = true) {
   const doc = new ShimDocument();
   const add = (tag, id, props) => {
     const node = new ShimElement(tag, doc);
@@ -284,6 +284,7 @@ async function open(fields) {
 
   const page = add("div", "", { className: "lm-fields" });
   page.dataset.projectId = "7";
+  page.dataset.manageFields = canManage ? "1" : "0";
   add("div", "lm-toast");
   add("tbody", "lm-fields-rows");
   const status = add("span", "lm-fields-status");
@@ -512,4 +513,15 @@ test("fields: repeated keys queue behind the in-flight commit", async () => {
     [1, 2],
   );
   assert.match(fx.status.textContent, /第 3 位/);
+});
+
+test("readers see the same ordered data without destructive or reorder controls", async () => {
+  const fx = await open([makeField(1, "A", 0), makeField(2, "B", 1)], false);
+  assert.deepEqual(fx.ids(), [1, 2]);
+  assert.equal(fx.gripOf(1), null);
+  for (const row of fx.rowList()) {
+    assert.equal(row.children.length, 7);
+    assert.equal(row.querySelector("button"), null);
+  }
+  assert.deepEqual(fx.api.patches, []);
 });

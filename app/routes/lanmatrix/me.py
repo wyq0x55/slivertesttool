@@ -18,7 +18,7 @@ from flask import Blueprint, g, request
 from ...extensions import db
 from ...models import LMUser, ProjectMember, Task, TaskStatus
 from ...services import task_service
-from ...services.lanmatrix import (exemption_service, notification_service,
+from ...services.lanmatrix import (books_service, exemption_service, notification_service,
                                    permissions, review_service, service)
 from ...services.ut_pipeline import workspace as ut_workspace
 from ._base import arg_int, err, ok, login_required, password_session_required, register_common
@@ -283,6 +283,7 @@ def me_tasks():
                 entry["reviewer_name"] = user.display_name or user.username or ""
     tasks = review_service.attach_reviews(rows, [t.to_dict() for t in rows],
                                           reviews)
+    books_service.attach_task_book_names(tasks)
     ut_pids = [pid for pid in pids if by_id[pid].project_type == "unit_test"]
     ut_jobs, ut_truncated = ut_workspace.jobs_for(
         g.user, ut_pids, status=status, text=text, limit=limit,

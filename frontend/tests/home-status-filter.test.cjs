@@ -130,7 +130,7 @@ function workspace(search = "") {
   const window = {
     document, location, URLSearchParams,
     addEventListener: browser.addEventListener.bind(browser),
-    LMTaskRow: { FINAL: ["passed"], rowHtml: () => "", cmp: () => 0 },
+    LMTaskRow: { paintBatchControls() {}, FINAL: ["passed"], rowHtml: () => "", cmp: () => 0 },
     LMPill: { TASK_ZH: {}, PROJECT_ZH: {}, html: () => "" },
     LMApi: {
       meOverview: async () => ({ projects: [{ id: 1, code: "P1" }] }),

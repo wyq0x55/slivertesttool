@@ -7,6 +7,7 @@
   "use strict";
   const page = document.querySelector(".lm-fields") || document.querySelector("[data-project-id]");
   const pid = Number(page.dataset.projectId);
+  const canManage = page.dataset.manageFields === "1";
   const rows = document.getElementById("lm-fields-rows");
   const dialog = document.getElementById("lm-field-dialog");
   let editingId = null; // null => create mode
@@ -33,7 +34,7 @@
     return node;
   }
   function emptyRow(text) {
-    return el("tr", null, [el("td", { colSpan: 9, className: "muted", text: text })]);
+    return el("tr", null, [el("td", { colSpan: canManage ? 9 : 7, className: "muted", text: text })]);
   }
   // The reorder grip is a real button: it is reachable with Tab, and its
   // accessible name states both the action and the keys that perform it. The
@@ -92,7 +93,7 @@
           className: f.is_active ? null : "row-off",
           dataset: { id: String(f.id) },
         }, [
-          el("td", null, [gripButton(f)]),
+          ...(canManage ? [el("td", null, [gripButton(f)])] : []),
           el("td", null, [el("span", { className: "tag", text: f.sheet || "test" })]),
           el("td", null, [el("code", { text: f.field_key == null ? "" : String(f.field_key) })]),
           el("td", { text: f.display_name == null ? "" : String(f.display_name) }),
@@ -104,15 +105,15 @@
             style: "max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",
             text: (f.options || []).join(", ") || f.help_text || "",
           }),
-          el("td", null, [el("div", { className: "row-acts" }, [
+          ...(canManage ? [el("td", null, [el("div", { className: "row-acts" }, [
             el("button", { type: "button", className: "btn small lm-edit", text: "编辑" }),
             el("button", { type: "button", className: "btn small lm-toggle", dataset: { active: String(f.is_active) }, text: f.is_active ? "停用" : "启用" }),
             el("button", { type: "button", className: "btn small danger lm-del", text: "删除" }),
-          ])]),
+          ])])] : []),
         ]);
       });
-      rows.replaceChildren(...(trs.length ? trs : [emptyRow("暂无字段，点击右上角新增")]));
-      wire(data.fields);
+      rows.replaceChildren(...(trs.length ? trs : [emptyRow(canManage ? "暂无字段，点击右上角新增" : "暂无字段")]));
+      if (canManage) wire(data.fields);
     } catch (ex) {
       if (ex.status === 401) { window.location = LM.urls.login; return; }
       rows.replaceChildren(emptyRow(ex.message == null ? "" : String(ex.message)));
@@ -362,6 +363,8 @@
       });
     });
   }
+
+  if (!canManage) { load(); return; }
 
   $("lm-add-field").addEventListener("click", () => {
     resetDialog("create", null);

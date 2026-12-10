@@ -75,7 +75,7 @@
           <span>项目</span>
         </a>
         {% if project_id is defined and project_id %}
-        {# Both project types share the navigation; the main view differs. #}
+        {# All three project types share the rail; the main view differs. #}
         {% set is_ut = project is defined and project and project.project_type == 'unit_test' %}
         <div class="nav-cap">当前项目</div>
         <a href="/lanmatrix/projects/{{ project_id }}/dashboard">
@@ -88,7 +88,7 @@
           <span>实施一览</span>
         </a>
         {% else %}
-        <a href="/lanmatrix/projects/{{ project_id }}">
+        <a href="/lanmatrix/projects/{{ project_id }}" data-nav-prefix="/lanmatrix/projects/{{ project_id }}/ai">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>
           <span>测试矩阵</span>
         </a>
@@ -103,6 +103,8 @@
 /lanmatrix/projects/{{ project_id }}/settings/books
 /lanmatrix/projects/{{ project_id }}/fields
 /lanmatrix/projects/{{ project_id }}/models
+/lanmatrix/projects/{{ project_id }}/models/upload
+/lanmatrix/projects/{{ project_id }}/exec
 /lanmatrix/projects/{{ project_id }}/members
 /lanmatrix/projects/{{ project_id }}/audit
 /lanmatrix/projects/{{ project_id }}/trash">

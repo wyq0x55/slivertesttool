@@ -26,7 +26,7 @@ from ...services import (
 )
 from ...services.upload_service import UploadError
 from ...services.lanmatrix import (
-    dbadmin, excel_service, permissions, review_service, service, settings,
+    books_service, dbadmin, excel_service, permissions, review_service, service, settings,
 )
 from ...services.lanmatrix.service import ServiceError
 from ._base import (
@@ -180,24 +180,6 @@ def _task_reviews(tasks) -> dict:
     return reviews
 
 
-def _attach_book_names(project_id: int, tasks: list, payload: list) -> list:
-    book_ids = {t.book_id for t in tasks if getattr(t, "book_id", None)}
-    if not book_ids:
-        return payload
-    from ...models import TestBook
-    names = {
-        row.id: row.name
-        for row in TestBook.query.filter(
-            TestBook.project_id == project_id,
-            TestBook.id.in_(book_ids),
-        ).all()
-    }
-    for task, data in zip(tasks, payload):
-        if task.book_id:
-            data["book_name"] = names.get(task.book_id, "")
-    return payload
-
-
 def _attach_case_purpose(project_id: int, task: Task, data: dict) -> dict:
     """Attach the matrix row's ``purpose`` to a task detail payload.
 
@@ -255,7 +237,7 @@ def list_project_tasks(project_id):
     # a rejection used to be invisible outside the reviewer's own queue.
     payload = review_service.attach_reviews(
         tasks, [t.to_dict() for t in tasks], _task_reviews(tasks))
-    _attach_book_names(project_id, tasks, payload)
+    books_service.attach_task_book_names(payload)
     return ok({"tasks": payload,
                "total": total,
                "limit": limit,
@@ -849,7 +831,7 @@ def project_latest_tasks(project_id):
     _project_and_role(project_id, "task.view")
     tasks = task_service.latest_per_test(project_id)
     payload = [task.to_dict() for task in tasks]
-    _attach_book_names(project_id, tasks, payload)
+    books_service.attach_task_book_names(payload)
     return ok({"tasks": payload, "total": len(tasks)})
 
 @bp.get("/projects/<int:project_id>/tasks/<task_key>")
@@ -857,7 +839,7 @@ def project_latest_tasks(project_id):
 def project_task_status(project_id, task_key):
     _, task = _require_task(project_id, task_key, "task.view")
     data = task.to_dict()
-    _attach_book_names(project_id, [task], [data])
+    books_service.attach_task_book_names([data])
     return ok({"task": data})
 
 @bp.get("/projects/<int:project_id>/tasks/<task_key>/detail")
@@ -870,7 +852,7 @@ def project_task_detail(project_id, task_key):
     # The detail panel is where the task key now lives (the list dropped its
     # column), so it is also where the sign-off has to be readable in full.
     review_service.attach_reviews([task], [data], _task_reviews([task]))
-    _attach_book_names(project_id, [task], [data])
+    books_service.attach_task_book_names([data])
     _attach_case_purpose(project_id, task, data)
     return ok({"task": data})
 
