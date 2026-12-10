@@ -522,6 +522,17 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-filters input[type="number"] { width: 100px; }
 .lm-filters input[type="date"] { width: 140px; }
 .lm-filters select { max-width: 140px; }
+#lm-model-upload-form summary { cursor: pointer; overflow-wrap: anywhere; }
+#lm-rtc-fields { padding: 0; margin: 0; border: 0; min-inline-size: 0; }
+#lm-rtc-status:not(:empty) { padding: 4px 12px; }
+.lm-rtc-group { padding-block: 8px; border-top: 1px solid var(--border); }
+.lm-rtc-group > summary { cursor: pointer; overflow-wrap: anywhere; }
+.lm-rtc-group[open] > summary { margin-block-end: 8px; }
+.lm-audit-extra { min-width: 0; max-width: 100%; align-self: flex-end; }
+.lm-audit-extra summary, .lm-audit td > details > summary {
+  cursor: pointer; padding-block: 4px; overflow-wrap: anywhere;
+}
+.lm-audit-extra[open] .row { margin-block-start: 6px; }
 /* Label-above-control grouping used by the audit filter bar. */
 .lm-filter { display: flex; flex-direction: column; gap: 3px; }
 .lm-filter > label { font-size: var(--font-xs); color: var(--text-3); }

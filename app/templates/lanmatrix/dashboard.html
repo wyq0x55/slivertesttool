@@ -115,7 +115,9 @@
       <h2 id="lm-ut-repair-title">模型修订效果</h2>
       <span class="muted">每轮调用模型的结果；"有效"指产出了进入 Clang/LLVM 执行的候选</span>
     </div>
-    <div class="ut-repair-sum" id="ut-repair-sum"></div>
+    <p class="ut-repair-sum" id="ut-repair-sum" role="status">正在读取修订统计…</p>
+    <details id="ut-repair-detail" hidden>
+      <summary>按模型查看轮次、耗时和用量</summary>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-repair-title">
       <table class="dt ut-table ut-repair-table">
         <caption class="lm-sr-only">模型修订效果</caption>
@@ -123,6 +125,7 @@
           <th scope="col">其他未产出</th><th scope="col">输入 token/轮</th><th scope="col">缓存命中</th><th scope="col">平均耗时</th></tr></thead>          <tbody id="ut-repair-rows"><tr><td colspan="9" class="muted">加载中…</td></tr></tbody>
       </table>
     </div>
+    </details>
   </div>
   {% endif %}
 

@@ -11,7 +11,7 @@
 
    The heading order is h1 (page) then h2 per section: every control here is a
    peer of the others, and a h3 would imply nesting that does not exist. #}
-<div class="content lm-exec-config" data-project-id="{{ project_id }}">
+<div class="content lm-exec-config" data-project-id="{{ project_id }}" data-configurable="{{ 1 if project_capabilities.configure else 0 }}">
   {{ settings_tabs(project_id, "exec") }}
   <div class="page-head">
     <div class="ttl">
@@ -26,7 +26,7 @@
   </div>
   <div class="lm-card" aria-labelledby="lm-exec-clean-room-title">
     <label class="lm-check-inline" for="lm-clean-room-toggle">
-      <input type="checkbox" id="lm-clean-room-toggle" aria-describedby="lm-clean-room-help">
+      <input type="checkbox" id="lm-clean-room-toggle" aria-describedby="lm-clean-room-help" disabled{% if project.default_clean_room %} checked{% endif %}>
       车规洁净室
     </label>
     <p class="lm-muted" id="lm-clean-room-help">
@@ -44,8 +44,14 @@
       项目默认的观测信号白名单（<code>default_signal_list</code>），每次生成测试模板时作为可选信号的来源。
       留空表示不限。
     </p>
+    {% if project_capabilities.configure %}
     <button class="btn btn-sm" id="lm-signal-list-btn" type="button"
-      title="配置项目默认观测信号集 (default_signal_list)">默认信号集</button>
+      title="配置项目默认观测信号集 (default_signal_list)">编辑默认信号集</button>
+    {% elif project.default_signal_list %}
+    <details><summary>查看已配置的默认信号集（只读）</summary><pre>{{ project.default_signal_list }}</pre></details>
+    {% else %}
+    <p class="muted">当前不限信号。仅项目管理员可修改执行默认值。</p>
+    {% endif %}
   </div>
 
   <div class="lm-sec-head">
@@ -56,6 +62,7 @@
       指定已保存的测试行，生成手顺草稿供人工审核。矩阵编辑页没有网格选择时，在这里直接填写行 ID；
       服务器读取真实行内容及版本，权限与草稿审核流程不变。
     </p>
+    {% if project_capabilities.edit and project.is_editable %}
     <div class="lm-exec-fields">
       <label class="lm-exec-field" for="lm-ai-row-ids">
         <span class="lm-exec-field-label">已保存测试行 ID</span>
@@ -74,6 +81,10 @@
       <a class="btn" id="lm-ai-draft-link" hidden>查看草稿</a>
     </div>
     <p class="lm-muted" id="lm-ai-status" role="status" aria-live="polite"></p>
+    {% else %}
+    <p class="muted">{{ "项目已锁定，不能生成新草稿。" if not project.is_editable else "当前角色不能生成草稿。" }}
+      <a href="{{ url_for('lanmatrix_pages.ai_drafts', project_id=project_id) }}">查看已有草稿</a></p>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

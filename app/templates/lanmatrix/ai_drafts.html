@@ -21,6 +21,7 @@
     </div>
   </div>
 
+  <p id="lm-ai-access-note" class="muted" role="status" hidden></p>
   <div id="lm-ai-gen-panel" class="addbar" hidden>
     <div class="mforms">
       <div class="mform-cap">生成草稿</div>
@@ -63,12 +64,16 @@
         <label class="uplbl">归档任务标识 <input id="lm-ai-gen-task-key" class="inbox" placeholder="task_key"></label>
         <p class="muted">服务器读取该任务的归档证据。直接粘贴日志的旧入口不支持；仅生成分析草稿。</p>
       </div>
-      <details data-ai-scenarios="procedure sbs lib">
-        <summary id="lm-ai-gen-payload-name">高级：提交源码摘录 JSON（SBS 必填）</summary>
-        <p class="muted">仅接受 source_files；无需转录观点、版本、信号或项目上下文。</p>
-        <textarea id="lm-ai-gen-payload" class="term" rows="6" aria-labelledby="lm-ai-gen-payload-name"
-          placeholder='{"source_files": {"engine.c": "源码摘录…"}}'></textarea>
-      </details>
+      <div data-ai-scenarios="procedure sbs lib">
+        <button type="button" class="btn small" id="lm-ai-source-toggle" aria-expanded="false"
+          aria-controls="lm-ai-source-fields">附加源码摘录（可选）</button>
+        <div id="lm-ai-source-fields" hidden>
+          <label for="lm-ai-gen-payload" id="lm-ai-gen-payload-name">源码摘录 JSON</label>
+          <p id="lm-ai-source-help" class="muted">使用 source_files 提供文件名和源码摘录；项目上下文由服务器组装。</p>
+          <textarea id="lm-ai-gen-payload" class="term" rows="6" aria-labelledby="lm-ai-gen-payload-name" aria-describedby="lm-ai-source-help"
+            placeholder='{"source_files": {"engine.c": "源码摘录…"}}'></textarea>
+        </div>
+      </div>
       <div class="row mt-3">
         <button class="btn primary" id="lm-ai-gen-submit" type="button" disabled>提交生成</button>
         <span id="lm-ai-gen-status" class="muted" role="status" aria-live="polite"></span>
@@ -84,8 +89,8 @@
      matters for cold-start projects or supplier code without comments, so it
      lives collapsed; bulk text keeps this a single round-trip. #}
   <details id="lm-ai-signals" class="panel mt-4">
-    <summary id="lm-ai-signals-text-name">项目信号字典（可选 · 人工维护 · 最高优先级）</summary>
-    <p class="muted lm-ai-signals-hint">每行一条：<code>表示名, 路径, 类型(可选)</code>。留空 = 完全自动组装（clang 注释 / SBS / 历史）。此处条目覆盖一切自动来源。</p>
+    <summary id="lm-ai-signals-text-name">项目信号字典<span id="lm-ai-signals-count" class="muted text-small"></span></summary>
+    <p class="muted lm-ai-signals-hint">可选，已保存条目优先于自动来源。每行一条：<code>表示名, 路径, 类型(可选)</code>。留空 = 完全自动组装（clang 注释 / SBS / 历史）。此处条目覆盖一切自动来源。</p>
     <textarea id="lm-ai-signals-text" class="term" rows="6" aria-labelledby="lm-ai-signals-text-name"
       placeholder="車速センサ値, engine.veh_speed, uint16_t&#10;警告フラグ, warn_flag"></textarea>
     <div class="row mt-2">
@@ -96,12 +101,10 @@
 
   {# Token usage, aggregated from each draft's meta.usage. Sits above the list
      because cost is the first question every admin asks about AI features. #}
-  <div class="panel mt-4" id="lm-ai-usage" hidden>
-    <div class="panel-bar">
-      <h4>用量统计 <span class="submuted" id="lm-ai-usage-range"></span></h4>
-    </div>
+  <details class="panel mt-4" id="lm-ai-usage" hidden>
+    <summary>用量统计 <span class="submuted" id="lm-ai-usage-range"></span></summary>
     <div id="lm-ai-usage-body" class="muted">加载中…</div>
-  </div>
+  </details>
 
   <div class="toolbar mt-4">
     <select id="lm-ai-f-scenario" class="selbox" title="按场景筛选" aria-label="按场景筛选">
@@ -147,7 +150,7 @@
   <div class="state mt-4" id="lm-ai-empty" hidden>
     <span class="glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10l-5 3.6 1.7 6L12 16l-4.7 3.6L9 13.6 4 10l6.1-1.2z"/></svg></span>
     <h3>没有符合条件的草稿</h3>
-    <p>调整筛选条件，或点击「生成草稿」创建一个。</p>
+    <p>调整筛选条件，或稍后再来查看。</p>
   </div>
 </div>
 
@@ -175,7 +178,7 @@
   </div>
 
   <p id="lm-ai-d-action-status" class="muted" role="status" aria-live="polite"></p>
-  <p class="muted">取消需等待正在进行的请求完成。重试保留原来源快照；来源已变更时请从矩阵重新生成。通过草稿后，执行仍需另行确认。</p>
+  <p class="muted" id="lm-ai-d-guidance"></p>
 
   {# Partial approval: which batch entries land. Only rendered for procedure
      drafts with a procedures[] output; single-output drafts approve whole. #}
@@ -201,18 +204,20 @@
         <dt>落库结果</dt><dd id="lm-ai-d-applied"></dd>
         <dt>错误</dt><dd id="lm-ai-d-error"></dd>
       </dl>
-      <h4 class="mt-4">逐轮校验日志 <span class="submuted">· 机器校验记录</span></h4>
-      <pre id="lm-ai-d-log" class="term lm-ai-log"></pre>
+      <details id="lm-ai-log-details" class="mt-4">
+        <summary id="lm-ai-log-title">逐轮校验日志</summary>
+        <pre id="lm-ai-d-log" class="term lm-ai-log" tabindex="0" role="region" aria-labelledby="lm-ai-log-title"></pre>
+      </details>
     </div>
     <div class="panel">
       <div class="panel-bar">
         <h4>生成输出 <span class="submuted">· 审核内容</span></h4>
       </div>
       <pre id="lm-ai-d-output" class="term"></pre>
-      <div class="panel-bar mt-2">
-        <h4>生成输入 <span class="submuted">· 当时的上下文</span></h4>
-      </div>
-      <pre id="lm-ai-d-input" class="term"></pre>
+      <details id="lm-ai-input-details" class="mt-2">
+        <summary id="lm-ai-input-title">生成输入与来源快照</summary>
+        <pre id="lm-ai-d-input" class="term" tabindex="0" role="region" aria-labelledby="lm-ai-input-title"></pre>
+      </details>
     </div>
   </div>
 </section>

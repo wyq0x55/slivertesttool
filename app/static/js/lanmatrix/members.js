@@ -89,7 +89,7 @@
     if (!members.length) {
       rowsEl.replaceChildren(el("div", { className: "state", style: "grid-column:1/-1" }, [
         el("h3", { text: "暂无成员" }),
-        el("p", { text: "添加成员以协作该项目。" }),
+        el("p", { text: canManage ? "添加成员以协作该项目。" : "当前项目没有可显示的成员。" }),
       ]));
       return;
     }
@@ -100,6 +100,7 @@
       if (canManage) {
         const sel = el("select", {
           className: "roleselect lm-role-sel",
+          ariaLabel: (m.display_name || m.username) + " 的成员角色",
           dataset: { id: String(m.id) },
         }, roleOptions(m.role));
         sel.addEventListener("change", () => changeRole(Number(sel.dataset.id), sel.value));
@@ -107,7 +108,7 @@
           type: "button",
           className: "btn btn-sm btn-danger lm-mem-del",
           dataset: { id: String(m.id) },
-          text: "移除",
+          text: "移除", ariaLabel: "移除成员 " + (m.display_name || m.username),
         });
         delBtn.addEventListener("click", () => removeMember(Number(delBtn.dataset.id)));
         footChildren.push(sel, delBtn);
@@ -134,24 +135,12 @@
     try {
       const data = await LMApi.listMembers(pid);
       if (Array.isArray(data.roles) && data.roles.length) roles = data.roles;
-      // System admins can always manage members — reveal the button up front so
-      // it never depends on the candidate probe's timing.
-      if (window.LM && LM.user && LM.user.is_system_admin && toggleBtn) {
-        canManage = true; toggleBtn.hidden = false;
-      }
+      // Page capabilities and the write endpoint share the same server policy.
+      // Fetch candidates only after an authorized person opens the add form.
+      canManage = !!(window.LM && LM.projectCapabilities && LM.projectCapabilities.manage_members);
+      if (toggleBtn) toggleBtn.hidden = !canManage;
       renderMembers(data.members || []);
-      // Probe write permission by asking for candidates; 403 -> read-only.
-      try {
-        await LMApi.memberCandidates(pid, "");
-        canManage = true;
-        if (toggleBtn) toggleBtn.hidden = false;
-        renderMembers(data.members || []);
-        // Pre-fetch the candidate list so it is ready the moment the admin
-        // opens the "添加成员" panel (which stays hidden until then).
-        runSearch();
-      } catch (ex) {
-        canManage = false;
-      }
+      if (canManage && !addBox.hidden) runSearch();
     } catch (ex) {
       if (ex.status === 401) { window.location = LM.urls.login; return; }
       rowsEl.replaceChildren(el("div", { className: "state err" }, [
@@ -181,7 +170,7 @@
       }
       const items = list.map((u, i) => {
         const label = `${u.username || ""}${u.display_name ? " · " + u.display_name : ""}`;
-        const chip = el("span", { className: "cand lm-cand", dataset: { uid: String(u.id) } }, [
+        const chip = el("button", { type: "button", className: "cand lm-cand", ariaLabel: "添加成员 " + label, dataset: { uid: String(u.id) } }, [
           avatar(u.display_name || u.username, i + 8, "width:22px;height:22px;font-size:9px;flex:0 0 22px"),
           document.createTextNode(label),
           plusIcon(),
@@ -233,6 +222,7 @@
     toggleBtn.addEventListener("click", () => {
       const open = addBox.hidden;
       addBox.hidden = !open;
+      toggleBtn.setAttribute("aria-expanded", String(open));
       if (open) { searchEl.focus(); runSearch(); }
     });
   }

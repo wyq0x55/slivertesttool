@@ -135,8 +135,11 @@
           <span class="muted text-small">保存后无需重启即对 Web 与 Worker 生效</span>
           <div class="spacer"></div>
           <button class="btn small" id="lm-rtc-reset" title="放弃未保存的修改">还原</button>
-          <button class="btn small primary" id="lm-rtc-save">保存</button>
+          <button class="btn small primary" id="lm-rtc-save" disabled>保存</button>
         </div>
+        <p id="lm-rtc-status" class="muted text-small" role="status"></p>
+        <fieldset id="lm-rtc-fields" disabled>
+          <legend class="lm-sr-only">授权与运行时参数</legend>
         <div class="ctrl-row">
           <div class="cl">
             <b id="lm-license-count-label">并发上限</b>
@@ -145,13 +148,14 @@
           <div class="cr">
             <div class="stepper">
               <button type="button" id="lm-lic-dec" aria-label="减少">−</button>
-              <input type="number" id="lm-license-count" min="1" value="1"
+              <input type="number" id="lm-license-count" min="1" value="1" required
                 aria-labelledby="lm-license-count-label" aria-describedby="lm-license-count-hint">
               <button type="button" id="lm-lic-inc" aria-label="增加">+</button>
             </div>
           </div>
         </div>
         <div id="lm-rtc-rows"><div class="muted lm-rtc-loading">加载中…</div></div>
+        </fieldset>
       </div>
     </div>
   </section>

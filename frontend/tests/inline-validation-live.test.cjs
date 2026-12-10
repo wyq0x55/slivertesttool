@@ -161,13 +161,14 @@ test("the submit failure paths write into the live region and stay silent", asyn
 
 /* ----------------------------------------------- ai_drafts.js bindSignals */
 
-function signalsHarness({ canEdit = true, putSignals } = {}) {
+async function signalsHarness({ canEdit = true, putSignals, getSignals = async () => [] } = {}) {
   const text = { value: "" };
   const status = { textContent: "" };
   const save = { listeners: {}, addEventListener(type, callback) { this.listeners[type] = callback; } };
   const box = { id: "lm-ai-signals" };
   const byId = {
     "lm-ai-signals": box,
+    "lm-ai-signals-count": { textContent: "" },
     "lm-ai-signals-text": text,
     "lm-ai-signals-save": save,
     "lm-ai-signals-status": status,
@@ -176,7 +177,7 @@ function signalsHarness({ canEdit = true, putSignals } = {}) {
   const deps = {
     document: { getElementById: (id) => byId[id] ?? null },
     LMApi: {
-      aiGetSignals: async () => [],
+      aiGetSignals: getSignals,
       aiPutSignals: putSignals || (async () => ({ count: 1 })),
     },
     canEdit,
@@ -186,17 +187,19 @@ function signalsHarness({ canEdit = true, putSignals } = {}) {
   const bindSignals = vm.runInNewContext(
     `(function (deps) {
        const { document, LMApi, canEdit, pid, toast } = deps;
+       let signalsLoaded = false;
        ${extractBlock(aiDraftsJs, "function bindSignals() {")}
        return bindSignals;
      })`,
     {},
   )(deps);
   bindSignals();
-  return { text, status, save, toastCalls };
+  await new Promise(setImmediate);
+  return { text, status, save, toastCalls, count: byId["lm-ai-signals-count"] };
 }
 
 test("the signals parse error is announced through the live region only", async () => {
-  const harness = signalsHarness();
+  const harness = await signalsHarness();
   harness.text.value = "单列没有逗号";
   await harness.save.listeners.click();
   assert.equal(
@@ -207,16 +210,27 @@ test("the signals parse error is announced through the live region only", async 
 });
 
 test("the sibling save branches still toast, so only the parse error was silent", async () => {
-  const saved = signalsHarness();
+  const saved = await signalsHarness();
   saved.text.value = "车速, engine.veh_speed";
   await saved.save.listeners.click();
   assert.equal(saved.status.textContent, "已保存 1 条");
   assert.deepEqual(saved.toastCalls, [["信号字典已保存", true]]);
 
-  const failing = signalsHarness({
+  const failing = await signalsHarness({
     putSignals: async () => { throw new Error("保存失败"); },
   });
   failing.text.value = "车速, engine.veh_speed";
   await failing.save.listeners.click();
   assert.deepEqual(failing.toastCalls, [["保存失败", false]]);
+});
+
+test("a failed dictionary read never turns unknown data into an editable empty dictionary", async () => {
+  let writes = 0;
+  const h = await signalsHarness({
+    getSignals: async () => { throw new Error("offline"); },
+    putSignals: async () => { writes++; },
+  });
+  assert.match(h.count.textContent, /读取失败/);
+  await h.save.listeners.click();
+  assert.equal(writes, 0);
 });

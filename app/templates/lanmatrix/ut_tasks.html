@@ -148,6 +148,10 @@
   </div>
   <p id="ut-detail-status" role="status" aria-live="polite"></p>
   <p class="ut-superseded" id="ut-d-superseded" hidden></p>
+  <nav class="row wrap" aria-label="作业证据">
+    <a class="btn small" href="#ut-d-issues-title">查看校验问题</a>
+    <a class="btn small" href="#lm-ut-attempts-title">版本与 TestCSV</a>
+  </nav>
 
   <div class="detail-grid">
     <div class="panel">
@@ -225,7 +229,7 @@
   </div>
 
   <div class="panel mt-5">
-    <div class="panel-bar"><h4 id="lm-ut-attempts-title">版本历史 <span class="submuted">· 每个候选的来源、执行与机器判定</span></h4></div>
+    <div class="panel-bar"><h4 id="lm-ut-attempts-title" tabindex="-1">版本历史 <span class="submuted">· 每个候选的来源、执行与机器判定</span></h4></div>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-attempts-title">
       <table class="dt ut-table ut-attempts lm-tasks-table">
         <caption class="lm-sr-only">版本历史</caption>
@@ -240,19 +244,19 @@
   <div class="panel ut-host-evidence mt-5" id="ut-d-host" hidden>
     <div class="panel-bar"><h4>主机执行与覆盖率 <span class="submuted">· Clang/LLVM，HOST_EXECUTION</span></h4></div>
     <div id="ut-d-host-summary"></div>
+    <p class="ut-hint">PASS 仅表示主机观测比较通过，不计入目标执行或正式交付验收。审核通过保留候选及机器判定。</p>
     <div class="ut-coverage" id="ut-d-coverage" hidden>
       <div id="ut-d-coverage-body"></div>
     </div>
     <details class="ut-host-more">
       <summary>桩生成与产物</summary>
-      <p class="ut-hint">PASS 仅表示主机观测比较通过，不计入目标执行或正式交付验收。审核通过保留候选及机器判定。</p>
       <div id="ut-d-stub-rounds"></div>
       <div id="ut-d-host-artifacts"></div>
     </details>
   </div>
   <div class="panel mt-5">
     <div class="panel-bar">
-      <h4><span id="ut-d-issues-title">校验问题</span> <span class="submuted" id="ut-d-issues-sum"></span></h4>
+      <h4><span id="ut-d-issues-title" tabindex="-1">校验问题</span> <span class="submuted" id="ut-d-issues-sum"></span></h4>
     </div>
     <div id="ut-d-issues" class="ut-issues"></div>
   </div>
