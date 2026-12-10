@@ -398,7 +398,7 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
   font-size:var(--font-xs); font-weight:600; background:var(--surface-2); color:var(--text-2); border:1px solid var(--border); }
 
 /* ===== PART 6 · CARD GRID (projects) — matches demo exactly ============= */
-.grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:18px; }
+.grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:18px; }
 .card{
   background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px;
   box-shadow:var(--shadow-sm); position:relative; overflow:hidden; display:block;
@@ -554,8 +554,8 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .lm-tasks .head-actions, .lm-ut-tasks .head-actions{ flex-wrap:wrap; justify-content:flex-end; }
 .lm-worklist-filters .search{ flex:1 1 200px; max-width:320px; min-inline-size:0; }
 .lm-worklist-filters .selbox{ max-inline-size:min(100%, 16rem); }
-.lm-worklist-filters .segmented{ flex-wrap:wrap; max-inline-size:100%; gap:2px; }
-.lm-worklist-filters .segmented button{ white-space:nowrap; }
+:is(.lm-worklist-filters,.lm-ai-drafts) .segmented{ flex-wrap:wrap; max-inline-size:100%; gap:2px; }
+:is(.lm-worklist-filters,.lm-ai-drafts) .segmented button{ white-space:nowrap; }
 .lm-worklist .lm-task-batch{ flex-wrap:wrap; gap:var(--space-2) var(--space-4); }
 .lm-task-batch .toolbar-batch{ flex-wrap:wrap; }
 .lm-selection-copy{ display:grid; gap:var(--space-1); min-inline-size:0; color:var(--text-2); font-size:var(--font-sm); }
