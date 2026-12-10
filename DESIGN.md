@@ -12,15 +12,15 @@ colors:
   light-subdued: "#FCFCFD"
   light-border: "#E3E5E8"
   light-text: "#17181C"
-  light-accent-text: "#5461CF"
+  light-accent-text: "#4B57C2"
   dark-canvas: "#0B0C0E"
   dark-surface: "#141518"
   dark-subdued: "#191B1F"
   dark-border: "#26282E"
   dark-text: "#EDEDEF"
   dark-accent-text: "#8B96F0"
-  dark-danger-text: "#FF7B80"
-  dark-running-text: "#6EB5F0"
+  dark-danger-text: "#FF929A"
+  dark-running-text: "#8BC3EE"
   code-surface: "#0C0D10"
   code-text: "#D4D4D4"
 typography:
@@ -63,7 +63,11 @@ The console helps engineers answer three questions quickly. What is running? Wha
 
 ## Colors
 
-Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use `--border` for dividers, `--backdrop` for modal and drawer scrims, and `--shadow-sm` / `--shadow-md` / `--shadow-lg` (`--shadow-floating`) for elevation. Keep `--brand` (`#5E6AD2`) for primary actions, selection and focus. Use `--brand-text` and `--brand-text-hover` for readable accent text on each theme, and `--text-on-brand` / `--text-on-solid` for white foregrounds over filled brand or semantic surfaces.
+Light/dark mode (`html[data-theme]`) and color family (`html[data-color-theme]`) are independent preferences. Indigo is the default. Gofun, Yuzu, Tetsusabi, Sakura, Aotake, Ayame, Asagi and Yūnagi each have an exact four-stop decorative swatch and a separate set of contrast-tested light/dark roles in [appearance-palettes.css](app/static/css/appearance-palettes.css). Pages consume roles, not swatch hex values.
+
+Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use the subtle `--border` for decorative dividers and `--border-strong` for meaningful boundaries such as text inputs. Keep `--backdrop` for modal and drawer scrims, and the `--shadow-*` tokens for elevation.
+
+Use `--brand` for primary actions, `--brand-text` / `--brand-text-hover` for links, and `--brand-ring` for focus. Use `--text-on-brand` for type/icons on filled brand controls; a pale dark-mode accent needs dark ink. Use `--text-on-solid` only over verified semantic fills such as `--danger-solid`.
 
 Keep status fills, text colors and chart series independent. Pair the `--ok-*`, `--warn-*`, `--danger-*` and `--run-*` text and soft-fill tokens and include a status label. Use `--danger-solid` with white text for destructive confirmations. Charts read concrete `--chart-*` values so JavaScript can use the same palette.
 
@@ -91,7 +95,7 @@ Prefer the shared 4px spacing scale. Use `--radius-xs` (6px) on small tags, badg
 
 ## Accessibility and Offline Use
 
-Check normal text against a 4.5:1 minimum in both themes. Test status labels on their actual soft fills and verify that keyboard focus and selection remain visible. Respect the saved theme and the operating-system preference used for initial display. Keep runtime fonts and other assets local.
+Check normal text at 4.5:1 and large text (24px, or 18.66px bold), informative marks, control boundaries and keyboard focus at 3:1 against their actual backgrounds. Run `node --test frontend/tests/appearance-contrast.test.cjs` for the 18 palette/mode combinations, including statuses on their own fills, chart marks on selected lanes, dark logs and the original indigo. This is a numeric token gate, not a substitute for checking actual pages with data, mounted sheets and responsive layouts. Respect the saved theme and the operating-system preference used for initial display. Keep runtime fonts and other assets local.
 
 ## Implementation
 
@@ -99,4 +103,4 @@ Reuse existing primitives before adding page-specific CSS. Prefer shared tokens 
 
 ## Prompt for UI Changes
 
-Build for the Test Platform LAN testing console. Use the neutral light and dark surfaces in `design-system.css`, retain indigo `#5E6AD2` for the main action, and pair every test status with a text label. Reuse the 8px controls, 12px panels and compact tables. Make the test evidence and the next available action easy to find.
+Build for the Test Platform LAN testing console. Consume the shared light/dark surface and brand roles (indigo is the default), and pair every test status with a text label. Reuse the 8px controls, 12px panels and compact tables. Make the test evidence and the next available action easy to find.

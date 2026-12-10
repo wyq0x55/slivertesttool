@@ -20,6 +20,7 @@ html[data-color-theme="gofun"][data-theme="light"] {
   --brand-highlight:#627165;
 }
 html[data-color-theme="gofun"][data-theme="dark"] {
+  --palette-depth:#45524b;
   --bg:#131716; --surface:#1d2223; --surface-2:#242a2a;
   --container-emphasized:#2c3132; --border:#3b4242;
   --brand:#b8c4b9; --brand-hover:#c1cbc1; --brand-active:#cad3cb;
@@ -38,6 +39,7 @@ html[data-color-theme="yuzu"][data-theme="light"] {
   --brand-highlight:#73702b;
 }
 html[data-color-theme="yuzu"][data-theme="dark"] {
+  --palette-depth:#3e432c;
   --bg:#121411; --surface:#1c1f1c; --surface-2:#232622;
   --container-emphasized:#2a2d29; --border:#383d38;
   --brand:#ead56d; --brand-hover:#edda7f; --brand-active:#efe093;
@@ -56,6 +58,7 @@ html[data-color-theme="tetsusabi"][data-theme="light"] {
   --brand-highlight:#805646;
 }
 html[data-color-theme="tetsusabi"][data-theme="dark"] {
+  --palette-depth:#272e33;
   --bg:#0e1112; --surface:#171b1d; --surface-2:#1d2124;
   --container-emphasized:#24272b; --border:#31363b;
   --brand:#dbac90; --brand-hover:#dfb69d; --brand-active:#e4c2ad;
@@ -74,6 +77,7 @@ html[data-color-theme="sakura"][data-theme="light"] {
   --brand-highlight:#9b516a;
 }
 html[data-color-theme="sakura"][data-theme="dark"] {
+  --palette-depth:#5b4151;
   --bg:#171418; --surface:#221f24; --surface-2:#2a262b;
   --container-emphasized:#322d33; --border:#423c44;
   --brand:#eab3c1; --brand-hover:#edbcc8; --brand-active:#efc7d1;
@@ -92,6 +96,7 @@ html[data-color-theme="aotake"][data-theme="light"] {
   --brand-highlight:#366a58;
 }
 html[data-color-theme="aotake"][data-theme="dark"] {
+  --palette-depth:#1f453e;
   --bg:#0c1514; --surface:#152020; --surface-2:#1b2727;
   --container-emphasized:#222e2e; --border:#2e3d3e;
   --brand:#a6c99a; --brand-hover:#b1cfa6; --brand-active:#bdd7b4;
@@ -110,6 +115,7 @@ html[data-color-theme="ayame"][data-theme="light"] {
   --brand-highlight:#705294;
 }
 html[data-color-theme="ayame"][data-theme="dark"] {
+  --palette-depth:#34244c;
   --bg:#100f17; --surface:#1a1823; --surface-2:#201f2a;
   --container-emphasized:#282532; --border:#353243;
   --brand:#c6afe5; --brand-hover:#cdb9e8; --brand-active:#d5c4ec;
@@ -128,6 +134,7 @@ html[data-color-theme="asagi"][data-theme="light"] {
   --brand-highlight:#33747e;
 }
 html[data-color-theme="asagi"][data-theme="dark"] {
+  --palette-depth:#1f3a48;
   --bg:#0c1316; --surface:#151d22; --surface-2:#1b2429;
   --container-emphasized:#222b31; --border:#2e3a41;
   --brand:#97d2ce; --brand-hover:#a3d7d4; --brand-active:#b2dedb;
@@ -146,9 +153,20 @@ html[data-color-theme="yunagi"][data-theme="light"] {
   --brand-highlight:#815d73;
 }
 html[data-color-theme="yunagi"][data-theme="dark"] {
+  --palette-depth:#1a1e33;
   --bg:#0b0e12; --surface:#14171d; --surface-2:#1a1d24;
   --container-emphasized:#20232b; --border:#2c313b;
   --brand:#f5ac83; --brand-hover:#f6b692; --brand-active:#f8c2a3;
   --brand-soft:#352c28; --brand-text:#f5ae87; --brand-text-hover:var(--brand-active);
   --brand-highlight:#f5ac83; --text-on-brand:#0b0e12;
+}
+
+/* A bright dark-mode button is a small accent, not a half-screen light source.
+   Give the desktop sign-in panel a darker wash from the same reference. */
+html[data-theme="dark"][data-color-theme]:not([data-color-theme="default"]) .login-aside {
+  color:var(--text);
+  background:linear-gradient(150deg,var(--palette-depth),var(--brand-soft) 60%,var(--surface-2));
+}
+html[data-theme="dark"][data-color-theme]:not([data-color-theme="default"]) .login-aside .logo {
+  color:var(--brand-text); background:var(--brand-soft);
 }

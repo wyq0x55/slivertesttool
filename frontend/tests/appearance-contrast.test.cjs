@@ -74,6 +74,7 @@ for (const mode of ["light", "dark"]) for (const id of paletteIds) {
     // selected rows, and links across the admin, project, SILS, and UT modules.
     meets(["text","text-2","text-3","brand-text","brand-text-hover"], surfaces, 4.5);
     meets(["text-on-brand"], ["brand","brand-active","brand-hover"], 4.5);
+    if (mode === "dark" && id !== "default") meets(["text"], ["palette-depth"], 4.5);
     meets(["text-on-brand"], ["brand-highlight"], 3); // svg logo on the gradient
     meets(["text-on-solid"], ["danger-solid","ok-solid"], 4.5); // toasts / destructive confirms
     meets(["brand-ring","border-strong"], surfaces, 3); // focus / inputs / switches

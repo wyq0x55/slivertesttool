@@ -53,7 +53,7 @@
      where the surrounding --*-soft background carries the meaning. A chart
      fills large areas with the saturated colour itself, directly against
      --surface, so the dark theme needs lifted variants (see [data-theme=dark]);
-     without them --ok #12a150 sits at poor contrast on the #141518 dark card.
+     separately from status text to keep each readable on its actual ground.
      In the light theme these are plain aliases, so a chart and a pill agree on
      what "pass" looks like. Charts must reference --chart-*, never --ok etc.,
      or dark mode silently regresses. */
@@ -65,7 +65,7 @@
   /* surfaces / text */
   --bg:light-dark(var(--n-50), #0b0c0e); --surface:light-dark(var(--n-0), #141518); --surface-2:light-dark(var(--n-25), #191b1f);
   --border:light-dark(var(--n-200), #26282e); --border-strong:light-dark(#73777e, #898f99);
-  --text:light-dark(var(--n-900), #ededef); --text-2:light-dark(var(--n-600), #a1a5ad); --text-3:light-dark(#545960, #abb1bb);  /* 4.5:1 on --bg */
+  --text:light-dark(var(--n-900), #ededef); --text-2:light-dark(#484e57, #bdc1c9); --text-3:light-dark(#575d66, #abb1bb);  /* 4.5:1 on --bg */
 
   /* Strato-style surface/container hierarchy: page, card, raised well, and
      emphasized header strip. Components should use these names rather than
@@ -118,7 +118,7 @@
      chart renderers resolve the same palette as the stylesheet. */
   --bg:#f7f8fa; --surface:#fff; --surface-2:#fcfcfd;
   --border:#e3e5e8; --border-strong:#73777e;
-  --text:#17181c; --text-2:#565a63; --text-3:#545960;
+  --text:#17181c; --text-2:#484e57; --text-3:#575d66;
   --container-emphasized:#e8eaed;
   --backdrop:rgba(16,18,24,.45);
 }
