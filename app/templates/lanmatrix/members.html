@@ -12,7 +12,7 @@
       <p>只有成员可查看、上传、运行与下载该项目任务</p>
     </div>
     <div class="head-actions">
-      <button type="button" id="lm-member-toggle" class="btn btn-primary" hidden>
+      <button type="button" id="lm-member-toggle" class="btn btn-primary" aria-expanded="false" aria-controls="lm-member-add" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
         添加成员
       </button>
@@ -38,8 +38,11 @@
   {# Review policy sits with 成员管理 because it is the other half of the same
      decision: who reviews, and what has to be reviewed. Splitting them across
      tabs would let an admin appoint reviewers with nothing routed to them. #}
-  <div class="lm-rv-policy" id="lm-rv-policy" hidden>
-    <div class="mform-cap">评审策略</div>
+  {% if project.project_type != 'unit_test' and project_capabilities.configure %}
+  <details class="lm-rv-policy" id="lm-rv-policy" hidden>
+    <summary>评审策略 <span id="lm-rv-policy-summary" class="muted text-small"></span></summary>
+    <fieldset id="lm-rv-policy-fields" disabled>
+      <legend class="lm-sr-only">编辑矩阵判定与审核人规则</legend>
     <p class="muted lm-rv-policy-desc">
       勾选的判定结果需经评审确认后才被认可。仅项目管理员可修改。
     </p>
@@ -89,9 +92,11 @@
     <datalist id="lm-rv-cat-list"></datalist>
     <div class="row mt-3">
       <button type="button" class="btn btn-primary" id="lm-rv-pol-save">保存策略</button>
-      <span class="muted" id="lm-rv-pol-msg"></span>
     </div>
-  </div>
+    </fieldset>
+    <p class="muted" id="lm-rv-pol-msg" role="status"></p>
+  </details>
+  {% endif %}
 
   <div class="mgrid" id="lm-member-rows">
     <div class="muted">加载中…</div>

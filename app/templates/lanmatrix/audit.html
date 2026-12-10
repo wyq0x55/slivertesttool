@@ -11,6 +11,7 @@
       <h1 id="lm-audit-page-title">审计日志</h1>
       <p>项目内的配置、导入、执行与审核操作记录</p>
     </div>
+    {% if project_capabilities.audit %}
     <div class="head-actions">
     <!-- Export is a plain link, not a fetch: the browser's own download UI
          handles a streamed multi-megabyte file, and the href always carries the
@@ -19,16 +20,16 @@
        href="{{ url_for('lanmatrix_projects.audit_logs_csv', project_id=project_id) }}"
        title="导出本项目全部审计日志">导出 CSV</a>
     </div>
+    {% endif %}
   </div>
 
+  {% if not project_capabilities.audit %}
+  <p class="panel" role="status">此日志仅供项目管理员或系统管理员查看。当前账号没有审计权限。</p>
+  {% else %}
   <form id="lm-audit-filters" class="lm-filters" role="search" aria-label="审计日志筛选">
     <div class="lm-filter">
       <label for="lm-af-q">关键字</label>
       <input id="lm-af-q" name="q" type="search" placeholder="对象 / 操作 / 错误" maxlength="128">
-    </div>
-    <div class="lm-filter">
-      <label for="lm-af-action">操作</label>
-      <select id="lm-af-action" name="action"><option value="">全部</option></select>
     </div>
     <div class="lm-filter">
       <label for="lm-af-result">结果</label>
@@ -38,18 +39,27 @@
         <option value="failure">失败</option>
       </select>
     </div>
-    <div class="lm-filter">
-      <label for="lm-af-actor">操作人</label>
-      <select id="lm-af-actor" name="actor_id"><option value="">全部</option></select>
-    </div>
-    <div class="lm-filter">
-      <label for="lm-af-from">起始日期</label>
-      <input id="lm-af-from" name="date_from" type="date">
-    </div>
-    <div class="lm-filter">
-      <label for="lm-af-to">结束日期</label>
-      <input id="lm-af-to" name="date_to" type="date">
-    </div>
+    <details id="lm-audit-extra" class="lm-audit-extra">
+      <summary>更多筛选<span id="lm-audit-extra-summary" class="muted text-small">：操作、操作人和日期</span></summary>
+      <div class="row wrap">
+        <div class="lm-filter">
+          <label for="lm-af-action">操作</label>
+          <select id="lm-af-action" name="action"><option value="">全部</option></select>
+        </div>
+        <div class="lm-filter">
+          <label for="lm-af-actor">操作人</label>
+          <select id="lm-af-actor" name="actor_id"><option value="">全部</option></select>
+        </div>
+        <div class="lm-filter">
+          <label for="lm-af-from">起始日期</label>
+          <input id="lm-af-from" name="date_from" type="date">
+        </div>
+        <div class="lm-filter">
+          <label for="lm-af-to">结束日期</label>
+          <input id="lm-af-to" name="date_to" type="date">
+        </div>
+      </div>
+    </details>
     <div class="lm-filter lm-filter-actions">
       <button type="submit" class="btn btn-primary">筛选</button>
       <button type="button" class="btn" id="lm-audit-reset">重置</button>
@@ -71,9 +81,11 @@
   <div class="lm-more-wrap">
     <button type="button" class="btn" id="lm-audit-more" hidden>加载更多</button>
   </div>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
+{% if project_capabilities.audit %}
 <script src="{{ static_asset_url('js/lanmatrix/audit.js') }}"></script>
 <script>
 (function () {
@@ -86,4 +98,5 @@
   });
 })();
 </script>
+{% endif %}
 {% endblock %}

@@ -103,3 +103,19 @@ test("closing mid-transfer signals interruption, after final bytes it signals un
   ui.window.dispatchEvent(new Event("pagehide"));
   assert.equal(ui.publications.at(-1).state, "unconfirmed");
 });
+
+test("optional summary counts both submodule pickers and identifies supplied name or version", async () => {
+  const ui = makeUI(); await tick();
+  const summary = ui.byId("lm-upload-extra-state");
+  ui.fields.extra_pdb.files = [{ name: "pair.pdb" }];
+  ui.fields.version.value = "demo-2";
+  ui.form.dispatchEvent(new Event("change"));
+  assert.match(summary.textContent, /子模块 DLL × 2，子模块 PDB × 1，名称：One，版本：demo-2/);
+  ui.fields.extra_dll.files = [];
+  ui.fields.name.value = "  ";
+  ui.form.dispatchEvent(new Event("input"));
+  assert.equal(summary.textContent, " · 子模块 PDB × 1，版本：demo-2");
+  ui.submit();
+  ui.calls[0].reject(new Error("lost reply")); await tick();
+  assert.match(summary.textContent, /子模块 PDB × 1/);
+});

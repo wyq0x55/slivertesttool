@@ -257,6 +257,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.lm-rv-policy summary { cursor: pointer; overflow-wrap: anywhere; }
+.lm-rv-policy fieldset { border: 0; padding: 0; margin: 12px 0 0; min-inline-size: 0; }
+.lm-rv-policy-row, .lm-rv-route { flex-wrap: wrap; }
 .lm-rv-policy-desc { margin: 0 0 12px; }
 .lm-rv-policy-row {
   display: flex;

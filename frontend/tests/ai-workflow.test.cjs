@@ -540,7 +540,8 @@ test("permission loading fails closed and readers have no recovery actions", asy
   assert.equal(harness.get("lm-ai-d-approve").disabled, true);
   permissions.reject(new Error("permission unavailable"));
   await settle();
-  assert.match(harness.get("lm-ai-gen-status").textContent, /permission unavailable/);
+  assert.equal(harness.get("lm-ai-access-note").hidden, false);
+  assert.match(harness.get("lm-ai-access-note").textContent, /permission unavailable/);
   for (const status of ["running", "cancelled", "error"]) {
     const reader = draftHarness({ getAiDraft: async (id) => draft(id, status) }, "reader");
     await settle();

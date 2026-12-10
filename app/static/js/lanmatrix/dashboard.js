@@ -282,15 +282,25 @@
   async function loadRepairStats() {
     const body = $("ut-repair-rows");
     if (!body) return;
-    const stats = await LMApi.utRepairStats(projectId);
+    const details = $("ut-repair-detail"), summary = $("ut-repair-sum");
+    summary.textContent = "正在读取修订统计…";
+    let stats;
+    try {
+      stats = await LMApi.utRepairStats(projectId);
+    } catch (ex) {
+      details.hidden = true;
+      summary.textContent = "修订统计加载失败：" + (ex.message || "请刷新重试");
+      return;
+    }
     const rows = stats.models || [];
     const total = rows.reduce((sum, m) => sum + m.rounds, 0);
     const useful = rows.reduce((sum, m) => sum + m.useful, 0);
     const stalled = rows.reduce((sum, m) => sum + m.stalled, 0);
-    $("ut-repair-sum").textContent = total
+    details.hidden = rows.length === 0;
+    summary.textContent = rows.length
       ? `共 ${total} 轮：有效 ${useful}（${percent(useful, total)}），无进展 ${stalled}（${percent(stalled, total)}）`
-      : "";
-    body.innerHTML = rows.length ? rows.map((m) => {
+      : "还没有模型修订记录。";
+    body.innerHTML = rows.map((m) => {
       // The rarer fruitless outcomes share a column; the tooltip splits them.
       const other = m.rejected + m.refused + m.unusable;
       const otherTip = `行被拒 ${m.rejected} · 执行前拒绝 ${m.refused} · 回复不可用 ${m.unusable}`;
@@ -304,13 +314,14 @@
       `<td class="ut-num">${m.cache_ratio == null ? "\u2014" : Math.round(m.cache_ratio * 100) + "%"}</td>` +
       `<td class="ut-num">${m.avg_elapsed_ms == null ? "\u2014" : (m.avg_elapsed_ms / 1000).toFixed(1) + " s"}</td>` +
       "</tr>";
-    }).join("")
-      : '<tr><td colspan="9" class="muted">还没有调用过本地模型</td></tr>';
+    }).join("");
   }
 
   async function load() {
     const btn = $("lm-dash-refresh");
     if (btn) btn.disabled = true;
+    // Repair counts are text data, independent of the chart bundle or index.
+    const repair = isUt ? loadRepairStats() : null;
     try {
       snapshot = isUt ? LMUt.dashboardSnapshot(await LMApi.utTargets(projectId))
         : await LMApi.projectDashboard(projectId);
@@ -327,11 +338,11 @@
       if (grid && chartsReady()) grid.hidden = empty;
 
       if (!empty) renderCharts();
-      if (isUt) await loadRepairStats();
     } catch (ex) {
       if (ex.status === 401) return; // the API layer handles the redirect
       showError(`加载失败：${ex.message || "未知错误"}`);
     } finally {
+      if (repair) await repair;
       if (btn) btn.disabled = false;
     }
   }

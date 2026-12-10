@@ -12,6 +12,21 @@
   const mib = (n) => (n / 1048576).toFixed(1) + " MiB";
   const eta = (sec) => sec < 60 ? Math.ceil(sec) + " 秒" : Math.ceil(sec / 60) + " 分钟";
 
+  function showOptionalSelection() {
+    const parts = [];
+    for (const [key, label] of [["sil", "SIL"], ["extra_dll", "子模块 DLL"], ["extra_pdb", "子模块 PDB"]]) {
+      const count = form.elements.namedItem(key).files.length;
+      if (count) parts.push(label + " × " + count);
+    }
+    for (const [key, label] of [["name", "名称"], ["version", "版本"]]) {
+      const value = form.elements.namedItem(key).value.trim();
+      if (value) parts.push(label + "：" + value);
+    }
+    $("lm-upload-extra-state").textContent = parts.length ? " · " + parts.join("，") : "";
+  }
+  form.addEventListener("input", showOptionalSelection);
+  form.addEventListener("change", showOptionalSelection);
+
   function publish(state, jobId) {
     const { id, loaded, total } = active;
     active.state = state;
@@ -80,6 +95,7 @@
       resultLink.hash = "lm-upload-job-" + job.id;
       resultLink.textContent = "查看任务 #" + job.id + " 的处理结果或错误详情 ↗";
       form.reset();
+      showOptionalSelection();
     } catch (ex) {
       // Network/5xx/lost replies can follow a committed job; never auto-resubmit.
       const uncertain = !(ex instanceof LMApi.ApiError) || ex.code === "BAD_RESPONSE" || ex.status >= 500;

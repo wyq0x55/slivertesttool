@@ -39,6 +39,8 @@
   var state = { scenario: "", status: "" };
   var rows = [];
   var canEdit = false;
+  var signalsLoaded = false;
+  var optionalSourceOpen = false;
   var listRequest = 0;
   var generating = false;
   var currentDraft = null;
@@ -104,7 +106,8 @@
       rows = loaded;
     } catch (ex) {
       if (requestId !== listRequest) return;
-      tbody.innerHTML = '<tr><td colspan="7" class="muted">' +
+      document.getElementById("lm-ai-empty").hidden = true;
+      tbody.innerHTML = '<tr><td colspan="7" class="lm-err">草稿加载失败：' +
         esc(ex.message) + "</td></tr>";
       return;
     }
@@ -155,6 +158,18 @@
   function syncActions() {
     var d = currentDraft;
     var enabled = canEdit && !!d && !detailBusy;
+    var review = !!(d && canEdit && (d.status === "pending" || d.status === "error"));
+    ["approve", "reject", "edit"].forEach(function (action) {
+      document.getElementById("lm-ai-d-" + action).hidden = !review;
+    });
+    document.getElementById("lm-ai-d-cancel").hidden = !canEdit || !d || d.status !== "running";
+    document.getElementById("lm-ai-d-retry").hidden = !canEdit || !d || !["error", "cancelled"].includes(d.status);
+    document.getElementById("lm-ai-d-refs").hidden = !review || !Array.isArray(d && d.output && d.output.procedures);
+    var guidance = document.getElementById("lm-ai-d-guidance");
+    guidance.textContent = !d ? "" : !canEdit ? "当前为只读视图，可查看输出与来源证据。"
+      : d.status === "running" ? "取消需等正在进行的请求完成。"
+      : ["error", "cancelled"].includes(d.status) ? "重试将使用原来源快照；来源已变更时请重新生成。"
+      : d.status === "pending" ? "通过后写入项目；执行仍需另行确认。" : "";
     var actionable = enabled && (d.status === "pending" || d.status === "error");
     document.getElementById("lm-ai-d-approve").disabled = !actionable || editMode || !d.output;
     document.getElementById("lm-ai-d-reject").disabled = !actionable || editMode;
@@ -191,6 +206,7 @@
   async function openDetail(id) {
     if (!Number.isSafeInteger(id) || id < 1) return;
     stopDetailPoll();
+    var changingDraft = detailId !== id;
     var epoch = ++detailEpoch;
     detailId = id;
     currentDraft = null;
@@ -213,6 +229,10 @@
       document.getElementById("lm-ai-d-action-status").textContent = "草稿不属于当前项目。";
       toast("草稿不属于当前项目。", false);
       return;
+    }
+    if (changingDraft) {
+      document.getElementById("lm-ai-log-details").open = false;
+      document.getElementById("lm-ai-input-details").open = false;
     }
     renderDetail(d);
     scheduleDetailPoll(id, epoch);
@@ -265,7 +285,7 @@
     renderRefs(d);
 
     // Only pending/error drafts can still be decided; terminal states show
-    // disabled verbs so the affordance matches the server's rule.
+    // only the actions that apply to their role and state.
     var approve = document.getElementById("lm-ai-d-approve");
     var reject = document.getElementById("lm-ai-d-reject");
     var editBtn = document.getElementById("lm-ai-d-edit");
@@ -527,7 +547,7 @@
       }
     }
     if (scenario === "sbs" && (!payload.source_files || !Object.keys(payload.source_files).length)) {
-      throw new Error("请在高级 JSON 中提供 source_files 源码摘录");
+      throw new Error("请在源码摘录 JSON 中提供 source_files");
     }
     if (payload.doc_text && payload.doc_text.length > 256000) throw new Error("文档摘录不能超过 256000 字符");
     if (payload.source_files || scenario === "lib") {
@@ -539,8 +559,23 @@
     return payload;
   }
 
+  function syncSourceFields(scenario) {
+    var required = scenario === "sbs";
+    var trigger = document.getElementById("lm-ai-source-toggle");
+    var input = document.getElementById("lm-ai-gen-payload");
+    var shown = required || optionalSourceOpen;
+    trigger.hidden = required;
+    trigger.disabled = !canEdit || generating;
+    trigger.textContent = input.value.trim() ? "源码摘录（已填写）" : "附加源码摘录（可选）";
+    trigger.setAttribute("aria-expanded", String(shown));
+    document.getElementById("lm-ai-source-fields").hidden = !shown;
+    document.getElementById("lm-ai-gen-payload-name").textContent = required ? "源码摘录 JSON（必填）" : "源码摘录 JSON";
+    input.required = required;
+  }
+
   function syncGenerationControls() {
     var scenario = document.getElementById("lm-ai-gen-scenario").value;
+    syncSourceFields(scenario);
     document.getElementById("lm-ai-open-gen").disabled = !canEdit || generating;
     document.getElementById("lm-ai-gen-submit").disabled = !canEdit || generating;
     document.querySelectorAll("[data-ai-scenarios]").forEach(function (node) {
@@ -558,14 +593,32 @@
       panel.hidden = !panel.hidden;
       openButton.setAttribute("aria-expanded", String(!panel.hidden));
     });
-    document.getElementById("lm-ai-gen-scenario").addEventListener("change", syncGenerationControls);
+    var scenarioInput = document.getElementById("lm-ai-gen-scenario");
+    var sourceInput = document.getElementById("lm-ai-gen-payload");
+    document.getElementById("lm-ai-source-toggle").addEventListener("click", function () {
+      optionalSourceOpen = !optionalSourceOpen;
+      syncSourceFields(scenarioInput.value);
+    });
+    sourceInput.addEventListener("input", function () { syncSourceFields(scenarioInput.value); });
+    scenarioInput.addEventListener("change", function () {
+      if (sourceInput.value.trim()) optionalSourceOpen = true;
+      document.getElementById("lm-ai-gen-status").textContent = "";
+      syncGenerationControls();
+    });
     document.getElementById("lm-ai-gen-submit").addEventListener("click", async function () {
       if (!canEdit || generating) return;
       var scenario = document.getElementById("lm-ai-gen-scenario").value;
       var statusEl = document.getElementById("lm-ai-gen-status");
       var payload;
       try { payload = collectPayload(scenario); }
-      catch (e) { statusEl.textContent = e.message; return; }
+      catch (e) {
+        statusEl.textContent = e.message;
+        if (scenario === "sbs" || (sourceInput.value.trim() && (scenario === "procedure" || scenario === "lib"))) {
+          optionalSourceOpen = true;
+          syncSourceFields(scenario);
+        }
+        return;
+      }
       generating = true;
       syncGenerationControls();
       var epoch = detailEpoch;
@@ -644,17 +697,25 @@
   function bindSignals() {
     var box = document.getElementById("lm-ai-signals");
     if (!box) return;
+    var count = document.getElementById("lm-ai-signals-count");
+    count.textContent = " · 正在读取…";
     LMApi.aiGetSignals(pid).then(function (entries) {
+      signalsLoaded = true;
+      count.textContent = " · " + (entries || []).length + " 条";
+      document.getElementById("lm-ai-signals-save").disabled = !canEdit;
+      document.getElementById("lm-ai-signals-text").disabled = !canEdit;
       document.getElementById("lm-ai-signals-text").value =
         (entries || []).map(function (e) {
           return [e[0], e[1], e[2]].filter(function (v, i) {
             return i < 2 || v;
           }).join(", ");
         }).join("\n");
-    }).catch(function () { /* leave blank */ });
+    }).catch(function () {
+      count.textContent = " · 读取失败，刷新页面后重试；未修改已存字典";
+    });
     document.getElementById("lm-ai-signals-save").addEventListener(
       "click", async function () {
-        if (!canEdit) return;
+        if (!canEdit || !signalsLoaded) return;
         var statusEl = document.getElementById("lm-ai-signals-status");
         var entries = [];
         for (var line of document.getElementById("lm-ai-signals-text").value.split("\n")) {
@@ -669,6 +730,7 @@
         }
         try {
           var saved = await LMApi.aiPutSignals(pid, entries);
+          count.textContent = " · " + saved.count + " 条";
           statusEl.textContent = "已保存 " + saved.count + " 条";
           toast("信号字典已保存", true);
         } catch (ex) { statusEl.textContent = ""; toast(ex.message, false); }
@@ -677,20 +739,23 @@
 
   // ------------------------------------------------------------------- init
   async function loadPermissions() {
+    var note = document.getElementById("lm-ai-access-note");
     try {
       await LMReady;
       var project = await LMApi.getProject(Number(pid));
       canEdit = project.project.is_editable !== false &&
         (project.role === "project_admin" || project.role === "editor" ||
          project.role === "system_admin" || !!(LM.user && LM.user.is_system_admin));
-      if (!canEdit) document.getElementById("lm-ai-gen-status").textContent =
+      if (!canEdit) note.textContent =
         "当前项目或角色仅可查看草稿；生成和审核需要编辑权限。";
     } catch (ex) {
       canEdit = false;
-      document.getElementById("lm-ai-gen-status").textContent = "权限加载失败：" + ex.message;
+      note.textContent = "权限加载失败，当前仅供查看。请刷新重试：" + ex.message;
     }
-    document.getElementById("lm-ai-signals-save").disabled = !canEdit;
-    document.getElementById("lm-ai-signals-text").disabled = !canEdit;
+    note.hidden = canEdit;
+    document.getElementById("lm-ai-open-gen").hidden = !canEdit;
+    document.getElementById("lm-ai-signals-save").disabled = !canEdit || !signalsLoaded;
+    document.getElementById("lm-ai-signals-text").disabled = !canEdit || !signalsLoaded;
     syncGenerationControls();
     syncActions();
   }

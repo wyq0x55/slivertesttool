@@ -127,7 +127,17 @@
     var actionTd = document.createElement("td");
     actionTd.appendChild(buildEl("code", null, textVal(a.action)));
     var changesTd = document.createElement("td");
-    changesTd.appendChild(buildChangesNode(a.changes));
+    var changes = a.changes || [];
+    var diff = buildChangesNode(changes);
+    if (changes.length > 1) {
+      var details = document.createElement("details");
+      var fields = changes.filter(function (c) { return c.kind !== "truncated"; });
+      var summary = fields.length + (fields.length < changes.length ? " 项以上字段变更" : " 项字段变更");
+      details.append(buildEl("summary", null, summary), diff);
+      changesTd.appendChild(details);
+    } else {
+      changesTd.appendChild(diff);
+    }
     tr.append(
       buildEl("td", "lm-muted", stamp(a.created_at)),
       actionTd,
@@ -180,7 +190,15 @@
   function restore(form, state) {
     FILTER_KEYS.forEach(function (k) {
       var el = form.querySelector('[name="' + k + '"]');
-      if (el && state[k] != null) el.value = state[k];
+      if (!el) return;
+      var value = String(state[k] || "");
+      // A real <select> discards values it has no option for. Keep linked
+      // action/actor filters even while (or if) the options request is loading.
+      if (value && (k === "action" || k === "actor_id") &&
+          !Array.from(el.options).some(function (o) { return o.value === value; })) {
+        el.add(new Option(value, value));
+      }
+      el.value = value;
     });
   }
 
@@ -204,10 +222,9 @@
     if (!sel || !options || !options.length) return;
     var keep = sel.value;
     options.forEach(function (o) {
-      var el = document.createElement("option");
-      el.value = o.value;
-      el.textContent = o.label;
-      sel.appendChild(el);
+      var existing = Array.from(sel.options).find(function (item) { return item.value === o.value; });
+      if (existing) existing.textContent = o.label;
+      else sel.add(new Option(o.label, o.value));
     });
     sel.value = keep;
   }
@@ -224,15 +241,31 @@
     var exportLink = root.querySelector("#lm-audit-export");
     var page = 1;
     var loaded = 0;
+    var requestVersion = 0;
+    var applied = {};
+    var extra = root.querySelector("#lm-audit-extra");
+    var extraSummary = root.querySelector("#lm-audit-extra-summary");
+
+    function syncExtra(reveal) {
+      var labels = [];
+      ["action", "actor_id", "date_from", "date_to"].forEach(function (key, i) {
+        var input = form.elements.namedItem(key);
+        if (!input.value) return;
+        var selection = input.selectedOptions && input.selectedOptions[0];
+        labels.push(["操作", "操作人", "起", "止"][i] + "：" + (selection ? selection.textContent : input.value));
+      });
+      extraSummary.textContent = labels.length ? " · " + labels.join("，") : "：操作、操作人和日期";
+      if (reveal) extra.open = labels.length > 0;
+    }
 
     /**
-     * Keep the export link pointing at the filters currently in the form.
+     * Export the last applied query, not the in-progress edits in the form.
      * A stale href here would hand the reviewer a file that silently disagrees
      * with the screen they were looking at when they clicked it.
      */
     function syncExport() {
       if (!exportLink) return;
-      var filters = collect(form);
+      var filters = applied;
       exportLink.href = exportUrl(pid, filters);
       var n = Object.keys(filters).length;
       exportLink.textContent = n ? "导出 CSV（已筛选）" : "导出 CSV";
@@ -254,15 +287,21 @@
     }
 
     function load(append) {
-      var filters = collect(form);
+      // Editing a filter without applying it must not append a different
+      // query to the current rows or silently change their CSV export.
+      if (!append) applied = collect(form);
+      var filters = applied;
+      var version = ++requestVersion;
       var query = { page: append ? page : 1, page_size: PAGE_SIZE };
       FILTER_KEYS.forEach(function (k) {
         if (filters[k] != null) query[k] = filters[k];
       });
       if (!append) { page = 1; loaded = 0; }
       syncExport();
+      if (more) more.hidden = true;
       setInfo("加载中…");
       return api.listAudit(pid, query).then(function (data) {
+        if (version !== requestVersion) return;
         var items = data.items || [];
         loaded += items.length;
         render(items, append);
@@ -283,6 +322,7 @@
         if (more) more.hidden = loaded >= (data.total || 0);
         return data;
       }).catch(function (ex) {
+        if (version !== requestVersion) return;
         if (ex && ex.status === 401 && window.LM && window.LM.urls) {
           window.location = window.LM.urls.login;
           return;
@@ -303,6 +343,7 @@
     }
 
     if (form) {
+      form.addEventListener("input", function () { syncExtra(false); });
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         apply();
@@ -311,10 +352,8 @@
       if (reset) {
         reset.addEventListener("click", function (e) {
           e.preventDefault();
-          FILTER_KEYS.forEach(function (k) {
-            var el = form.querySelector('[name="' + k + '"]');
-            if (el) el.value = "";
-          });
+          restore(form, {});
+          syncExtra(true);
           apply();
         });
       }
@@ -329,7 +368,8 @@
 
     if (url) {
       restore(form, url.all());
-      url.onPop(function (state) { restore(form, state); load(false); });
+      syncExtra(true);
+      url.onPop(function (state) { restore(form, state); syncExtra(true); load(false); });
     }
 
     // Populate the dropdowns from real data, so a newly introduced action type
@@ -341,6 +381,7 @@
           function (a) { return { value: a, label: a }; }));
         fillOptions(form.querySelector('[name="actor_id"]'), (d.actors || []).map(
           function (a) { return { value: String(a.id), label: a.name }; }));
+        syncExtra(false);
       }).catch(function () { /* dropdowns stay at 全部; not fatal */ });
     }
 

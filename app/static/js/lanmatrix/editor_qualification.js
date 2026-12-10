@@ -154,24 +154,32 @@
       }
       return dialog;
     }
+    let signalRead = 0;
     async function openSignalListModal() {
       const dialog = ensureSignalListDialog();
       const api = resolveApi();
       const pid = resolveProjectId();
       const textarea = byId("lm-default-signal-list");
-      setStatus("lm-signal-list-status", "");
-      if (api && typeof api.getProject === "function" && pid > 0) {
-        try {
-          const data = await api.getProject(pid);
-          const proj = data && data.project || data || {};
-          cachedSignalList = String(proj.default_signal_list || "");
-        } catch (_e) {
-        }
-      }
-      if (textarea) textarea.value = cachedSignalList;
-      if (dialog) {
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.hidden = false;
+      const saveBtn = byId("lm-signal-list-save");
+      if (!dialog || !textarea || !saveBtn) return;
+      const read = ++signalRead;
+      textarea.value = "";
+      textarea.disabled = saveBtn.disabled = true;
+      setStatus("lm-signal-list-status", "正在读取已保存的信号集…");
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.hidden = false;
+      try {
+        const data = await api.getProject(pid);
+        const proj = data && data.project || data || {};
+        if (read !== signalRead) return;
+        if (typeof proj.default_signal_list !== "string") throw new Error("缺少默认信号集");
+        cachedSignalList = proj.default_signal_list;
+        textarea.value = cachedSignalList;
+        textarea.disabled = saveBtn.disabled = false;
+        setStatus("lm-signal-list-status", "");
+      } catch (err) {
+        if (read !== signalRead) return;
+        setStatus("lm-signal-list-status", "读取失败，不能保存。请关闭后重试。");
       }
     }
     async function saveDefaultSignalList(signalListText) {
@@ -278,7 +286,10 @@
           const data = await api.getProject(pid);
           const proj = data && data.project || data || {};
           cleanRoomLoaded = true;
-          setCleanRoomEnabled(proj.default_clean_room === true);
+          if (typeof proj.default_clean_room !== "boolean") throw new Error("未能读取已保存的洁净室状态");
+          setCleanRoomEnabled(proj.default_clean_room);
+          const root = doc.querySelector(".lm-exec-config");
+          toggle.disabled = root?.dataset.configurable !== "1";
           setStatus(
             "lm-clean-room-status",
             cleanRoomState ? "当前已开启：每次入队都会冷启动全新的 Silver 实例" : "当前已关闭"

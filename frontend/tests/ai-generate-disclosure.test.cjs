@@ -232,3 +232,24 @@ test("a successful generation collapses the panel and reports aria-expanded=fals
   assert.equal(harness.panel.hidden, true);
   assert.equal(harness.button.getAttribute("aria-expanded"), "false");
 });
+
+test("SBS source is required and visible; optional source survives closing and changing scenario", async () => {
+  const { environment: { get } } = disclosureHarness();
+  await settle();
+  const scenario = get("lm-ai-gen-scenario"), input = get("lm-ai-gen-payload");
+  const fields = get("lm-ai-source-fields"), toggle = get("lm-ai-source-toggle");
+  scenario.value = "sbs"; scenario.listeners.change();
+  assert.equal(input.required, true);
+  assert.equal(fields.hidden, false);
+  assert.equal(toggle.hidden, true);
+  input.value = '{"source_files":{"demo.c":"excerpt"}}'; input.listeners.input();
+  scenario.value = "procedure"; scenario.listeners.change();
+  assert.equal(input.required, false);
+  assert.equal(toggle.hidden, false);
+  toggle.listeners.click();
+  assert.equal(fields.hidden, true);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.match(toggle.textContent, /已填写/);
+  toggle.listeners.click();
+  assert.match(input.value, /demo.c/);
+});

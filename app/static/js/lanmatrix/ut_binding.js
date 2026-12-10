@@ -106,6 +106,19 @@
     $("ut-draft-state").classList.toggle("is-saved", loaded && !dirty && LMUt.can("configure"));
     $("ut-config-reset").disabled = busy || !LMUt.can("configure") || !dirty;
     $("ut-manifest-validation").textContent = "";
+    if (loaded) {
+      var active = [];
+      if (formValue("build.profile")) active.push("编译：" + formValue("build.profile"));
+      if (formValue("build.exclude_directories")) active.push("已排除目录");
+      if (formValue(CONTRACT_FLAG)) active.push("单次调用读值稳定");
+      if (configValue("stub_mode") === "llm") active.push("模型 Stub 候选");
+      if (configValue("max_repair_rounds") !== String(DEFAULTS.max_repair_rounds)) active.push("补用例上限 " + configValue("max_repair_rounds"));
+      if (configValue("function_step_limit") || configValue("budget_stop_observations")) active.push("自定义生成预算");
+      if (KEYS.some(function (key) {
+        return key.startsWith("host_") && configValue(key) !== (DEFAULTS[key] || "");
+      })) active.push("自定义工具路径");
+      $("ut-advanced-summary").textContent = active.length ? active.join(" · ") : "编译兼容、环境保证、AI 辅助与执行工具";
+    }
     renderRuleCatalog();
   }
   function ruleActivation(activation, policy, execution, defaults) {

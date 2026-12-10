@@ -375,16 +375,35 @@
       if (kpt) kpt.textContent = projects.length ? `活跃 ${active}` : "—";
     } catch (_e) { /* keep dash */ }
   }
-  async function loadLicense() {
+  let loadingLicense = false;
+  let licenseDraft = false;
+  async function loadLicense(force) {
+    // Switching tabs must not replace an unsaved value with a fresh snapshot.
+    if (loadingLicense || (licenseDraft && !force)) return;
+    loadingLicense = true;
+    const editor = $("lm-rtc-fields"), save = $("lm-rtc-save"), reset = $("lm-rtc-reset"), status = $("lm-rtc-status");
+    if (editor) editor.disabled = true;
+    if (save) save.disabled = true;
+    if (reset) reset.disabled = true;
+    if (status) status.textContent = "正在读取运行配置…";
+    let licenseOK = false;
     try {
       const data = await LMApi.adminGetLicense();
       paintLicense(data.license || {});
+      licenseOK = true;
     } catch (ex) { const info = $("lm-license-info"); if (info) info.textContent = ex.message; }
-    loadRuntimeConfig();
+    const runtimeOK = await loadRuntimeConfig();
+    if (editor) editor.disabled = !(licenseOK && runtimeOK);
+    if (save) save.disabled = !(licenseOK && runtimeOK);
+    if (reset) { reset.disabled = false; reset.textContent = licenseOK && runtimeOK ? "还原" : "重新读取"; }
+    if (status) status.textContent = licenseOK && runtimeOK ? "" : "未能读取完整配置。重新读取成功前不能保存。";
+    loadingLicense = false;
+    licenseDraft = false;
   }
   function stepLicense(d) {
     const el = $("lm-license-count");
     el.value = Math.max(1, (Number(el.value) || 1) + d);
+    licenseDraft = true;
   }
   const licDec = $("lm-lic-dec"); if (licDec) licDec.addEventListener("click", () => stepLicense(-1));
   const licInc = $("lm-lic-inc"); if (licInc) licInc.addEventListener("click", () => stepLicense(1));
@@ -404,12 +423,12 @@
     silver_pool_reconcile_seconds: {
       label: "实例池同步间隔",
       help: "Worker 将池大小与并发上限对齐的周期",
-      unit: "秒", step: 0.5,
+      unit: "秒",
     },
     silver_max_runs_per_instance: {
       label: "单实例最大复用轮次",
       help: "单个预热 Silver 进程累计执行达到该次数后自动优雅退休重建（0 表示不限）",
-      unit: "次", step: 5,
+      unit: "次",
     },
     silver_clean_room: {
       label: "车规洁净室模式 (Clean-Room)",
@@ -418,7 +437,7 @@
     execution_timeout: {
       label: "执行超时",
       help: "单个测试的最长运行时间，超时判定为失败",
-      unit: "秒", step: 1,
+      unit: "秒",
     },
     silver_gui: {
       label: "Silver 图形界面",
@@ -427,32 +446,32 @@
     silver_max_csv_bytes: {
       label: "单次运行 output.csv 熔断上限",
       help: "缺失信号白名单时防止全量录制撑爆磁盘的字节上限（0 表示不限制）",
-      unit: "Byte", step: 16777216,
+      unit: "Byte",
     },
     task_event_retention: {
       label: "任务事件保留条数",
       help: "每个任务最多保留的历史事件（日志/进度）条数；每日凌晨自动清理，也可在任务管理中手动清理",
-      unit: "条", step: 100,
+      unit: "条",
     },
     curve_max_file_mb: {
       label: "变量曲线 · 最大 output.csv",
       help: "超过此大小的 output.csv 不在变量曲线中解析（仍可通过运行报告下载）",
-      unit: "MiB", step: 1,
+      unit: "MiB",
     },
     curve_point_limit: {
       label: "变量曲线 · 精确点上限",
       help: "单个变量在当前区间内的跳变点超过此数时，改为按像素发送最小/最大包络，并在图上标注",
-      unit: "点", step: 500,
+      unit: "点",
     },
     curve_max_lanes: {
       label: "变量曲线 · 最大泳道数",
       help: "同时显示的变量（泳道）上限，也是保存视图的上限",
-      unit: "条", step: 1,
+      unit: "条",
     },
     curve_cache_mb: {
       label: "变量曲线 · 索引缓存上限",
       help: "已解析 output.csv 的磁盘索引缓存总大小，超出后按最久未用淘汰",
-      unit: "MiB", step: 16,
+      unit: "MiB",
     },
   };
   // The last values fetched from the server, used to compute the dirty set.
@@ -467,18 +486,18 @@
           type: "checkbox",
           className: "lm-rtc-input",
           dataset: { key: String(field.key), type: "bool" },
-          checked: !!field.value,
+          checked: !!field.value, ariaLabel: meta.label,
         }),
         el("span", { className: "track" }),
       ]));
     } else {
-      const step = meta.step != null ? meta.step : (field.type === "int" ? 1 : "any");
+      const step = field.type === "int" ? 1 : "any";
       const input = el("input", {
         type: "number",
         className: "lm-rtc-input lm-rtc-num",
         dataset: { key: String(field.key), type: String(field.type) },
         value: field.value == null ? "" : String(field.value),
-        step: String(step),
+        step: String(step), ariaLabel: meta.label, required: true,
       });
       if (field.min != null) input.min = String(field.min);
       if (field.max != null) input.max = String(field.max);
@@ -502,10 +521,39 @@
     _rtcServer = (data && data.values) || {};
     const host = $("lm-rtc-rows");
     if (!host) return;
-    const children = fields.length
-      ? fields.map(rtcRow)
-      : [el("div", { className: "muted lm-rtc-empty", text: "暂无可调项" })];
-    host.replaceChildren(...children);
+    const direct = new Set(["silver_pool_enabled", "silver_clean_room", "execution_timeout"]);
+    const labels = { pool: "实例池调优", runner: "运行器选项", maintenance: "日志保留", curves: "曲线读取与缓存" };
+    const groups = new Map();
+    const expanded = new Set(Array.from(host.querySelectorAll("details[open]"), (d) => d.dataset.group));
+    const children = [];
+    fields.forEach((field) => {
+      if (direct.has(field.key)) { children.push(rtcRow(field)); return; }
+      const key = field.group || "other";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(field);
+    });
+    groups.forEach((entries, group) => {
+      const summary = el("summary", {});
+      const section = el("details", { className: "lm-rtc-group", dataset: { group }, open: expanded.has(group) }, [summary, ...entries.map(rtcRow)]);
+      const inputs = Array.from(section.querySelectorAll(".lm-rtc-input"));
+      function describeGroup() {
+        const overrides = [];
+        let dirty = false;
+        entries.forEach((f, index) => {
+          const input = inputs[index];
+          const value = f.type === "bool" ? input.checked : (input.value === "" ? null : Number(input.value));
+          if (value !== f.value) dirty = true;
+          if (value !== f.default) overrides.push((RTC_META[f.key]?.label || f.key) + "：" +
+            (value === null ? "未填写" : typeof value === "boolean" ? (value ? "开启" : "关闭") : value));
+        });
+        summary.textContent = (labels[group] || "其他设置") + " · " +
+          (overrides.length ? overrides.join("，") : entries.length + " 项沿用默认值") + (dirty ? " · 未保存" : "");
+      }
+      describeGroup();
+      section.addEventListener("input", describeGroup);
+      children.push(section);
+    });
+    host.replaceChildren(...(children.length ? children : [el("div", { className: "muted lm-rtc-empty", text: "暂无可调项" })]));
   }
 
   async function loadRuntimeConfig() {
@@ -513,8 +561,10 @@
     try {
       const data = await LMApi.adminGetRuntimeConfig();
       paintRuntimeConfig(data);
+      return true;
     } catch (ex) {
       if (host) host.replaceChildren(el("div", { className: "lm-err", text: ex.message == null ? "" : String(ex.message) }));
+      return false;
     }
   }
 
@@ -538,8 +588,18 @@
   // One 保存 commits both the concurrency limit (license) and the hot-reloadable
   // runtime config, then reloads so the ring / stepper / rows reflect the server
   // and the dirty state resets.
+  const rtcCard = $("lm-rtc-card");
+  if (rtcCard) rtcCard.addEventListener("input", () => { licenseDraft = true; });
   const rtcSave = $("lm-rtc-save");
   if (rtcSave) rtcSave.addEventListener("click", async () => {
+    if (rtcSave.disabled) return;
+    const invalid = rtcCard && Array.from(rtcCard.querySelectorAll("input")).find((input) => !input.checkValidity());
+    if (invalid) {
+      const group = invalid.closest("details");
+      if (group) group.open = true;
+      invalid.focus(); invalid.reportValidity();
+      return;
+    }
     const changes = rtcChanges();
     const licEl = $("lm-license-count");
     const licVal = licEl ? Math.max(1, Number(licEl.value) || 1) : null;
@@ -550,12 +610,12 @@
     try {
       if (licChanged) await LMApi.adminSetLicense(licVal);
       if (Object.keys(changes).length) await LMApi.adminSetRuntimeConfig(changes);
-      await loadLicense();
+      await loadLicense(true);
       toast("已保存并生效", true);
     } catch (ex) { toast(ex.message || "保存失败", false); }
   });
   const rtcReset = $("lm-rtc-reset");
-  if (rtcReset) rtcReset.addEventListener("click", loadLicense);
+  if (rtcReset) rtcReset.addEventListener("click", () => loadLicense(true));
 
   // --- tasks --------------------------------------------------------------- //
   async function loadTasks() {

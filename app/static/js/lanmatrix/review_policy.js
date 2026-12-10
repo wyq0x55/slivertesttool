@@ -105,7 +105,27 @@
       reviewer_name: r.reviewer_name || "",
     }));
     renderRoutes();
+    showSummary(false);
   }
+
+  function showSummary(draft) {
+    const names = [passBox.checked && "PASS", untBox.checked && "Untestable"].filter(Boolean);
+    const fallback = reviewerSel.selectedOptions[0]?.textContent || "项目负责人";
+    const dirty = draft && (
+      passBox.checked !== committed.pass || untBox.checked !== committed.untestable ||
+      Number(reviewerSel.value || 0) !== Number(committed.default_reviewer_id || 0) ||
+      routes.length !== committed.routes.length || routes.some((row, i) => {
+        const saved = committed.routes[i];
+        return row.category !== saved.category || Number(row.reviewer_id) !== Number(saved.reviewer_id);
+      })
+    );
+    document.getElementById("lm-rv-policy-summary").textContent =
+      (dirty ? "· 有未保存更改 · " : "· ") + (names.length ? names.join("、") + " 需审" : "无必审判定")
+      + " · " + routes.length + " 条分派规则 · 兜底：" + (reviewerSel.value ? fallback : "项目负责人");
+  }
+
+  panel.addEventListener("change", () => showSummary(true));
+  panel.addEventListener("input", () => showSummary(true));
 
   function renderRoutes() {
     if (!routeHost) return;
@@ -246,6 +266,7 @@
   }
 
   function setMsg(text, kind) {
+    if (kind === "error") panel.open = true;
     msg.textContent = text || "";
     msg.className = kind === "error" ? "lm-rv-pol-err" : "muted";
   }
@@ -268,6 +289,7 @@
       syncRoutesFromDom();
       routes.push({ category: "", reviewer_id: null, reviewer_name: "" });
       renderRoutes();
+      showSummary(true);
       const last = routeHost.querySelector(
         ".lm-rv-route:last-child .lm-rv-route-cat");
       if (last) last.focus();
@@ -293,6 +315,7 @@
         return;
       }
       renderRoutes();
+      showSummary(true);
     });
     routeHost.addEventListener("change", () => {
       syncRoutesFromDom();
@@ -308,7 +331,11 @@
   async function load() {
     try {
       const data = await LMApi.projectDashboard(projectId);
-      const policy = (data && data.review_policy) || committed;
+      const policy = data && data.review_policy;
+      if (!policy || typeof policy.pass !== "boolean" || typeof policy.untestable !== "boolean"
+          || !Array.isArray(data.review_routes) || !("default_reviewer_id" in data)) {
+        throw new Error("未收到完整的评审策略");
+      }
       committed = {
         pass: !!policy.pass,
         untestable: !!policy.untestable,
@@ -322,13 +349,17 @@
       // Only an admin gets the panel. A reader who can see the project can also
       // read this endpoint, so without this gate they would be shown working
       // checkboxes that fail only on save.
-      if (data && data.can_edit_policy) { panel.hidden = false; }
+      if (data && data.can_edit_policy) {
+        document.getElementById("lm-rv-policy-fields").disabled = false;
+        panel.hidden = false;
+      }
     } catch (err) {
       // A reader hitting 403 is the expected path, not a fault: leave the
       // panel hidden and stay quiet. Anything else is worth surfacing.
       const status = err && err.status;
       if (status !== 403 && status !== 401) {
         panel.hidden = false;
+        document.getElementById("lm-rv-policy-summary").textContent = "· 未能读取，当前不可编辑";
         setMsg("评审策略加载失败：" + ((err && err.message) || "未知错误"), "error");
       }
     }
