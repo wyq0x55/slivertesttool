@@ -460,8 +460,8 @@ def test_worker_persists_original_silver_error_only_in_authorized_job_detail(
             def set_module_property(self, module, key, value):
                 assert key == "remote_cluster" and value == "host32"
 
-            def set_silver_property(self, key, value):
-                assert key == "macroStep" and value == "0.001"
+            def set_project_property(self, key, value):
+                assert key == "macroStep" and value == 0.001
                 self.log.write_text("old entry\\n" * 2000
                                     + "Authorization: Bearer secret-console-marker\\n"
                                     + "ERROR child.dll: symbol not found", encoding="utf-8")
@@ -482,13 +482,13 @@ def test_worker_persists_original_silver_error_only_in_authorized_job_detail(
     assert result["status"] == "failed" and result["model_id"] is None
     assert result["error"]["stage"] == "silver_configure"
     report = result["error_diagnostics"]
-    assert report["operation"] == 'set_silver_property("macroStep", "0.001")'
+    assert report["operation"] == 'set_project_property("macroStep", 0.001)'
     assert report["stage"] == result["stage"]
     assert [(e["type"], e["message"]) for e in report["exception_chain"]][-2:] == [
         ("ConnectionClosedError", "Silver disconnected"),
         ("OSError", "receiving: not enough data; password=[REDACTED]"),
     ]
-    assert "set_silver_property" in report["exception_chain"][-1]["traceback"]
+    assert "set_project_property" in report["exception_chain"][-1]["traceback"]
     assert report["console"]["status"] == "available"
     assert report["console"]["text"].endswith("ERROR child.dll: symbol not found")
     assert report["truncated"] and report["console"]["truncated"]

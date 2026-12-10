@@ -686,10 +686,10 @@ class SilverRunner(SilverRunnerBase):
                     stage = "silver_configure"
                     operation = 'set_module_property("remote_cluster", "host32")'
                     silver.set_module_property(moduleuuid, "remote_cluster", "host32")
-                    operation = 'set_silver_property("macroStep", "0.001")'
-                    silver.set_silver_property("macroStep", "0.001")
-                    operation = 'set_silver_property("speedup", "0.0")'
-                    silver.set_silver_property("speedup", "0.0")
+                    operation = 'set_project_property("macroStep", 0.001)'
+                    silver.set_project_property("macroStep", 0.001)
+                    operation = 'set_project_property("speedup", 0.0)'
+                    silver.set_project_property("speedup", 0.0)
                     stage, operation = "silver_save", "save"
                     silver.save(str(sil_path))
                 except BaseException:
