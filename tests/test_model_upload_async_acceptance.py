@@ -422,6 +422,126 @@ def test_known_rejection_keeps_validation_history_but_is_not_a_receipt(client, p
     assert history["upload_failures"] == [failure]
 
 
+def test_worker_persists_original_silver_error_only_in_authorized_job_detail(
+        app_ctx, client, project, monkeypatch, tmp_path, caplog):
+    """Exercise the real Silver helper process with a synthetic Python API (no license)."""
+    import json
+    import textwrap
+
+    from app.models import AuditLog, ModelUploadJob
+
+    packages = tmp_path / "fake-packages"
+    api = packages / "synopsys" / "silver" / "remotescripting"
+    api.mkdir(parents=True)
+    for directory in (api, api.parent, api.parent.parent):
+        (directory / "__init__.py").touch()
+    (packages / "Pyro4.py").write_text(
+        "from types import SimpleNamespace\nconfig = SimpleNamespace()\n", encoding="utf-8")
+    (api / "remotesilverapi.py").write_text(textwrap.dedent('''
+        import os
+        from pathlib import Path
+
+        class ConnectionClosedError(Exception):
+            pass
+
+        class LocalSilverNative:
+            def __init__(self, **options):
+                self.process = self
+                self.pid = os.getpid()
+                self.log = Path(options["args"][0][3:].strip("\\\"'"))
+                Path(os.environ["FAKE_BUILD_LOG_PATH"]).write_text(str(self.log), encoding="utf-8")
+
+            def poll(self):
+                return None
+
+            def add_module(self, **kwargs):
+                return "fixture"
+
+            def set_module_property(self, module, key, value):
+                assert key == "remote_cluster" and value == "host32"
+
+            def set_silver_property(self, key, value):
+                assert key == "macroStep" and value == "0.001"
+                self.log.write_text("old entry\\n" * 2000
+                                    + "Authorization: Bearer secret-console-marker\\n"
+                                    + "ERROR child.dll: symbol not found", encoding="utf-8")
+                try:
+                    raise OSError("receiving: not enough data; password=secret-exception-marker")
+                except OSError as exc:
+                    raise ConnectionClosedError("Silver disconnected") from exc
+    '''), encoding="utf-8")
+    monkeypatch.syspath_prepend(str(packages))
+    monkeypatch.setenv("SILVER_HOME", str(tmp_path / "fake-only"))
+    monkeypatch.setenv("FAKE_BUILD_LOG_PATH", str(tmp_path / "console-path"))
+    monkeypatch.setattr(app_ctx.config_obj, "RUNNER_BACKEND", "silver")
+    job = accepted(client, project)
+    assert "error_diagnostics" not in job
+    run_job(app_ctx, job["id"])
+
+    result = get_job(client, project, job["id"])
+    assert result["status"] == "failed" and result["model_id"] is None
+    assert result["error"]["stage"] == "silver_configure"
+    report = result["error_diagnostics"]
+    assert report["operation"] == 'set_silver_property("macroStep", "0.001")'
+    assert report["stage"] == result["stage"]
+    assert [(e["type"], e["message"]) for e in report["exception_chain"]][-2:] == [
+        ("ConnectionClosedError", "Silver disconnected"),
+        ("OSError", "receiving: not enough data; password=[REDACTED]"),
+    ]
+    assert "set_silver_property" in report["exception_chain"][-1]["traceback"]
+    assert report["console"]["status"] == "available"
+    assert report["console"]["text"].endswith("ERROR child.dll: symbol not found")
+    assert report["truncated"] and report["console"]["truncated"]
+    assert not Path((tmp_path / "console-path").read_text(encoding="utf-8")).exists()
+    assert not list((Path(app_ctx.config_obj.UPLOAD_DIR) / "model-upload-staging").iterdir())
+    assert get_models(client, project) == []
+    assert "error_diagnostics" not in get_jobs(client, project)[0]
+    assert "error_diagnostics" not in result["error"]
+    with app_ctx.app_context():
+        raw_receipt = db.session.get(ModelUploadJob, job["id"]).error
+        audit_entry = AuditLog.query.filter_by(action="model.upload.failed").one().new_value
+        reader = LMUser(username="diagnostics-reader", display_name="Reader")
+        other = Project(code="DIAG-OTHER", name="Other", owner_id=None)
+        db.session.add_all([reader, other])
+        db.session.flush()
+        db.session.add(ProjectMember(project_id=project, user_id=reader.id, role="reader"))
+        db.session.commit()
+        reader_id, other_id = reader.id, other.id
+    assert "console" not in json.dumps(audit_entry).lower()
+    for secret in ("secret-exception-marker", "secret-console-marker"):
+        assert secret not in json.dumps(raw_receipt)
+        assert secret not in json.dumps(result)
+        assert secret not in caplog.text
+    assert client.get(f"{root(other_id)}/upload-jobs/{job['id']}").status_code == 404
+    login(client, reader_id)
+    assert client.get(f"{root(project)}/upload-jobs/{job['id']}").status_code == 403
+
+
+def test_legacy_failed_job_has_summary_but_no_invented_diagnostics(app_ctx, client, project):
+    from app.models import ModelUploadJob
+
+    job = accepted(client, project)
+    old_error = {"stage": "silver_save", "message": "old summary", "hint": "old hint"}
+    with app_ctx.app_context():
+        stored = db.session.get(ModelUploadJob, job["id"])
+        stored.status, stored.stage, stored.error = "failed", "silver_save", old_error
+        db.session.commit()
+    reply = client.get(f"{root(project)}/upload-jobs/{job['id']}")
+    assert reply.headers["Cache-Control"] == "no-store"
+    result = reply.json["data"]["upload_job"]
+    assert result["error"] == old_error and "error_diagnostics" not in result
+
+
+def test_dependency_failure_shows_specific_missing_file_without_a_silver_log(app_ctx, client, project):
+    jid = accepted(client, project, sbs=(BytesIO(b"sub_module(missing.dll)"), "plant.sbs"))["id"]
+    run_job(app_ctx, jid)
+    report = get_job(client, project, jid)["error_diagnostics"]
+    assert report["stage"] == "bundle_dependencies" and not report["operation"]
+    assert report["exception_chain"][-1]["type"] == "ModelError"
+    assert "missing.dll" in report["exception_chain"][-1]["message"]
+    assert report["console"] == {"status": "not_captured", "text": "", "truncated": False}
+
+
 def test_cleanup_after_windows_style_locked_old_attempt_spares_published_files(
         app_ctx, client, project, monkeypatch):
     import os

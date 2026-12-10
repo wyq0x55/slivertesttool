@@ -140,7 +140,9 @@ def get_model_upload_job(project_id, job_id):
     job = ModelUploadJob.query.filter_by(id=job_id, project_id=project_id).first()
     if job is None:
         return err("NOT_FOUND", "未找到该项目的模型上传任务。", status=404)
-    return ok({"upload_job": job.public()})
+    response, status = ok({"upload_job": job.public(include_diagnostics=True)})
+    response.headers["Cache-Control"] = "no-store"
+    return response, status
 
 
 @bp.post("/projects/<int:project_id>/models/current")

@@ -16,6 +16,7 @@ from flask import current_app
 from ..extensions import db
 from ..models import ModelUploadJob
 from ..models.lanmatrix import _utcnow
+from ..runners.build_diagnostics import build_report
 from . import license_service, project_model_service as models, worker_lock
 from .lanmatrix import audit
 
@@ -228,8 +229,8 @@ _FAILURES = {
 
 def _fail_locked(job, stage, cause=None):
     message, hint = _FAILURES[stage]
-    # Distinguish known actionable causes while returning only server-authored
-    # strings. Never serialize a native exception, absolute path, or console.
+    # List and audit summaries remain compact and server-authored. The bounded
+    # evidence is persisted with the receipt, not copied into project audit.
     if isinstance(cause, models.ModelBuildError) and stage.startswith("silver_"):
         if cause.detail == "timeout":
             message, hint = "Silver 在此阶段超时。", "请管理员按任务编号检查工作进程的 Silver 日志。"
@@ -240,11 +241,12 @@ def _fail_locked(job, stage, cause=None):
     elif isinstance(cause, PermissionError):
         message = "工作进程没有读写模型文件的权限。"
     job.status, job.stage, job.finished_at = "failed", stage, _utcnow()
-    job.error = {"stage": stage, "message": message, "hint": hint}
+    summary = {"stage": stage, "message": message, "hint": hint}
+    job.error = {**summary, "error_diagnostics": build_report(stage, cause)}
     audit.record("model.upload.failed", project_id=job.project_id, actor_id=job.created_by,
                  object_type="model_upload_job", object_id=job.id, result="failure",
                  new_value={"upload_job_id": job.id, "name": job.name, "version": job.version,
-                            "files": job.public()["files"], **job.error}, error_summary=message)
+                            "files": job.public()["files"], **summary}, error_summary=message)
 
 
 def _finish_failure(data, stage, cause):
@@ -297,9 +299,11 @@ def _build(data):
         return
     except Exception as exc:
         db.session.rollback()
-        log.exception("Model upload %s failed at %s (attempt %s)", job_id, stage, attempt)
-        cause = getattr(exc, "stage", stage)
-        if _finish_failure(data, cause if cause in _FAILURES else stage, exc):
+        reported = getattr(exc, "stage", stage)
+        cause_stage = reported if reported in _FAILURES else stage
+        log.warning("Model upload %s failed at %s (attempt %s, %s)",
+                    job_id, cause_stage, attempt, type(exc).__name__)
+        if _finish_failure(data, cause_stage, exc):
             _clean_terminal(cfg, data["root"], key, attempt, ready=False)
         return
     _clean_terminal(cfg, data["root"], key, attempt, ready=True)

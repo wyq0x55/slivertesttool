@@ -44,6 +44,7 @@ from werkzeug.datastructures import FileStorage
 from ..config import BASE_DIR
 from ..extensions import db
 from ..models import AuditLog, Project, ProjectModel, TestBook
+from ..runners import build_diagnostics
 
 
 class ModelError(Exception):
@@ -52,12 +53,15 @@ class ModelError(Exception):
 
 class ModelBuildError(ModelError):
     def __init__(self, stage: str, message: str, *, detail: str = "",
-                 console: str = "", hint: str = "") -> None:
+                 console: str = "", hint: str = "", operation: str = "",
+                 console_capture: dict | None = None) -> None:
         super().__init__(message)
         self.stage = stage
         self.detail = detail
         self.console = console
         self.hint = hint
+        self.operation = operation
+        self.console_capture = console_capture
 
 
 _UPLOAD_FAILURE = "model.upload.failed"
@@ -75,9 +79,9 @@ def record_bundle_failure(project_id: int, actor_id: int, name: str, version: st
         "files": files[:20],
         "stage": getattr(error, "stage", "bundle_validate"),
         "message": str(error).replace("\x00", "")[:1000],
-        "detail": getattr(error, "detail", "").replace("\x00", "")[:2000],
+        "detail": build_diagnostics.safe_text(getattr(error, "detail", ""), 2000)[0],
         "hint": getattr(error, "hint", ""),
-        "console": getattr(error, "console", "").replace("\x00", "")[:8192],
+        "console": build_diagnostics.safe_text(getattr(error, "console", ""), 8192)[0],
     }
     entry = audit.record(
         _UPLOAD_FAILURE, actor_id=actor_id, project_id=project_id,
@@ -221,7 +225,8 @@ def _generate_sil(config, sil_path: Path, dll_ref: str, sbs_ref: str) -> None:
                 message = "服务器未配置 Silver 安装路径。"
                 hint = "请管理员设置 SILVER_HOME 并重启平台服务。"
             raise ModelBuildError(exc.stage, message, detail=detail,
-                                  console=exc.console, hint=hint) from exc
+                                  console=exc.console, hint=hint, operation=exc.operation,
+                                  console_capture=exc.console_capture) from exc
     else:
         _write_text_sil(sil_path, _module_argument(dll_ref), _module_argument(sbs_ref))
 

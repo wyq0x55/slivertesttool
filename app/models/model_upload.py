@@ -36,13 +36,17 @@ class ModelUploadJob(db.Model):
     started_at = db.Column(db.DateTime)
     finished_at = db.Column(db.DateTime)
 
-    def public(self):
+    def public(self, *, include_diagnostics=False):
+        # Older receipts contain only the summary, without native evidence.
+        error = self.error.copy() if self.error is not None else None
+        diagnostics = error.pop("error_diagnostics", None) if error else None
         parts = self.manifest
         files = [parts[k] for k in ("dll", "sbs", "pdb", "sil") if parts.get(k)]
         return {
             "id": self.id, "name": self.name, "version": self.version,
             "status": self.status, "stage": self.stage, "files": files + parts["extra"],
-            "model_id": self.model_id, "error": self.error,
+            "model_id": self.model_id, "error": error,
+            **({"error_diagnostics": diagnostics} if include_diagnostics and diagnostics else {}),
             "created_at": _iso(self.created_at), "started_at": _iso(self.started_at),
             "finished_at": _iso(self.finished_at),
         }

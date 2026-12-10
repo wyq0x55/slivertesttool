@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextvars
 import heapq
-import locale
 import logging
 import multiprocessing
 import os
@@ -34,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, NoReturn, Optional
 
+from . import build_diagnostics
 from .process_guard import (
     kill_process_tree, pid_is_running, require_process_job, retain_cleanup,
     release_cleanup, retry_pending_cleanup,
@@ -43,8 +43,14 @@ logger = logging.getLogger("silver.runner")
 _launch_deadline = contextvars.ContextVar("silver_launch_deadline", default=None)
 
 
-def _silver_worker(connection, silver_home: str, options: dict) -> None:
+def _silver_worker(connection, silver_home: str, options: dict, capture_build_errors=False) -> None:
     """Keep all native API calls inside a process that can be terminated."""
+    def send_error(exc):
+        if capture_build_errors:
+            connection.send(("build_error", build_diagnostics.exception_chain(exc)))
+        else:
+            connection.send(("error", f"{type(exc).__name__}: {exc}"))
+
     if os.name != "nt":
         os.setsid()
     connection.send(("ready", None))
@@ -63,13 +69,13 @@ def _silver_worker(connection, silver_home: str, options: dict) -> None:
                 result = getattr(silver, name)(*args, **kwargs)
                 connection.send(("ok", result))
             except Exception as exc:
-                connection.send(("error", f"{type(exc).__name__}: {exc}"))
+                send_error(exc)
             if name == "exit":
                 return
     except EOFError:
         pass
     except Exception as exc:
-        connection.send(("error", f"{type(exc).__name__}: {exc}"))
+        send_error(exc)
     finally:
         connection.close()
 
@@ -155,12 +161,14 @@ _IO_WATCHDOG = _IoDeadlineWatchdog()
 class _SilverSession:
     """Synchronous API proxy with an absolute deadline and tree ownership."""
 
-    def __init__(self, silver_home: str, options: dict, deadline: float) -> None:
+    def __init__(self, silver_home: str, options: dict, deadline: float, *,
+                 capture_build_errors=False) -> None:
         retry_pending_cleanup()
+        self._capture_build_errors = capture_build_errors
         context = multiprocessing.get_context("spawn")
         self._connection, remote = context.Pipe()
         self._worker = context.Process(
-            target=_silver_worker, args=(remote, silver_home, options))
+            target=_silver_worker, args=(remote, silver_home, options, capture_build_errors))
         self._job = None
         self._native_pid = None
         self._deadline = deadline
@@ -281,6 +289,13 @@ class _SilverSession:
             raise
         if timed_out[0]:
             raise RunnerError("timeout")
+        if status == "build_error":
+            chain, truncated = value
+            original = chain[0]
+            exc = RunnerError(f"Execution error: {original['type']}: {original['message']}")
+            exc.native_build_chain = chain
+            exc.native_build_truncated = truncated
+            raise exc
         if status == "error":
             raise RunnerError(f"Execution error: {value}")
         return value
@@ -317,7 +332,13 @@ class _SilverSession:
         finally:
             self._io_lock.release()
             if should_stop:
-                self.stop()
+                try:
+                    self.stop()
+                except Exception:
+                    if not self._capture_build_errors:
+                        raise
+                    # stop() retains ownership for a later cleanup retry.
+                    logger.warning("Cleanup pending after failed Silver generation call")
 
     def call(self, name: str, *args: Any, **kwargs: Any) -> Any:
         return self._call(name, *args, _kwargs=kwargs)
@@ -424,10 +445,17 @@ class RunnerError(Exception):
 
 
 class SilGenerationError(RunnerError):
-    def __init__(self, stage: str, message: str, console: str = "") -> None:
+    def __init__(self, stage: str, message: str, console: str = "", *,
+                 operation: str = "", console_capture=None) -> None:
         super().__init__(message)
         self.stage = stage
-        self.console = console
+        self.operation = operation
+        if console_capture is None:
+            text, clipped = build_diagnostics.safe_text(console, build_diagnostics.CONSOLE_BYTES)
+            console_capture = build_diagnostics.console_capture(
+                "available" if text else "not_captured", text, clipped)
+        self.console_capture = console_capture
+        self.console = console_capture["text"]
 
 
 class SilverLaunchCleanupError(RunnerError):
@@ -628,7 +656,8 @@ class SilverRunner(SilverRunnerBase):
         """
         silver_home = os.environ.get("SILVER_HOME")
         if not silver_home:
-            raise SilGenerationError("silver_launch", "SILVER_HOME environment variable is not set.")
+            raise SilGenerationError("silver_launch", "SILVER_HOME environment variable is not set.",
+                                     operation="check SILVER_HOME")
 
         sil_path = Path(sil_path)
         sil_path.parent.mkdir(parents=True, exist_ok=True)
@@ -639,7 +668,7 @@ class SilverRunner(SilverRunnerBase):
         with tempfile.TemporaryDirectory(prefix="silver-build-", ignore_cleanup_errors=True) as log_dir:
             console_log = Path(log_dir) / "Console.log"
             log_argument = f'"{console_log}"' if os.name == "nt" else shlex.quote(str(console_log))
-            stage = "silver_launch"
+            stage, operation = "silver_launch", "LocalSilverNative(sil=None)"
             try:
                 silver = _SilverSession(silver_home, dict(
                     sil=None,
@@ -650,38 +679,40 @@ class SilverRunner(SilverRunnerBase):
                     args=[f"-l {log_argument}"],
                     silent=True,
                     backend="native",
-                ), time.monotonic() + bound)
+                ), time.monotonic() + bound, capture_build_errors=True)
                 try:
-                    stage = "silver_add_module"
+                    stage, operation = "silver_add_module", "add_module"
                     moduleuuid = silver.add_module(index=index, sil_line=sil_line)
                     stage = "silver_configure"
+                    operation = 'set_module_property("remote_cluster", "host32")'
                     silver.set_module_property(moduleuuid, "remote_cluster", "host32")
+                    operation = 'set_silver_property("macroStep", "0.001")'
                     silver.set_silver_property("macroStep", "0.001")
+                    operation = 'set_silver_property("speedup", "0.0")'
                     silver.set_silver_property("speedup", "0.0")
-                    stage = "silver_save"
+                    stage, operation = "silver_save", "save"
                     silver.save(str(sil_path))
-                finally:
+                except BaseException:
+                    try:
+                        self._safe_dispose(silver)
+                    except Exception:
+                        logger.warning("Cleanup pending after failed Silver generation")
+                    raise
+                else:
+                    operation = "close Silver session"
                     self._safe_dispose(silver)
+                operation = "verify saved .sil"
                 if not sil_path.is_file():
                     raise RunnerError(f"Silver did not write the model: {sil_path}")
             except Exception as exc:
                 message = str(exc) if isinstance(exc, RunnerError) else f"{type(exc).__name__}: {exc}"
-                raise SilGenerationError(stage, message, self._build_console_tail(console_log)) from exc
+                try:
+                    capture = build_diagnostics.read_console(console_log)
+                except Exception:
+                    capture = build_diagnostics.console_capture("unreadable")
+                raise SilGenerationError(stage, message, operation=operation,
+                                         console_capture=capture) from exc
         return sil_path
-
-    @staticmethod
-    def _build_console_tail(path: Path) -> str:
-        limit = 8192
-        try:
-            with path.open("rb") as stream:
-                stream.seek(max(0, os.fstat(stream.fileno()).st_size - limit))
-                data = stream.read(limit)
-        except OSError:
-            return ""
-        try:
-            return data.decode("utf-8-sig").strip()
-        except UnicodeDecodeError:
-            return data.decode(locale.getpreferredencoding(False), errors="replace").strip()
 
     def run(self, ctx: RunContext) -> None:
         """Dedicated-instance path: launch, run, dispose."""

@@ -46,7 +46,7 @@ def test_silver_upload_failure_is_visible_after_navigation(app_ctx, client, monk
     initial_models = initial.json["data"]["models"]
 
     class FailedSilverSession:
-        def __init__(self, silver_home, options, deadline):
+        def __init__(self, silver_home, options, deadline, **kwargs):
             log_arg, = options["args"]
             assert log_arg.startswith("-l ")
             self.log = Path(log_arg.removeprefix("-l ").strip("\"'"))
