@@ -1,0 +1,40 @@
+# Appearance verification on real pages
+
+Run this gate from the repository root. It starts a fresh, password-protected PostgreSQL instance on a random loopback port, creates only synthetic projects and runs, and serves the real Flask routes, templates, CSS, JS, fonts and vendored bundles to a fresh Chromium/Edge profile. No production DSN, model, proprietary project, Silver runner, or browser profile is used. No projects are submitted for execution.
+
+## Run
+
+Requirements: the project's Python dependencies, an unprivileged PostgreSQL installation with `initdb` and `pg_ctl`, a supported local Playwright installation available to Node, and Edge (or set `APPEARANCE_BROWSER=chrome` for Chrome). No additional npm dependencies are needed by the application.
+
+```powershell
+# From the repository root; substitute paths on your machine.
+$env:PYTHON = (Resolve-Path .venv/Scripts/python.exe).Path
+$env:PG_BIN = 'C:\Program Files\PostgreSQL\18\bin'
+$env:NODE_PATH = 'C:\path\to\playwright-installation\node_modules'
+$env:APPEARANCE_REPORT = Join-Path $env:TEMP 'silver-appearance-routes.json'
+node frontend/tests/browser/appearance-routes.cjs
+```
+
+The default matrix is **every registered scenario × all nine presets × light and dark × 1280, 390 and 320 CSS pixels**. Every discovered full page in `app/templates/lanmatrix` must have a scenario, and every setup must reach its expected visible UI. A failed visual assertion or a missing/redirected scene returns a nonzero process status. Focus indicators are sampled after CSS transitions settle. A known-bad 1:1 text fixture guards against a vacuous pass.
+
+Environment variables for investigation:
+- `APPEARANCE_SCENES`: regular expression on scenario names (e.g. `^silver-(matrix|imports|steps|curves|sbs)$`).
+- `APPEARANCE_WIDTHS`, `APPEARANCE_MODES`, `APPEARANCE_COLORS`: comma-separated subsets.
+- `APPEARANCE_ARTIFACTS`: optional output folder for real desktop/light and phone/dark PNGs, sampled in the default palette. `APPEARANCE_REPORT` saves the exact scene, width, mode, palette and measured ratios/colors for failed selectors.
+- For parallel local development only, `APPEARANCE_FIXTURE` may point to a **private directory from the fixture** (not a URL). Only its localhost origin is accepted. Its rendezvous file contains a temporary password. Do not publish it. When managing a separate fixture, create a `stop` file in its directory to shut it down. Normal runs start/stop their own fixture.
+
+## Inventory and interpretation
+
+| Surface | Real interaction or data |
+| --- | --- |
+| Anonymous and account | Login, registration, password change, personal tokens and notification panel. |
+| Workspace and projects | Workspace tasks, reviews, projects tab; list and create dialog with all three actual project types. |
+| Administration | Accounts, task management, license/concurrency, AI settings, database administration. |
+| All project types | Dashboards, audit and membership under ordinary Silver, multi-book Silver and unit test. |
+| Both Silver types | Actual Univer matrix, its Data ribbon to the import dialog, seeded task table, hover row then open real Univer procedure drawer, model manager, upload window, field settings, execution settings, AI drafts, trash. Multi-book registry contains a real synthetic book. |
+| Silver detail | Synthetic output.csv and judge log enable the trace canvas and populated raw-data tab; bundle text opens the real SBS/CodeMirror editor. Shared checkbox selection is exercised on a real task. |
+| Unit test | Seeded implementation/function index, task table, task detail, toolchain dialog, binding/settings, selected job. WinAMS is a target/toolchain within this workflow, not an extra project type. |
+
+The DOM probe composites CSS foreground, alpha layers and ancestor backgrounds before measuring luminance. It checks rendered direct text, placeholders and selected option text against 4.5:1 (3:1 for large text), visible text-field boundaries and selected native accent fills against 3:1, plus representative keyboard-focused controls against 3:1. Disabled or visually hidden content is not treated as an active label. Reports count measurements, not unique features or users. Whole-document horizontal overflow and modal viewport bounds fail the check. Local scroll inside wide matrices/tables is intentional. An unexpected redirect, absent canvas, missing raw-data table or unopenable UI is a failure, not a skipped pass.
+
+Separate tests cover painted chart elements and the picker: `appearance-renderers.cjs`, `appearance-picker.cjs`, and `frontend/tests/appearance-contrast.test.cjs`. This route gate does **not** infer the color of glyph pixels on gradients/images or canvas pixels from CSS, test arbitrary user-authored spreadsheet colors, exercise every permission combination, or certify WCAG conformance. It includes normal application states and selected meaningful open/checked states; it is not a simulation of all possible CRUD, alerts, OS controls or hardware. Where a solid-color contrast cannot be determined, the result records an unresolved count instead of fabricating a ratio.

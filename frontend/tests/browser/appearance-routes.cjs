@@ -1,0 +1,191 @@
+// Isolated real-Flask/Chromium UI gate. See appearance-routes.md for commands and scope.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawn} = require('node:child_process');
+const {chromium} = require('playwright');
+const inspect = require('./appearance-route-inspect.cjs');
+const root = path.resolve(__dirname, '../../..');
+const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
+
+function inventory(projects) {
+  const pages = [];
+  const add = (name, template, route, ready, actions=[]) => pages.push({name,template,route:'/lanmatrix/'+route,ready,actions});
+  add('login','login','login','#lm-login-form');
+  add('register','register','register','form');
+  add('password','password','password','form');
+  add('tokens','tokens','tokens','main button');
+  add('workspace','home','home','#lm-home-body');
+  add('workspace-review','home','home','#lm-pane-reviews',['#lm-tab-reviews']);
+  add('workspace-projects','home','home','#lm-pane-projects',['#lm-tab-projects']);
+  add('project-list','projects','projects','#lm-project-rows > *');
+  add('project-create','projects','projects','dialog[open]',['#lm-new-project']);
+  for(const tab of ['users','tasks','ai','license'])
+    add('admin-'+tab,'admin','admin','[data-pane="'+tab+'"]',['#lm-admin-tab-'+tab]);
+  add('database-admin','admin_db','admin/db','#lm-db-tablenav li');
+  const project = (kind,name,template,suffix,ready,actions=[])=>add(kind+'-'+name,template,
+    'projects/'+projects[kind]+suffix,ready,actions);
+  for(const kind of Object.keys(projects)) {
+    project(kind,'dashboard','dashboard','/dashboard','#lm-dash-kpi > *');
+    project(kind,'members','members','/members','#lm-member-rows .mcard');
+    project(kind,'audit','audit','/audit','#lm-audit-rows tr:has(td + td)');
+    if(kind==='unit_test') {
+      project(kind,'cases','ut_pipeline','/ut','#ut-rows tr:has(input)');
+      project(kind,'tasks','ut_tasks','/tasks','#ut-rows tr:has(input)');
+      project(kind,'job','ut_tasks','/tasks','#ut-detail',['#ut-rows a[data-job]']);
+      project(kind,'toolchain','ut_tasks','/tasks','dialog[open]',['#ut-cfg-open']);
+      project(kind,'binding','ut_binding','/settings/binding','main h1');
+      continue;
+    }
+    project(kind,'matrix','editor','','#lm-grid-host canvas');
+    project(kind,'imports','editor','','#lm-import-dialog[open]',['@import']);
+    project(kind,'tasks','project_tasks','/tasks','.lm-task-steps');
+    project(kind,'steps','project_tasks','/tasks','#lm-steps-dialog[open] #lm-steps-body canvas',['.lm-task-steps']);
+    project(kind,'models','models','/models','#lm-model-rows .mcard');
+    project(kind,'upload','model_upload','/models/upload','input[type=file]');
+    project(kind,'fields','fields','/fields','#lm-fields-rows tr');
+    project(kind,'execution','exec_config','/exec','#lm-clean-room-toggle');
+    project(kind,'ai-drafts','ai_drafts','/ai','#lm-ai-page-title');
+    project(kind,'trash','trash','/trash','#lm-trash-page-title');
+    if(kind==='silver_books') project(kind,'books','books','/settings/books','#lm-book-rows tr');
+  }
+  project('silver','curves','project_tasks','/tasks','#cv-canvas',['.lm-task-open','#lm-curves-tab']);
+  project('silver','curve-data','project_tasks','/tasks','#cv-raw tbody tr',['.lm-task-open','#lm-curves-tab','#cv-lower-tab-raw']);
+  add('notifications','home','home','#lm-notif-pop',['#lm-notif-btn']);
+  project('silver','sbs','models','/models','#lm-sbs-editor .cm-content',['.lm-model-sbs']);
+  project('silver','selected','project_tasks','/tasks','.lm-task-sel:checked',['.lm-task-sel']);
+  project('unit_test','selected','ut_tasks','/tasks','#ut-rows input:checked',['#ut-rows input[data-select-job]']);
+  return pages;
+}
+
+async function main(){
+  const attach=process.env.APPEARANCE_FIXTURE;
+  const dir=attach || fs.mkdtempSync(path.join(os.tmpdir(),'silver-appearance-routes-'));
+  const ready=path.join(dir,'ready.json'), logfile=path.join(dir,'flask.log');
+  let server, log, browser;
+  const failures=[], result=[];
+  try{
+    if(!attach){
+      log=fs.openSync(logfile,'w');
+      server=spawn(process.env.PYTHON || 'python',[path.join(__dirname,'appearance_route_fixture.py'),dir],
+        {cwd:root,windowsHide:true,stdio:['ignore',log,log],env:{...process.env,PYTHONUTF8:'1'}});
+      let why;server.on('error',e=>why=e);
+      for(let i=0;i<900&&!fs.existsSync(ready);i++){
+        if(why || server.exitCode!==null) throw new Error('Fixture did not start: '+(why || fs.readFileSync(logfile,'utf8').slice(-1200)));
+        await delay(100);
+      }
+    }
+    const {origin,projects,username,password}=JSON.parse(fs.readFileSync(ready));
+    assert.equal(new URL(origin).hostname,'127.0.0.1','Refuse any non-fixture server');
+    const pages=inventory(projects);
+    const all=fs.readdirSync(path.join(root,'app/templates/lanmatrix')).filter(x=>x.endsWith('.html')&&!x.startsWith('_')&&x!=='base_lm.html').map(x=>x.replace('.html',''));
+    assert.deepEqual([...new Set(pages.map(x=>x.template))].sort(),all.sort(),'Every full-page template needs a scenario');
+    browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER || 'msedge'});
+    const sanity=await browser.newPage();
+    await sanity.setContent('<body style="background:white;color:black"><p id=bad style="color:white">Invisible label</p><button disabled><span id=exempt style="color:white">Unavailable</span></button></body>');
+    const probe=await sanity.evaluate(inspect);
+    assert.equal(probe.errors['text #bad'].ratio,1,'The gate must catch 1:1 rendered text');
+    assert.ok(!probe.errors['text #exempt'],'Disabled descendants are not an AA claim');
+    await sanity.close();
+    const ctx=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
+    const guest=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
+    // Only loopback responses from our fresh server: no real model host, OTP, or user data.
+    for(const c of [ctx,guest]){
+      await c.route('**/*',route=>!route.request().url().startsWith(origin+'/')?
+        route.abort():route.continue());
+    }
+    const auth=await ctx.request.post(origin+'/api/v1/auth/login',{data:{username,password}});
+    assert.equal(auth.status(),200,'Login to the isolated fixture');
+    // Two same-origin tabs generate real storage events; guest tabs must never
+    // share authenticated cookies. Only authenticated users are offered a picker.
+    const pickers=[];
+    for (const [context,route] of [[ctx,'projects'],[guest,'login']]){
+      const controller=await context.newPage();
+      await controller.goto(origin+'/lanmatrix/'+route);
+      if(context===ctx) await controller.locator('#lm-appearance-trigger').click();
+      pickers.push(controller);
+    }
+
+    const colors=await pickers[0].locator('[name="lm-appearance-color"]').evaluateAll(els=>els.map(x=>x.value));
+    assert.equal(colors.length,9);
+    const paletteFilter=process.env.APPEARANCE_COLORS?.split(',') || colors;
+    const modes=process.env.APPEARANCE_MODES?.split(',') || ['light','dark'];
+    const widths=(process.env.APPEARANCE_WIDTHS || '1280,390,320').split(',').map(Number);
+    for(const scene of pages.filter(x=>!process.env.APPEARANCE_SCENES || new RegExp(process.env.APPEARANCE_SCENES).test(x.name))){
+      const publicPage=['login','register'].includes(scene.name);
+      const controller=pickers[publicPage?1:0];
+      const page=await (publicPage?guest:ctx).newPage();
+      try{
+        const response=await page.goto(origin+scene.route);
+        assert.equal(response.status(),200);
+        assert.equal(new URL(page.url()).pathname,scene.route,'Unexpected redirect');
+        for(const action of scene.actions){
+          if(action==='@import'){
+            await page.locator('#lm-grid-host canvas').first().waitFor({timeout:12000});
+            await page.locator('button[title="数据"]').click();
+            // The Ribbon also mounts an offscreen measurement copy of commands.
+            // Act on the user-hittable button, never the measuring copy or hidden fallback.
+            const command='button[data-u-command="lm.menu.import"]';
+            const hittable=await page.waitForFunction(sel=>Array.from(document.querySelectorAll(sel)).find(el=>{
+              const r=el.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+              return r.width>0 && el.contains(document.elementFromPoint(x,y));
+            }),command,{timeout:10000});
+            await hittable.asElement().click();
+
+          }else{ const control=page.locator(action).first(); if(action==='.lm-task-steps') await control.locator('xpath=ancestor::tr').hover(); await control.click({timeout:12000}); }
+        }
+        await page.locator(scene.ready).first().waitFor({state:'visible',timeout:14000});
+        if(scene.template==='dashboard') await page.waitForFunction(()=>/^\d+$/.test(document.querySelector('#lm-dash-kpi [data-v=total]')?.textContent.trim()),null,{timeout:12000});
+        await page.evaluate(()=>document.fonts.ready); await page.keyboard.press('Tab');
+        for(const width of widths){
+          await page.setViewportSize({width,height:800});
+          if(scene.template==='dashboard') await page.waitForFunction(()=>{
+            const hosts=Array.from(document.querySelectorAll('[_echarts_instance_]'));
+            return hosts.length>0 && hosts.every(el=>!el.clientWidth || Math.abs(window.echarts.getInstanceByDom(el).getWidth()-el.clientWidth)<=1);
+          },null,{timeout:10000});
+          for(const mode of modes){
+            for(const palette of paletteFilter){
+              await controller.evaluate(([mode,palette])=>{
+                const input=(name,val)=>document.querySelector('input[name="lm-appearance-'+name+'"][value="'+val+'"]');
+                if(input('mode',mode)){ input('mode',mode).click(); input('color',palette).click(); }
+                else{ localStorage.setItem('lm-theme',mode); localStorage.setItem('lm-color-theme',palette); }
+              },[mode,palette]);
+              await page.waitForFunction(([mode,color])=>document.documentElement.dataset.theme===mode &&
+                document.documentElement.dataset.colorTheme===color && !document.documentElement.classList.contains('lm-appearance-changing'),[mode,palette]);
+              const audit=await page.evaluate(inspect), keys=Object.keys(audit.errors);
+              assert.ok(audit.text>0,'empty text sample: '+scene.name);
+              const record={scene:scene.name,width,mode,palette,...audit};
+              result.push(record);
+              if(keys.length) failures.push(record);
+              if(process.env.APPEARANCE_ARTIFACTS && palette==='default' && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
+                fs.mkdirSync(process.env.APPEARANCE_ARTIFACTS,{recursive:true});
+                await page.screenshot({path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'.png')});
+              }
+            }
+          }
+        }
+      }catch(e){failures.push({scene:scene.name,setup:e.message});}
+      finally{await page.close();}
+      const local=failures.filter(r=>r.scene===scene.name);
+      console.log(scene.name,local.length?'FAIL '+JSON.stringify(local[0]).slice(0,1000):'OK');
+      if(process.env.APPEARANCE_REPORT) fs.writeFileSync(process.env.APPEARANCE_REPORT,JSON.stringify({result,failures},null,1));
+    }
+    assert.ok(result.length>0);
+    console.log(JSON.stringify({scenes:new Set(result.map(x=>x.scene)).size,combinations:result.length,
+      text:result.reduce((a,r)=>a+r.text,0),controls:result.reduce((a,r)=>a+r.controls,0),focus:result.reduce((a,r)=>a+r.focus,0),failing:failures.length}));
+    if(failures.length) process.exitCode=1;
+  } finally{
+    if(browser) await browser.close();
+    if(server){
+      fs.writeFileSync(path.join(dir,'stop'),'');
+      for(let i=0;i<100&&server.exitCode===null;i++) await delay(100);
+      if(server.exitCode===null) throw new Error('Fixture still stopping: '+dir);
+      fs.closeSync(log);
+      assert.equal(path.dirname(path.resolve(dir)),path.resolve(os.tmpdir()));
+      assert.match(path.basename(dir),/^silver-appearance-routes-[A-Za-z0-9]+$/);
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
+  }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});
