@@ -91,6 +91,9 @@ def native_api(tmp_path, monkeypatch):
             def set_module_property(self, *args):
                 self.pause("module")
 
+            def set_project_property(self, *args):
+                self.pause("project_property")
+
             def save(self, path):
                 self.pause("save")
                 Path(path).write_text("<workspace/>")
@@ -207,7 +210,7 @@ def test_force_stop_unblocks_active_call_as_cancellation(native_api, monkeypatch
         thread.join(timeout=5)
 
 
-@pytest.mark.parametrize("phase", ["add", "save"])
+@pytest.mark.parametrize("phase", ["add", "project_property", "save"])
 def test_generate_sil_timeout_cleans_native_process(native_api, monkeypatch, phase):
     root, marker = native_api
     monkeypatch.setenv("FAKE_SILVER_HANG", phase)
