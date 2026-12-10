@@ -254,6 +254,7 @@ export class CellTooltip {
     const rect = this.cellHostRect(row, col);
     if (!rect) return;
 
+    if (this.bubble.parentNode !== this.host) this.host.appendChild(this.bubble);
     this.bubble.textContent = text;
     this.bubble.style.display = "block";
 

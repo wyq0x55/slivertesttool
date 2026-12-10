@@ -158,26 +158,25 @@ function tmField(grammar: any) {
 
 /* ---- Theme ------------------------------------------------------------ */
 const baseTheme = EditorView.theme({
-  "&": { height: "100%", fontSize: "13px" },
+  "&": { height: "100%", fontSize: "13px", backgroundColor: "var(--surface, #fff)", color: "var(--text, #24292e)" },
   ".cm-scroller": {
     fontFamily:
       "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
     lineHeight: "1.5",
   },
-  ".cm-content": { caretColor: "#111" },
-  "&.cm-focused .cm-cursor": { borderLeftColor: "#111" },
-  ".tm-comment": { color: "#6a737d", fontStyle: "italic" },
-  ".tm-string": { color: "#032f62" },
-  ".tm-number": { color: "#005cc5" },
-  ".tm-constant": { color: "#005cc5" },
-  ".tm-keyword": { color: "#d73a49" },
-  ".tm-operator": { color: "#d73a49" },
-  ".tm-preproc": { color: "#6f42c1" },
-  ".tm-function": { color: "#6f42c1" },
-  ".tm-type": { color: "#22863a" },
-  ".tm-variable": { color: "#e36209" },
-  ".tm-param": { color: "#24292e" },
-  ".tm-invalid": { color: "#b31d28", textDecoration: "underline wavy #b31d28" },
+  ".cm-content": { caretColor: "var(--text, #24292e)" },
+  "&.cm-focused .cm-cursor": { borderLeftColor: "var(--text, #24292e)" },
+  ".cm-gutters": { color: "var(--text-3, #545960)", backgroundColor: "var(--surface-2, #f5f5f5)", borderRightColor: "var(--border)" },
+  ".cm-activeLine": { backgroundColor: "var(--surface-2, #f5f5f5)" },
+  ".cm-activeLineGutter": { color: "var(--brand-text, #514292)", backgroundColor: "var(--brand-soft, #eceaf7)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--brand-soft, #eceaf7)", outline: "1px solid var(--brand-ring)" },
+  ".tm-comment": { color: "var(--text-3, #545960)", fontStyle: "italic" },
+  ".tm-string, .tm-function": { color: "var(--run-text, #175482)" },
+  ".tm-number, .tm-constant, .tm-type": { color: "var(--ok-text, #116a39)" },
+  ".tm-keyword, .tm-operator, .tm-preproc": { color: "var(--brand-text, #514292)" },
+  ".tm-variable": { color: "var(--warn-text, #7d5315)" },
+  ".tm-param": { color: "var(--text, #24292e)" },
+  ".tm-invalid": { color: "var(--danger-text, #af2632)", textDecoration: "underline wavy" },
 });
 
 export interface MountOptions {

@@ -3,6 +3,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "../../..");
@@ -71,6 +72,7 @@ function inspect() {
   check("trend line",t.series[0].lineStyle.color,surf,"mark"); check("trend bar",t.series[1].itemStyle.color,surf,"mark");
   if ((t.series[1].itemStyle.opacity??1)!==1) issues.push("trend bars washed out");
   check("axis label",t.xAxis[0].axisLabel.color,surf); check("legend",t.legend[0].textStyle.color,surf);
+  check("hidden series legend",t.legend[0].inactiveColor,surf);
   check("ring sublabel",prog.series[0].label.rich.b.color,surf);
   for(const d of prog.series[0].data) check("pie "+d.name,d.itemStyle.color,surf,"mark");
   for(const d of rev.series[0].data) check("review bar",d.itemStyle.color,surf,"mark");
@@ -149,4 +151,159 @@ test("dashboard, waveform, SVG, keyboard focus and live peer labels survive all 
   }
   assert.deepEqual(errors,[]);
   t.diagnostic("18 actual appearances; "+JSON.stringify(counts)+"; minimum ratios "+JSON.stringify(minima));
+});
+
+function editorTemplate(native) {
+  return execFileSync(process.env.PYTHON || "python",["-c",[
+    "import sys",
+    "from jinja2 import Environment, FileSystemLoader, select_autoescape",
+    "env=Environment(loader=FileSystemLoader('app/templates'),autoescape=select_autoescape())",
+    "env.globals.update(static_asset_url=lambda f: '/static/'+f,url_for=lambda e,**kw:'/'+e)",
+    "print(env.get_template('lanmatrix/editor.html').render(config={}, user={'id':1,'username':'fixture'}, project={'id':1,'code':'fixture','project_type':'silver'}, project_id=1, collab_available=True, univer_available=sys.argv[1]=='1', univer_esm_available=False))",
+  ].join("\n"), native?"1":"0"],{cwd:root,encoding:"utf8",env:{...process.env,PYTHONIOENCODING:"utf8"}});
+}
+
+function editorRecords() {
+  const priorities=["高","中","低",""], outcomes=["PASS","FAIL","ERROR","CANCELLED"];
+  const rows=priorities.map((priority,i)=>({id:i+1,uuid:"fixture-"+i,version:1,test_id:"T"+i,priority,result:outcomes[i],category:"fixture"}));
+  const fields=["test_id","priority","result"].map(field_key=>({field_key,display_name:field_key,is_active:true,data_type:"text"}));
+  window.LMApi={getConfig:async()=>({}),getProject:async()=>({project:{code:"fixture",name:"Fixture",status:"active"}}),
+    listFields:async()=>({fields}),listItems:async()=>({items:rows,total:rows.length}),listProjectTasks:async()=>({tasks:[]})};
+  window.LMCollab={};
+  // No production socket. The same callbacks the editor gives to Yjs drive the
+  // real roster; rows continue through the REST fixture.
+  window.LMCollabController={create:()=>({async start(cb){window.fixturePeerEvent=cb;return false;}})};
+}
+
+for(const native of [false,true]) {
+  test((native?"Univer":"fallback")+" editor: live peer colors, authored data and readable priority/row labels", async t=>{
+    const browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER||"msedge"});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:1120,height:780}});
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.addInitScript(editorRecords);
+    const raw=editorTemplate(native);
+    const html=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+      .replace("</head>",'<script src="/static/js/lanmatrix/appearance.js" data-colors="'+palettes.join(" ")+'"></script></head>')
+      .replace("</body>",(native?'<script src="/static/vendor/univer/univer.full.umd.js"></script>':"")+
+        script("pill")+script("grid")+'<script>const build=LMGrid.create;LMGrid.create=(opts)=>window.fixtureGrid=build.call(LMGrid,opts)</script>'+
+        script("editor")+"</body>");
+    await page.route("**/*",route=>{
+      const u=new URL(route.request().url());
+      if(u.origin!=="http://silver.test") return route.abort();
+      if(u.pathname==="/editor") return route.fulfill({contentType:"text/html; charset=utf-8",body:html});
+      if(!u.pathname.startsWith("/static/")) return route.fulfill({status:404});
+      const asset=path.join(root,"app",u.pathname);
+      return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});
+    });
+    await page.goto("http://silver.test/editor");
+    await page.waitForFunction(()=>window.fixturePeerEvent && (window.fixtureGrid?.items?.length || window.fixtureGrid?.active?.items?.length));
+    assert.equal(await page.evaluate(()=>fixtureGrid.engine),native?"univer":"builtin");
+    const hues=["#2f80ed","#eb5757","#27ae60","#f2994a","#9b51e0","#00b8d9","#e91e63","#795548"];
+    await page.evaluate(colors=>{
+      fixturePeerEvent.onStatus("connected");
+      fixturePeerEvent.onPresence(colors.map((color,i)=>({name:"User "+i,color,self:i===0,conns:i===0?2:1})));
+      fixtureGrid.setRemoteSelections([{key:"2",name:"Cursor",color:"#f2994a",anchor:{id:1,col:0},rowIds:[1],cols:[0,0]}]);
+    },hues);
+    const cursor=native?".lm-univer-peer-label":".lm-collab-cursor-tag";
+    try { await page.locator(cursor).waitFor({timeout:6500}); }
+    catch(e) { throw Error(e.message+"; editor errors "+errors.join(";")+"; "+JSON.stringify(await page.evaluate(()=>({
+      grid:fixtureGrid.engine, size:document.querySelector("#lm-grid-host").getBoundingClientRect().toJSON(),
+      activeRows:fixtureGrid.active?.items.length, peers:fixtureGrid.overlay?.selections?.length,
+      projection:!!fixtureGrid.overlay?.getProjector?.(), overlay:fixtureGrid.overlay?.layer?.childElementCount,
+      layerConnected:fixtureGrid.overlay?.layer?.isConnected,
+      children:[...(fixtureGrid.overlay?.layer?.children || [])].map(e=>[e.className,e.textContent,e.getBoundingClientRect().toJSON()])
+    })))); }
+    if(native) {
+      await page.evaluate(()=>{
+        const wb=fixtureGrid.univerAPI.getActiveWorkbook(), cell=wb.getActiveSheet().getRange(28,3);
+        cell.setNumberFormat("@");cell.setValue({v:"001",t:4});cell.setFontColor("#163b57");cell.setBackgroundColor("#f1dcba");
+        // Comparing the *cell*, not UI state (native light vs dark is expected).
+        window.evidence=()=>{const s=wb.save(), cell=s.sheets[s.sheetOrder[0]].cellData[28][3];
+          return JSON.stringify({cell,style:typeof cell.s==="string"?s.styles[cell.s]:cell.s});};
+      });
+    } else {
+      await page.locator("#lm-run-selected").click();
+      await page.locator("#lm-queue-priority").selectOption("all");
+      assert.equal(await page.locator(".lm-queue-prio").count(),4);
+      // Close through the keyboard (do not submit an enqueue action).
+      await page.keyboard.press("Escape");
+    }
+    const before=native?await page.evaluate(()=>evidence()):null;
+    if(native) {assert.match(before,/001/);assert.match(before,/163b57/i);assert.match(before,/f1dcba/i);}
+    let worst=Infinity, n=0;
+    for(const mode of ["light","dark"]) for(const palette of palettes) {
+      const samples=await page.evaluate(async ([mode,palette,cursor,native])=>{
+        document.querySelector('input[name="lm-appearance-mode"][value="'+mode+'"]').click();
+        document.querySelector('input[name="lm-appearance-color"][value="'+palette+'"]').click();
+        const r=document.documentElement;
+        if (r.dataset.theme!==mode || r.dataset.colorTheme!==palette) throw Error("appearance did not change");
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const g=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+        function lum(c){g.fillStyle=c;g.fillRect(0,0,1,1);const v=[...g.getImageData(0,0,1,1).data].slice(0,3)
+          .map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2];}
+        const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+        const pairs=[...document.querySelectorAll(".lm-collab-avatar,.lm-collab-avatar-badge,"+cursor+",.lm-queue-prio")].map(el=>{
+          const s=getComputedStyle(el);return [el.className,ratio(lum(s.color),lum(s.backgroundColor))];
+        });
+        if(!native) for(const row of document.querySelectorAll("#lm-grid-host tbody tr[data-id]")) {
+          const cell=row.querySelector(".lm-cell"); if(cell) {
+            const bg=getComputedStyle(row).backgroundColor, fg=getComputedStyle(cell).color;
+            pairs.push(["result row "+fg+" on "+bg,ratio(lum(fg),lum(bg))]);
+          }
+        }
+        return pairs;
+      },[mode,palette,cursor,native]);
+      assert.ok(samples.length>=(native?10:14));
+      for(const [role,ratio] of samples) {assert.ok(ratio>=4.5,mode+"/"+palette+" "+role+" "+ratio);n++;worst=Math.min(worst,ratio);}
+      if(native) assert.equal(await page.evaluate(()=>evidence()),before,"no serialized workbook styling changes");
+    }
+    assert.deepEqual(errors,[]);
+    t.diagnostic(n+" measured text/background pairs, minimum "+worst.toFixed(3)+":1");
+  });
+}
+
+test("shipped SBS TextMate editor keeps syntax, active line and gutter readable without editing its contents", async t=>{
+  const browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER||"msedge"});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({reducedMotion:"reduce"});
+  await page.route("**/*",route=>{
+    const u=new URL(route.request().url()); if(u.origin!=="http://silver.test") return route.abort();
+    if(u.pathname.startsWith("/static/")) return route.fulfill({path:path.join(root,"app",u.pathname)});
+    return route.fulfill({contentType:"text/html",body:'<!doctype html><html data-theme="light" data-color-theme="default"><head>'+
+      styles+'</head><body><div id="source" class="lm-sbs-editor" style="height:360px"></div>'+
+      '<script src="/static/vendor/sbs/sbs-editor.umd.js"></script></body></html>'});
+  });
+  await page.goto("http://silver.test/source-fixture");
+  const source='// fixture\n#define LIMIT 20\nif (g_input != NULL) {\n  return "example";\n}\n';
+  await page.evaluate(async doc=>{
+    window.sbs=await LMSbsEditor.mount({container:document.querySelector("#source"),doc,
+      wasmUrl:"/static/vendor/sbs/onig.wasm",grammarUrl:"/static/vendor/sbs/sbsV202403.tmLanguage.json"});
+    sbs.focus();
+  },source);
+  await page.locator(".cm-activeLine .tm-comment").first().waitFor();
+  let total=0,worst=Infinity;
+  for(const mode of ["light","dark"]) for(const palette of palettes){
+    const records=await page.evaluate(async ([mode,palette])=>{
+      const doc=document.documentElement;doc.dataset.theme=mode;doc.dataset.colorTheme=palette;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const g=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+      function lum(rgb){const x=rgb.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+        return x[0]*.2126+x[1]*.7152+x[2]*.0722;}
+      const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+      function pixel(){return [...g.getImageData(0,0,1,1).data].slice(0,3);}
+      return [...document.querySelectorAll('.cm-content [class^="tm-"],.cm-lineNumbers .cm-gutterElement')].filter(el=>el.innerText.trim()).map(el=>{
+        const ancestors=[];for(let e=el;e;e=e.parentElement)ancestors.push(e);
+        g.fillStyle="#fff";g.fillRect(0,0,1,1);
+        for(const e of ancestors.reverse()){g.fillStyle=getComputedStyle(e).backgroundColor;g.fillRect(0,0,1,1);}
+        const bg=lum(pixel());g.fillStyle=getComputedStyle(el).color;g.fillRect(0,0,1,1);
+        return [el.className,ratio(lum(pixel()),bg)];
+      });
+    },[mode,palette]);
+    assert.ok(records.length>=8 && new Set(records.map(x=>x[0])).size>=5,"real grammar tokens and gutter required");
+    for(const [role,r] of records){assert.ok(r>=4.5,mode+"/"+palette+" "+role+" "+r);worst=Math.min(worst,r);total++;}
+    assert.equal(await page.evaluate(()=>sbs.getValue()),source);
+  }
+  t.diagnostic(total+" rendered token/gutter pairs; minimum "+worst.toFixed(3)+":1");
 });

@@ -79,7 +79,9 @@
         textStyle: { color: p.text, fontFamily: p.font, fontSize: 14 },
         subtextStyle: { color: p.axis, fontFamily: p.font },
       },
-      legend: { textStyle: { color: p.text2, fontFamily: p.font } },
+      // A hidden series' legend can still be activated. It is not a disabled
+      // control: ECharts' pale inactive default is unreadable on light cards.
+      legend: { textStyle: { color: p.text2, fontFamily: p.font }, inactiveColor: p.axis, inactiveBorderColor: p.axis },
       tooltip: {
         backgroundColor: p.surface,
         borderColor: p.grid,

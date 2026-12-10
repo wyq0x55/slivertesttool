@@ -171,6 +171,9 @@ export class CollabOverlay {
   }
 
   private paint(): void {
+    // Univer's first React commit can replace the host children *after*
+    // our overlay was constructed. Keep the same layer, reattach on demand.
+    if (this.layer.parentNode !== this.host) this.host.appendChild(this.layer);
     // Clear then rebuild — selection sets are small (peers × visible rows), so a
     // full rebuild per frame is cheaper and simpler than diffing DOM nodes.
     this.layer.replaceChildren();
