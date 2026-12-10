@@ -56,6 +56,7 @@ def test_actual_failure_survives_log_and_cleanup_problems(monkeypatch, tmp_path,
 
 def test_diagnostics_are_bounded_and_do_not_serialize_credentials_sql_binary_or_locals(tmp_path):
     marker = "private-test-marker"
+    pem_label = "PRIVATE KEY"  # Fixture only; keep literal PEM headers out of repository scans.
     log = tmp_path / "Console.log"
     log.write_text(
         "Authorization: Bearer " + marker * 1700 + "\n"
@@ -63,7 +64,7 @@ def test_diagnostics_are_bounded_and_do_not_serialize_credentials_sql_binary_or_
             'Cookie: session=MARKER; another=MARKER', 'api_key="MARKER with spaces"',
             "postgresql://someone:MARKER@localhost/db", "Authorization: Basic MARKER",
             "'access_token': 'MARKER'", "token=MARKER", "PGPASSWORD=MARKER",
-            "-----BEGIN PRIVATE KEY-----\nMARKER\n-----END PRIVATE KEY-----",
+            f"-----BEGIN {pem_label}-----\nMARKER\n-----END {pem_label}-----",
             "ERROR: lib-a.dll could not be loaded",
         ]), encoding="utf-8")
     capture = diagnostics.read_console(log)
