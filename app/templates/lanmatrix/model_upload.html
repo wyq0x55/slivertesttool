@@ -37,7 +37,7 @@
       <progress id="lm-upload-progress" max="100" aria-label="文件传输进度"></progress>
       <span id="lm-upload-bytes"></span>
     </div>
-    <p><a target="_blank" rel="noopener" href="{{ url_for('lanmatrix_pages.models_page', project_id=project_id) }}">在新标签页查看模型或任务详情 ↗</a></p>
+    <p><a id="lm-upload-result-link" target="_blank" rel="noopener" href="{{ url_for('lanmatrix_pages.models_page', project_id=project_id) }}#lm-model-activity">在新标签页查看上传任务 ↗</a></p>
   </section>
 </div>
 {% endblock %}

@@ -888,6 +888,9 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .lm-model-activity summary{ cursor:pointer; }
 .lm-model-activity .tag{ margin-inline-start:8px; }
 .lm-model-activity summary:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+.lm-upload-report{ padding:10px; max-block-size:24rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;
+  background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-sm); font-family:var(--mono); }
+.lm-upload-report:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
 /* inline label wrapping a control (e.g. 模型 select) inside the upload addbar */
 .uplbl{ display:inline-flex; align-items:center; gap:8px; height:36px; font-size:var(--font-sm); color:var(--text-2); }
 #lm-open-upload.active{ background:var(--brand-active); }

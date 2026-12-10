@@ -6,6 +6,7 @@
   if (!form) return;
   const projectId = Number(form.dataset.projectId);
   const button = $("lm-bundle-add"), notice = $("lm-upload-notice");
+  const resultLink = $("lm-upload-result-link");
   const transfer = $("lm-upload-transfer"), meter = $("lm-upload-progress"), bytes = $("lm-upload-bytes");
   let active = null;
   const mib = (n) => (n / 1048576).toFixed(1) + " MiB";
@@ -46,6 +47,8 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (button.disabled || active) return;
+    resultLink.hash = "lm-model-activity";
+    resultLink.textContent = "在新标签页查看上传任务 ↗";
     // Build the form before disabling its controls. Optional empty file inputs
     // must be omitted: the server treats a supplied SIL as a real file.
     const data = new FormData();
@@ -74,6 +77,8 @@
       const { upload_job: job } = await LMApi.queueModelUpload(projectId, data, progress);
       publish("accepted", job.id);
       notice.textContent = "服务器已接收文件（任务 #" + job.id + "）。现在可以关闭上传页，后台会继续处理模型。";
+      resultLink.hash = "lm-upload-job-" + job.id;
+      resultLink.textContent = "查看任务 #" + job.id + " 的处理结果或错误详情 ↗";
       form.reset();
     } catch (ex) {
       // Network/5xx/lost replies can follow a committed job; never auto-resubmit.

@@ -74,9 +74,14 @@ test("child owns transfer, omits absent optional SIL, distinguishes sent from re
   assert.equal(ui.canLeave(), true);
   assert.equal(ui.form.didReset, true);
   assert.match(ui.byId("lm-upload-notice").textContent, /任务 #7.*可以关闭/);
+  assert.equal(ui.byId("lm-upload-result-link").hash, "lm-upload-job-7");
+  assert.match(ui.byId("lm-upload-result-link").textContent, /任务 #7.*错误详情/);
   assert.equal(ui.publications.at(-1).jobId, 7);
   assert.equal(ui.publications.at(-1).state, "accepted");
   assert.doesNotMatch(JSON.stringify(ui.publications), /one\.dll|sub\.pdb/);
+  ui.submit();
+  assert.equal(ui.byId("lm-upload-result-link").hash, "lm-model-activity",
+    "a second submission must not direct a user to the previous job's result");
 });
 test("unconfirmed replies and actual rejections are distinct and never trigger an automatic retry", async () => {
   const ui = makeUI(); await tick(); ui.submit();

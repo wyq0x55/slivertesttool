@@ -370,6 +370,7 @@
             { body: { name, path, version: version || "", version_note: versionNote || "" } });
     },
     listModelUploadJobs(id) { return request("GET", `/projects/${id}/models/upload-jobs`); },
+    getModelUploadJob(id, jobId) { return request("GET", `/projects/${id}/models/upload-jobs/${jobId}`); },
     queueModelUpload(id, formData, onProgress) {
       // fetch has no portable upload progress signal. XHR uses the same session,
       // CSRF header and JSON envelope; only a 202 receipt means durable acceptance.
