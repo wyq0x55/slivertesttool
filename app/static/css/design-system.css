@@ -805,12 +805,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .mcard:hover{ transform:translateY(-2px); box-shadow:var(--shadow-md); border-color:var(--border-strong); }
 .mcard .top{ display:flex; align-items:center; gap:12px; }
 .mcard .top .avatar{ width:42px; height:42px; font-size:var(--font-lg); flex:0 0 42px; color:var(--text-on-solid); }
-/* The name block takes the free width; the version sits under the name (it
-   used to share the row with the badges and squeezed the name to "is..."). */
 .mcard .who{ min-width:0; flex:1 1 auto; display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
-.mcard .who .tag{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.mcard .mbadges{ display:inline-flex; gap:6px; flex:0 0 auto; }
-.mcard .mbadges .tag{ white-space:nowrap; }
 .mcard .who b{ display:block; font-size:var(--font-base); font-weight:600; color:var(--text);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mcard .who span:not(.tag){ font-size:var(--font-xs); color:var(--text-3); }
@@ -844,16 +839,35 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .cand .avatar{ width:22px; height:22px; font-size:var(--font-xs); flex:0 0 22px; color:var(--text-on-solid); }
 .cand svg{ color:var(--text-3); }
 
-/* ===== PART 9b · MODELS (card layout, mirrors members) ================= */
-.mcard .mico{ width:42px; height:42px; flex:0 0 42px; border-radius:var(--radius); display:grid;
+/* ===== PART 9b · MODELS ================================================= */
+.lm-models .mgrid{ grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); }
+.lm-models .mcard{ display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto;
+  min-inline-size:0; row-gap:0; }
+/* Share only the tracks within this visual row. A different row (or a single
+   card on a phone) grows independently. The grid above also works without subgrid. */
+@supports (grid-template-rows:subgrid){
+  .lm-models .mcard{ grid-row:span 4; grid-template-rows:subgrid; }
+}
+.lm-models .mcard:hover{ transform:none; }
+.mcard-head{ grid-row:1; align-self:start; display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:start; gap:8px; }
+.mcard-head h3{ margin:0; padding-block-start:4px; color:var(--text); font-size:var(--font-base);
+  line-height:1.5; font-weight:650; overflow-wrap:anywhere; }
+.mcard-head > .tag{ margin-block-start:4px; }
+.mcard .mico{ inline-size:32px; block-size:32px; border-radius:var(--radius-sm); display:grid;
   place-items:center; background:var(--brand-soft); color:var(--brand-text); }
-.mcard .mico svg{ width:22px; height:22px; }
-.mcard .mpath{ margin-top:12px; font-family:var(--mono); font-size:var(--font-xs); color:var(--text-2);
+.mcard .mico svg{ width:18px; height:18px; }
+.mcard-meta{ grid-row:2; align-self:start; padding-block-start:8px; display:flex; flex-wrap:wrap;
+  align-items:start; gap:4px 8px; }
+.mcard-meta .tag{ max-inline-size:100%; overflow-wrap:anywhere; }
+.mcard-info{ grid-row:3; min-inline-size:0; padding-block-start:12px; display:grid; align-content:start; gap:8px; }
+.mcard .mpath{ font-family:var(--mono); font-size:var(--font-xs); color:var(--text-2);
   background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm);
-  padding:8px 10px; word-break:break-all; line-height:1.5; }
-/* Above the stretched `.mcard-select` overlay so the real buttons keep
-   receiving their own clicks. */
-.mcard .foot .mact{ position:relative; z-index:1; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  padding:8px 10px; overflow-wrap:anywhere; line-height:1.5; }
+.lm-models .mcard .foot{ grid-row:4; margin-block-start:12px; padding-block-start:12px;
+  justify-content:flex-end; align-items:flex-end; align-content:flex-end; flex-wrap:wrap; flex-wrap:balance; }
+/* Only independent controls sit above the stretched select button. */
+.lm-models .mcard .foot .btn, .mnote summary, .mnote[open] p{ position:relative; z-index:1; }
 .tag-ok{ background:var(--ok-soft); color:var(--ok-text); border-color:transparent; }
 .tag-bad{ background:var(--danger-soft); color:var(--danger-text); border-color:transparent; }
 .tag-kind{ background:var(--n-100); color:var(--text-2); border-color:transparent; }
@@ -916,8 +930,11 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .tag-ver{ background:var(--brand-soft); color:var(--brand-text); border-color:transparent;
   font-family:var(--mono); font-weight:600; }
 .tag-nover{ background:var(--warn-soft); color:var(--warn-text); border-color:transparent; }
-.mcard .mnote{ margin-top:8px; font-size:var(--font-sm); color:var(--text-2); line-height:1.55;
-  white-space:pre-wrap; word-break:break-word; }
+.mcard .mnote{ font-size:var(--font-sm); color:var(--text-2); line-height:1.55;
+  white-space:pre-wrap; overflow-wrap:anywhere; }
+.mnote summary{ width:fit-content; cursor:pointer; color:var(--brand-text); }
+.mnote summary:focus-visible{ outline:2px solid var(--brand); outline-offset:2px; }
+.mnote p{ margin:4px 0 0; cursor:text; }
 .lm-ipt-ver{ width:190px; }
 /* Version dialog */
 .lm-ver-panel{ width:min(520px, 92vw); }
@@ -1639,6 +1656,7 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
   .addbar .search input:focus,
   .selbox:focus,
   .mcard.selectable:focus-visible,
+  .mnote summary:focus-visible,
   .ipt:focus,
   .lm-db-sql:focus,
   .lm-db-row-form .lm-db-field:focus,
@@ -1647,6 +1665,7 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
     outline-offset:2px;
   }
   /* Surfaces that fill or clip their parent draw the ring inside the box. */
+  .mcard-select:focus-visible,
   .table-scroll:focus-visible,
   .lm-db-grid-wrap:focus-visible,
   .lm-db-tables-wrap:focus-visible,

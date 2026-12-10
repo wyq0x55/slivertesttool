@@ -42,9 +42,9 @@
   function modelCard(m) {
     const uploaded = m.test_config && m.test_config.source === "uploaded-sil";
     const kind = esc(uploaded ? "上传配置" : (KIND_LABEL[m.kind] || m.kind || ""));
-    const status = m.exists === false
-      ? '<span class="tag tag-bad">服务器缺失</span>'
-      : '<span class="tag tag-ok">正常</span>';
+    const status = m.exists === true ? '<span class="tag tag-ok">正常</span>'
+      : m.exists === false ? '<span class="tag tag-bad">服务器缺失</span>'
+      : '<span class="tag">待检查</span>';
     const cur = !!m.is_current;
     const curBadge = cur ? `<span class="tag tag-cur">${CHECK}当前模型</span>` : "";
     // An unversioned model is called out rather than left blank: its results
@@ -53,8 +53,14 @@
     const verBadge = m.version
       ? `<span class="tag tag-ver" title="模型版本">${esc(m.version)}</span>`
       : '<span class="tag tag-nover" title="未标注版本，结果会归入“(未标注)”">未标版本</span>';
-    const note = m.version_note
-      ? `<div class="mnote" title="版本说明">${esc(m.version_note)}</div>` : "";
+    const path = m.path
+      ? `<div class="mpath">${esc(m.path).replace(/([\\/])/g, "$1<wbr>")}</div>` : "";
+    // Keep short release notes visible. A long or multiline note can be
+    // opened without truncating it or permanently stretching the entire row.
+    const noteText = m.version_note || "";
+    const note = !noteText ? "" : noteText.length > 160 || noteText.split("\n").length > 3
+      ? `<details class="mnote"><summary>版本说明</summary><p>${esc(noteText)}</p></details>`
+      : `<div class="mnote" title="版本说明">${esc(noteText)}</div>`;
     const cfg = m.test_config;
     let configNote = "";
     if (cfg && cfg.source === "uploaded-sil") {
@@ -79,31 +85,24 @@
       }
       actions += `<button class="btn btn-sm btn-danger lm-model-del" data-model-id="${m.id}" data-name="${esc(m.name)}">删除</button>`;
     }
-    // Managers can click anywhere on a (non-current) card to make it current.
-    // The card itself stays a plain div: a role="button" wrapping the real
-    // action buttons would be an invalid nested interactive. Instead one
-    // stretched, invisible native button covers the card (see .mcard-select),
-    // and the action row sits above it so each button keeps its own intent.
+    // The card is not a button. Its stretched native select control and the
+    // individual footer buttons / note disclosure have independent hit areas.
     const selectable = canManage && !cur;
     const selectBtn = selectable
-      ? `<button type="button" class="mcard-select" data-model-id="${m.id}" data-name="${esc(m.name)}">设为当前模型：${esc(m.name)}</button>`
+      ? `<button type="button" class="mcard-select" data-model-id="${m.id}" data-name="${esc(m.name)}" aria-label="设为当前模型：${esc(m.name)}"></button>`
       : "";
     return `
-      <div class="mcard${cur ? " current" : ""}${selectable ? " selectable" : ""}" data-model-id="${m.id}" data-name="${esc(m.name)}">
+      <article class="mcard${cur ? " current" : ""}${selectable ? " selectable" : ""}" aria-labelledby="lm-model-title-${m.id}" data-model-id="${m.id}" data-name="${esc(m.name)}">
         ${selectBtn}
-        <div class="top">
-          <span class="mico">${CUBE}</span>
-          <div class="who"><b title="${esc(m.name)}">${esc(m.name)}</b>${verBadge}</div>
-          <span class="mbadges">${curBadge}${status}</span>
-        </div>
-        <div class="mpath">${esc(m.path || "—")}</div>
-        ${note}
-        ${configNote}
-        <div class="foot">
-          <span class="tag tag-kind">${kind}</span>
-          <span class="mact">${actions}</span>
-        </div>
-      </div>`;
+        <header class="mcard-head">
+          <span class="mico" aria-hidden="true">${CUBE}</span>
+          <h3 id="lm-model-title-${m.id}">${esc(m.name)}</h3>
+          ${status}
+        </header>
+        <div class="mcard-meta">${verBadge}<span class="tag tag-kind">${kind}</span>${curBadge}</div>
+        ${path || note || configNote ? `<div class="mcard-info">${path}${note}${configNote}</div>` : ""}
+        ${actions ? `<footer class="foot">${actions}</footer>` : ""}
+      </article>`;
   }
 
   function render(models) {
