@@ -1,0 +1,154 @@
+/* Original reference stops are decorative swatches. Interactive roles below use
+   contrast-adjusted solid colors; do not use an unadjusted pale stop as text.
+   Keep canvas-facing tokens concrete: getComputedStyle(custom property) returns
+   an unresolved token stream for light-dark() and color-mix(). */
+html[data-color-theme]:not([data-color-theme="default"]) {
+  --chart-brand:var(--brand-text);
+}
+[data-color-theme-preview="default"] {
+  --swatch-1:#f7f8fa; --swatch-2:#eceef9; --swatch-3:#5e6ad2; --swatch-4:#454fad;
+}
+
+[data-color-theme-preview="gofun"] {
+  --swatch-1:#f4efe1; --swatch-2:#d8d6c8; --swatch-3:#aab3af; --swatch-4:#d8dcd7;
+}
+html[data-color-theme="gofun"][data-theme="light"] {
+  --bg:#fbf9f3; --surface:#fffefe; --surface-2:#fcfaf6;
+  --container-emphasized:#f3f3ef; --border:#d9ddda;
+  --brand:#536459; --brand-hover:#4c5b51; --brand-active:#3f4c44;
+  --brand-soft:#f4f4f0; --brand-text:#4c5c52; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#627165;
+}
+html[data-color-theme="gofun"][data-theme="dark"] {
+  --bg:#131716; --surface:#1d2223; --surface-2:#242a2a;
+  --container-emphasized:#2c3132; --border:#3b4242;
+  --brand:#b8c4b9; --brand-hover:#c1cbc1; --brand-active:#cad3cb;
+  --brand-soft:#2c2f30; --brand-text:#bac6bb; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#bbc6ba; --text-on-brand:#131716;
+}
+
+[data-color-theme-preview="yuzu"] {
+  --swatch-1:#505638; --swatch-2:#b5b953; --swatch-3:#f0dd70; --swatch-4:#f3edc4;
+}
+html[data-color-theme="yuzu"][data-theme="light"] {
+  --bg:#faf8e7; --surface:#fefefc; --surface-2:#fcfaee;
+  --container-emphasized:#fbf5d4; --border:#d7d8d1;
+  --brand:#646322; --brand-hover:#575721; --brand-active:#4c4b1a;
+  --brand-soft:#fbf5d7; --brand-text:#5c5b1f; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#73702b;
+}
+html[data-color-theme="yuzu"][data-theme="dark"] {
+  --bg:#121411; --surface:#1c1f1c; --surface-2:#232622;
+  --container-emphasized:#2a2d29; --border:#383d38;
+  --brand:#ead56d; --brand-hover:#edda7f; --brand-active:#efe093;
+  --brand-soft:#333225; --brand-text:#ebd671; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#ebd66d; --text-on-brand:#121411;
+}
+
+[data-color-theme-preview="tetsusabi"] {
+  --swatch-1:#323b42; --swatch-2:#6c8285; --swatch-3:#b37f6a; --swatch-4:#e4c5aa;
+}
+html[data-color-theme="tetsusabi"][data-theme="light"] {
+  --bg:#f4e8dd; --surface:#fefcfb; --surface-2:#f7eee7;
+  --container-emphasized:#d3dada; --border:#d0d2d4;
+  --brand:#82503e; --brand-hover:#6b4539; --brand-active:#633d2f;
+  --brand-soft:#d6dcdd; --brand-text:#784a39; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#805646;
+}
+html[data-color-theme="tetsusabi"][data-theme="dark"] {
+  --bg:#0e1112; --surface:#171b1d; --surface-2:#1d2124;
+  --container-emphasized:#24272b; --border:#31363b;
+  --brand:#dbac90; --brand-hover:#dfb69d; --brand-active:#e4c2ad;
+  --brand-soft:#312c2a; --brand-text:#dcae93; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#d1a88f; --text-on-brand:#0e1112;
+}
+
+[data-color-theme-preview="sakura"] {
+  --swatch-1:#f5ebe2; --swatch-2:#ecc3c1; --swatch-3:#d796a5; --swatch-4:#b6a6bc;
+}
+html[data-color-theme="sakura"][data-theme="light"] {
+  --bg:#f7e7e6; --surface:#fefcfc; --surface-2:#faeeed;
+  --container-emphasized:#f3e0e4; --border:#dfd7dc;
+  --brand:#944963; --brand-hover:#82435a; --brand-active:#70374b;
+  --brand-soft:#f4e2e6; --brand-text:#88435b; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#9b516a;
+}
+html[data-color-theme="sakura"][data-theme="dark"] {
+  --bg:#171418; --surface:#221f24; --surface-2:#2a262b;
+  --container-emphasized:#322d33; --border:#423c44;
+  --brand:#eab3c1; --brand-hover:#edbcc8; --brand-active:#efc7d1;
+  --brand-soft:#332d31; --brand-text:#ebb5c3; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#e8b0be; --text-on-brand:#171418;
+}
+
+[data-color-theme-preview="aotake"] {
+  --swatch-1:#285850; --swatch-2:#529a76; --swatch-3:#a6c99a; --swatch-4:#e4e2b7;
+}
+html[data-color-theme="aotake"][data-theme="light"] {
+  --bg:#f4f3e2; --surface:#fefefc; --surface-2:#f7f7ea;
+  --container-emphasized:#e4efe1; --border:#ced9d7;
+  --brand:#285e50; --brand-hover:#245448; --brand-active:#1e473d;
+  --brand-soft:#e6f0e3; --brand-text:#25564a; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#366a58;
+}
+html[data-color-theme="aotake"][data-theme="dark"] {
+  --bg:#0c1514; --surface:#152020; --surface-2:#1b2727;
+  --container-emphasized:#222e2e; --border:#2e3d3e;
+  --brand:#a6c99a; --brand-hover:#b1cfa6; --brand-active:#bdd7b4;
+  --brand-soft:#29302c; --brand-text:#a9cb9d; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#a6c99a; --text-on-brand:#0c1514;
+}
+
+[data-color-theme-preview="ayame"] {
+  --swatch-1:#e3dcec; --swatch-2:#b3a4d7; --swatch-3:#8062aa; --swatch-4:#432e61;
+}
+html[data-color-theme="ayame"][data-theme="light"] {
+  --bg:#f4f1f7; --surface:#fefdfe; --surface-2:#f7f5fa;
+  --container-emphasized:#e8e4f3; --border:#d4cfdb;
+  --brand:#68488c; --brand-hover:#593d79; --brand-active:#4f376a;
+  --brand-soft:#eae6f4; --brand-text:#604281; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#705294;
+}
+html[data-color-theme="ayame"][data-theme="dark"] {
+  --bg:#100f17; --surface:#1a1823; --surface-2:#201f2a;
+  --container-emphasized:#282532; --border:#353243;
+  --brand:#c6afe5; --brand-hover:#cdb9e8; --brand-active:#d5c4ec;
+  --brand-soft:#2e2c37; --brand-text:#c8b1e6; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#c4aee4; --text-on-brand:#100f17;
+}
+
+[data-color-theme-preview="asagi"] {
+  --swatch-1:#e3eee4; --swatch-2:#97d2ce; --swatch-3:#4f959e; --swatch-4:#284a5c;
+}
+html[data-color-theme="asagi"][data-theme="light"] {
+  --bg:#f4f8f4; --surface:#fefefe; --surface-2:#f7faf7;
+  --container-emphasized:#e0f2f0; --border:#ced5da;
+  --brand:#276874; --brand-hover:#235a66; --brand-active:#1e4f58;
+  --brand-soft:#e2f2f1; --brand-text:#24606b; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#33747e;
+}
+html[data-color-theme="asagi"][data-theme="dark"] {
+  --bg:#0c1316; --surface:#151d22; --surface-2:#1b2429;
+  --container-emphasized:#222b31; --border:#2e3a41;
+  --brand:#97d2ce; --brand-hover:#a3d7d4; --brand-active:#b2dedb;
+  --brand-soft:#273133; --brand-text:#9ad3cf; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#97d2ce; --text-on-brand:#0c1316;
+}
+
+[data-color-theme-preview="yunagi"] {
+  --swatch-1:#c7bed0; --swatch-2:#f5ac83; --swatch-3:#785b7b; --swatch-4:#212742;
+}
+html[data-color-theme="yunagi"][data-theme="light"] {
+  --bg:#e9e5ec; --surface:#fcfcfd; --surface-2:#efecf2;
+  --container-emphasized:#fce6da; --border:#cccdd4;
+  --brand:#735371; --brand-hover:#5e455f; --brand-active:#573f56;
+  --brand-soft:#fce8dc; --brand-text:#6a4c68; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#815d73;
+}
+html[data-color-theme="yunagi"][data-theme="dark"] {
+  --bg:#0b0e12; --surface:#14171d; --surface-2:#1a1d24;
+  --container-emphasized:#20232b; --border:#2c313b;
+  --brand:#f5ac83; --brand-hover:#f6b692; --brand-active:#f8c2a3;
+  --brand-soft:#352c28; --brand-text:#f5ae87; --brand-text-hover:var(--brand-active);
+  --brand-highlight:#f5ac83; --text-on-brand:#0b0e12;
+}

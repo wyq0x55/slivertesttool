@@ -20,7 +20,7 @@
   height: 16px;
   padding: 0 4px;
   border-radius: var(--radius-pill);
-  background: var(--danger-text);  /* white on it reaches 4.5:1 */
+  background: var(--danger-solid);  /* readable with white, including in dark mode */
   color: var(--text-on-solid);
   font-size: var(--font-xs);
   font-weight: 600;
