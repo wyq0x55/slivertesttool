@@ -38,7 +38,11 @@ test("every table header cell declares col or row scope", () => {
 
 test("ut_tasks and dashboard tables mark their columns", () => {
   const utTasks = read("ut_tasks.html");
-  assert.match(utTasks, /<th scope="col" class="ut-check">[\s\S]*?<input type="checkbox" id="ut-requeue-all"/);
+  const listHead = utTasks.match(/<caption[^>]*>单元测试作业列表<\/caption>\s*<thead>([\s\S]*?)<\/thead>/)[1];
+  assert.match(listHead, /<tr>\s*<th scope="col" class="ut-check"><input type="checkbox" id="ut-select-all"/);
+  assert.equal((listHead.match(/type="checkbox"/g) || []).length, 1);
+  assert.equal((listHead.match(/<th\b/g) || []).length, 9);
+  assert.match(utTasks, /<tbody id="ut-rows"><tr><td colspan="9"/);
   for (const label of ["作业", "函数", "状态", "机器判定", "模型修正", "更新时间"]) {
     assert.match(utTasks, new RegExp(`<th scope="col">${label}`), `ut_tasks.html header "${label}" must be scoped`);
   }

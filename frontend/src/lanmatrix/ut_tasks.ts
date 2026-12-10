@@ -147,14 +147,12 @@ export interface UtJobItem {
   var query = (window.LMUrl && LMUrl.get("q")) || "";
   var batchId = (window.LMUrl && LMUrl.get("batch")) || "";
   var stubCandidates: { id: number; batch_id: number; generation: any }[] = [];
-  const selectedCsvJobs = new Set<number>();
+  const selectedJobs = new Set<number>();
   const MAX_CSV_JOBS = 100;
-  let loadedCsvBatch: string | null = null;
+  let loadedBatch: string | null = null;
   let exportingCsv = false;
-  var selectedStubJobs = new Set<number>();
   var exportingStubs = "";
   var showOld = false;
-  var selected = new Set<number>();
   var requeueing = false;
   var batches: UtBatchSummary[] = [];
   // Expanded runs of fruitless model rounds, keyed "<job>:<first seq>".
@@ -221,15 +219,64 @@ export interface UtJobItem {
     ).map(candidate => candidate.id);
   }
 
-  function renderStubExport() {
-    var count = batchStubIds().length;
-    var selectedCount = selectedStubJobs.size;
-    $("ut-batch-stub-export").hidden = !count;
+  function inCurrentList(j: UtJobItem): boolean {
+    return loadedBatch === batchId && (j.project_id == null || j.project_id === pid) &&
+      (!batchId || String(j.batch_id) === batchId);
+  }
+
+  function selectable(j: UtJobItem): boolean {
+    return inCurrentList(j) && !!(j.current_attempt_id || j.stub_available || requeueable(j));
+  }
+
+  // A checkbox always identifies a job. Only requeue maps jobs to distinct functions.
+  function selection(rows = jobs.filter(visible)) {
+    const eligible = rows.filter(selectable);
+    const picked = eligible.filter(j => selectedJobs.has(j.id));
+    return {
+      eligible, picked,
+      csv: picked.filter(j => j.current_attempt_id).map(j => j.id),
+      stubs: picked.filter(j => j.stub_available).map(j => j.id),
+      targets: [...new Set(picked.filter(requeueable).map(j => j.target!.id!))],
+    };
+  }
+
+  function renderActions(rows = jobs.filter(visible)) {
+    const { eligible, picked, csv, stubs, targets } = selection(rows);
+    const count = picked.length;
+    // Never operate on (or reselect) jobs hidden by a filter or lost on refresh.
+    if (selectedJobs.size !== count) {
+      selectedJobs.clear();
+      picked.forEach(j => selectedJobs.add(j.id));
+    }
+    const all = $("ut-select-all");
+    all.disabled = eligible.length === 0;
+    all.checked = count > 0 && count === eligible.length;
+    all.indeterminate = count > 0 && count < eligible.length;
+
+    const label = (name: string, n: number) => count ? name + "（" + n + "）" : name;
+    const tooManyCsv = csv.length > MAX_CSV_JOBS;
+    const mixed = count > 0 && (csv.length !== count || stubs.length !== count ||
+      (U.can("edit") && targets.length !== count));
+    const hint = tooManyCsv ? "TestCSV 每次最多下载 " + MAX_CSV_JOBS + " 个，请减少勾选。" :
+      mixed ? "每项操作只处理符合条件的作业，数量见按钮。" : count ? "" : "勾选第一列后可批量操作";
+    const summary = count ? "已选 " + count + " 个作业" : "未选择作业";
+    if ($("ut-selection-count").textContent !== summary) $("ut-selection-count").textContent = summary;
+    if ($("ut-selection-hint").textContent !== hint) $("ut-selection-hint").textContent = hint;
+
+    const csvButton = $("ut-selected-csv-export");
+    csvButton.disabled = !csv.length || tooManyCsv || exportingCsv;
+    csvButton.title = tooManyCsv ? hint : "仅打包所选作业中已有的当前版本 TestCSV，按 C 源文件和函数分目录。";
+    csvButton.textContent = exportingCsv ? "正在打包 TestCSV…" : label("下载 TestCSV", csv.length);
+    setStubButton("ut-selected-stub-export", label("导出 STUB", stubs.length), !stubs.length);
+    $("ut-requeue").hidden = !U.can("edit");
+    $("ut-requeue").disabled = requeueing || !targets.length;
+    $("ut-requeue-label").textContent = label("重新入队", targets.length);
+
+    const batchCount = batchStubIds().length;
+    $("ut-batch-stub-export").hidden = !batchCount;
     $("ut-d-stub-export").hidden = !(hasStub(job) && job.generation.ir_json);
     setStubButton("ut-project-stub-export", "导出全项目 STUB");
-    setStubButton("ut-batch-stub-export", "导出批次 STUB（" + count + "）", !count);
-    setStubButton("ut-selected-stub-export",
-      selectedCount ? "导出所选 STUB（" + selectedCount + "）" : "导出所选 STUB", !selectedCount);
+    setStubButton("ut-batch-stub-export", "导出批次 STUB（" + batchCount + "）", !batchCount);
     setStubButton("ut-d-stub-export", "导出 STUB");
   }
 
@@ -238,31 +285,20 @@ export interface UtJobItem {
     $(id).textContent = exportingStubs === id ? "正在导出…" : label;
   }
 
-  function updateStubSelection(rows: UtJobItem[]) {
-    var eligible = rows.filter(row => row.stub_available);
-    var checked = eligible.filter(row => selectedStubJobs.has(row.id)).length;
-    var all = $("ut-stub-select-all");
-    all.disabled = !eligible.length;
-    all.checked = !!eligible.length && checked === eligible.length;
-    all.indeterminate = checked > 0 && checked < eligible.length;
-    renderStubExport();
-  }
-
-  function setStubBatch(nextBatch: string) {
-    if (String(batchId) !== String(nextBatch)) {
-      selectedStubJobs.clear();
-      selectedCsvJobs.clear();
-      loadedCsvBatch = null;
-      updateCsvSelection([]);
-    }
+  function setBatch(nextBatch: string) {
+    if (String(batchId) === String(nextBatch)) return;
     batchId = nextBatch;
-    renderStubExport();
+    loadedBatch = null;
+    selectedJobs.clear();
+    stubCandidates = [];
+    jobs = [];
+    renderRows();
   }
 
   async function downloadStubs(buttonId: string, jobIds?: number[]) {
     if (exportingStubs || jobIds?.length === 0) return;
     exportingStubs = buttonId;
-    renderStubExport();
+    renderActions();
     say("");
     try {
       var response: Response = await (jobIds ? LMApi.utStubExport(pid, jobIds) : LMApi.utProjectStubExport(pid));
@@ -271,7 +307,7 @@ export interface UtJobItem {
       say(e.message, true);
     } finally {
       exportingStubs = "";
-      renderStubExport();
+      renderActions();
     }
   }
 
@@ -291,55 +327,26 @@ export interface UtJobItem {
     }
   }
 
-  // Batch downloads match the existing per-job link: current version, not only reviewed jobs.
-  function csvEligible(row: UtJobItem): boolean {
-    return loadedCsvBatch === batchId && (row.project_id == null || row.project_id === pid) && !!row.current_attempt_id;
-  }
-
-  function updateCsvSelection(rows: UtJobItem[]) {
-    const eligible = new Set(rows.filter(csvEligible).map(row => row.id));
-    selectedCsvJobs.forEach(id => { if (!eligible.has(id)) selectedCsvJobs.delete(id); });
-    const count = selectedCsvJobs.size;
-    const all = $("ut-csv-select-all");
-    all.disabled = !eligible.size;
-    all.checked = count > 0 && count === eligible.size;
-    all.indeterminate = count > 0 && count < eligible.size;
-    const btn = $("ut-selected-csv-export");
-    btn.disabled = !count || exportingCsv;
-    btn.textContent = exportingCsv ? "正在打包 TestCSV…" :
-      count ? "下载所选 TestCSV（" + count + "）" : "下载所选 TestCSV";
-  }
-
   async function downloadSelectedCsv() {
-    updateCsvSelection(jobs.filter(visible));
-    if (exportingCsv || !selectedCsvJobs.size) return;
+    const ids = selection().csv;
+    if (exportingCsv || !ids.length || ids.length > MAX_CSV_JOBS) return;
     exportingCsv = true;
-    updateCsvSelection(jobs.filter(visible));
+    renderActions();
     say("");
     try {
-      const response = await LMApi.utTestCsvExport(pid, Array.from(selectedCsvJobs));
+      const response = await LMApi.utTestCsvExport(pid, ids);
       await saveZip(response, "TestCSV", "testcsv-P" + pid + ".zip");
     } catch (e: any) {
       say(e.message, true);
     } finally {
       exportingCsv = false;
-      updateCsvSelection(jobs.filter(visible));
+      renderActions();
     }
   }
 
   function renderRows() {
     var rows = jobs.filter(visible);
-    selected.forEach(function (id) {
-      if (!jobs.some(function (j) { return (j.target || {}).id === id && requeueable(j); })) selected.delete(id);
-    });
-    var choices = rows.filter(requeueable);
-    $("ut-requeue").hidden = !U.can("edit");
-    $("ut-requeue").disabled = requeueing || selected.size === 0;
-    $("ut-requeue-label").textContent = selected.size ? "重新入队（" + selected.size + "）" : "重新入队";
-    $("ut-requeue-all").disabled = !choices.length;
-    $("ut-requeue-all").checked = choices.length > 0 && choices.every(function (j) {
-      return selected.has(j.target!.id!);
-    });
+    renderActions(rows);
     var old = jobs.filter(function (j) { return j.superseded_by; }).length;
     // Export follows the batch filter; one function counts once.
     var approved = {};
@@ -350,30 +357,26 @@ export interface UtJobItem {
     $("ut-export-label").textContent = "导出已通过版本（" + approvedCount + "）";
     $("ut-old-wrap").hidden = !old;
     $("ut-old-n").textContent = old;
+    const focusedJob = Number(document.activeElement?.dataset?.selectJob);
     $("ut-rows").innerHTML = rows.length ? rows.map(function (j) {
       var t = j.target || {};
       var resumable = j.state === "blocked" || j.state === "error" || j.state === "stopped";
       var retry = U.can("edit") && j.current_attempt_id && resumable && !j.superseded_by
         ? iconButton(j.state === "stopped" ? "继续" : "重试", ICO.retest, 'data-retry="' + j.id + '"') : "";
-      var again = requeueable(j)
+      var canRequeue = requeueable(j);
+      var actions = [j.current_attempt_id && "TestCSV", j.stub_available && "STUB", canRequeue && "重新入队"]
+        .filter(Boolean).join("、");
+      var available = selectable(j);
+      var again = canRequeue
         ? iconButton("重新入队", ENQUEUE_ICO, 'data-requeue="' + t.id + '"') : "";
       var stop = U.can("edit") && U.ACTIVE[j.state] && !j.stop_requested
         ? iconButton("停止", STOP_ICO, 'data-stop="' + j.id + '"') : "";
       var download = j.current_attempt_id
         ? iconLink("下载当前版本", ICO.download, LMApi.utAttemptUrl(pid, j.id, j.current_attempt_id)) : "";
       return "<tr" + (j.superseded_by ? ' class="is-stale"' : "") + ">" +
-        '<td class="ut-check">' + (t.id
-          ? '<input type="checkbox" aria-label="选择作业 #' + j.id + '" data-requeue-target="' + t.id + '"' +
-            (selected.has(t.id) ? " checked" : "") + (requeueable(j) ? "" : " disabled") + ">"
-          : "") + "</td>" +
-        '<td class="ut-check">' + (csvEligible(j)
-          ? '<input type="checkbox" aria-label="选择任务 #' + j.id + ' 下载 TestCSV" data-csv-job="' + j.id + '"' +
-            (selectedCsvJobs.has(j.id) ? " checked" : "") + ">"
-          : "") + "</td>" +
-        '<td class="ut-check">' + (j.stub_available
-          ? '<input type="checkbox" aria-label="选择作业 #' + j.id + ' 导出 STUB" data-stub-job="' + j.id + '"' +
-            (selectedStubJobs.has(j.id) ? " checked" : "") + ">"
-          : "") + "</td>" +
+        '<td class="ut-check"><input type="checkbox" aria-label="选择作业 #' + j.id + '" data-select-job="' + j.id + '"' +
+          ' title="' + (available ? "可用操作：" + actions : "暂无可用的批量操作") + '"' +
+          (selectedJobs.has(j.id) ? " checked" : "") + (available ? "" : " disabled") + '></td>' +
         '<td class="ut-num">#' + j.id + "</td>" +
         '<td class="lm-cell-testid"><a href="?job=' + j.id + '" data-job="' + j.id + '"><code>' +
           esc(t.function || "") + "</code></a>" +
@@ -388,10 +391,11 @@ export interface UtJobItem {
         '<td class="lm-row-actions"><span class="row-acts">' +
         iconButton(U.actionable(j) ? "审核" : "查看", ICO.view, 'data-job="' + j.id + '"') +
         stop + retry + again + download + "</span></td></tr>";
-    }).join("") : '<tr><td colspan="11" class="muted">' +
-      (jobs.length ? "没有符合条件的作业" : "还没有作业：在「实施一览」勾选函数后加入队列") + "</td></tr>";
-    updateStubSelection(rows);
-    updateCsvSelection(rows);
+    }).join("") : '<tr><td colspan="9" class="muted">' +
+      (loadedBatch !== batchId ? "加载中…" : jobs.length ? "没有符合条件的作业" : "还没有作业：在「实施一览」勾选函数后加入队列") + "</td></tr>";
+    if (focusedJob) {
+      $("ut-rows").querySelector('input[data-select-job="' + focusedJob + '"]:not(:disabled)')?.focus({ preventScroll: true });
+    }
   }
 
   // The current version's Clang/LLVM C0/C1/MC/DC on one line. The per-line
@@ -410,13 +414,13 @@ export interface UtJobItem {
   }
 
   async function requeueTargets(ids: number[]) {
-    var unique: number[] = [];
-    ids.forEach(function (id) {
-      var eligible = jobs.some(function (j) { return (j.target || {}).id === id && requeueable(j); }) ||
-        (detailFresh && job && (job.target || {}).id === id && requeueable(job));
-      if (eligible && unique.indexOf(id) < 0) unique.push(id);
-    });
+    const validTargets = new Set(jobs.filter(requeueable).map(j => j.target!.id!));
+    if (detailFresh && job && requeueable(job)) validTargets.add(job.target.id);
+    const unique = [...new Set(ids.filter(id => validTargets.has(id)))];
     if (!unique.length || requeueing || !U.can("edit")) return;
+    const queuedTargets = new Set(unique);
+    const submittedJobs = selection().picked.filter(j =>
+      requeueable(j) && queuedTargets.has(j.target!.id!)).map(j => j.id);
     requeueing = true;
     renderRows();
     $("ut-d-requeue").disabled = true;
@@ -429,7 +433,7 @@ export interface UtJobItem {
       });
       if (!ok) return;
       var batch = await LMApi.utCreateBatch(pid, unique, "");
-      selected.clear();
+      submittedJobs.forEach(id => selectedJobs.delete(id));
       say("批次 #" + batch.id + " 已入队（" + unique.length + " 个函数）");
       await refresh();
     } catch (e: any) {
@@ -605,9 +609,9 @@ export interface UtJobItem {
       LMApi.utJobs(pid, selectedBatch ? { batch_id: selectedBatch } : {}),
       selectedBatch ? LMApi.utJobs(pid, { batch_id: selectedBatch, stub_candidates: "1" }) : [],
     ]);
-    if (epoch !== listEpoch) return;
+    if (epoch !== listEpoch || selectedBatch !== batchId) return;
     jobs = rows;
-    loadedCsvBatch = selectedBatch;
+    loadedBatch = selectedBatch;
     stubCandidates = candidates;
     renderRows();
   }
@@ -1192,7 +1196,7 @@ export interface UtJobItem {
   }
 
   function renderJob() {
-    renderStubExport();
+    renderActions();
     renderProgress();
     renderWitness();
     renderDerive();
@@ -2238,7 +2242,7 @@ export interface UtJobItem {
     $("ut-d-retry").hidden = true;
     $("ut-d-requeue").hidden = true;
     $("ut-d-download").hidden = true;
-    renderStubExport();
+    renderActions();
     $("ut-d-sub").textContent = "";
     U.applyState($("ut-d-hstate"), null);
     U.applyState($("ut-d-state"), null);
@@ -2336,71 +2340,32 @@ export interface UtJobItem {
   });
   $("ut-q").addEventListener("input", function (this: any) { query = this.value.trim(); syncUrl(); renderRows(); });
   $("ut-batch").addEventListener("change", function (this: any) {
-    setStubBatch(this.value);
+    setBatch(this.value);
     syncUrl();
     refresh();
   });
   $("ut-project-stub-export").addEventListener("click", function (this: HTMLButtonElement) { void downloadStubs(this.id); });
   $("ut-batch-stub-export").addEventListener("click", function (this: HTMLButtonElement) { void downloadStubs(this.id, batchStubIds()); });
   $("ut-selected-stub-export").addEventListener("click", function (this: HTMLButtonElement) {
-    void downloadStubs(this.id, Array.from(selectedStubJobs));
+    void downloadStubs(this.id, selection().stubs);
   });
   $("ut-d-stub-export").addEventListener("click", function (this: HTMLButtonElement) {
     if (hasStub(job) && job.generation.ir_json) void downloadStubs(this.id, [job.id]);
   });
   $("ut-selected-csv-export").addEventListener("click", downloadSelectedCsv);
-  $("ut-csv-select-all").addEventListener("change", function (this: HTMLInputElement) {
-    const eligible = jobs.filter(visible).filter(csvEligible);
-    if (this.checked && eligible.length > MAX_CSV_JOBS) {
-      say("一次最多下载 " + MAX_CSV_JOBS + " 个任务，请缩小筛选范围或逐项勾选。", true);
-      updateCsvSelection(jobs.filter(visible));
-      return;
-    }
-    selectedCsvJobs.clear();
-    if (this.checked) eligible.forEach(row => selectedCsvJobs.add(row.id));
+  $("ut-select-all").addEventListener("change", function (this: HTMLInputElement) {
+    const on = this.checked;
+    selectedJobs.clear();
+    if (on) selection().eligible.forEach(j => selectedJobs.add(j.id));
     renderRows();
-  });
-  $("ut-stub-select-all").addEventListener("change", function (this: HTMLInputElement) {
-    $("ut-rows").querySelectorAll("input[data-stub-job]").forEach((input: HTMLInputElement) => {
-      var id = Number(input.dataset.stubJob);
-      input.checked = this.checked;
-      if (this.checked) selectedStubJobs.add(id); else selectedStubJobs.delete(id);
-    });
-    updateStubSelection(jobs.filter(visible));
   });
   $("ut-rows").addEventListener("change", function (e) {
-    if (e.target.dataset.csvJob) {
-      const id = Number(e.target.dataset.csvJob);
-      const rows = jobs.filter(visible);
-      if (!rows.some(row => row.id === id && csvEligible(row))) return;
-      if (e.target.checked && !selectedCsvJobs.has(id) && selectedCsvJobs.size >= MAX_CSV_JOBS) {
-        e.target.checked = false;
-        say("一次最多下载 " + MAX_CSV_JOBS + " 个任务。", true);
-      } else if (e.target.checked) selectedCsvJobs.add(id);
-      else selectedCsvJobs.delete(id);
-      updateCsvSelection(rows);
-      return;
-    }
-    if (e.target.dataset.stubJob) {
-      var jobId = Number(e.target.dataset.stubJob);
-      if (!jobs.some(row => row.id === jobId && row.stub_available && visible(row))) return;
-      if (e.target.checked) selectedStubJobs.add(jobId); else selectedStubJobs.delete(jobId);
-      updateStubSelection(jobs.filter(visible));
-      return;
-    }
-    var id = Number(e.target.dataset.requeueTarget);
-    if (!jobs.some(function (j) { return (j.target || {}).id === id && requeueable(j); })) return;
-    if (e.target.checked) selected.add(id); else selected.delete(id);
-    renderRows();
+    const id = Number(e.target.dataset.selectJob);
+    if (!jobs.some(j => j.id === id && visible(j) && selectable(j))) return;
+    if (e.target.checked) selectedJobs.add(id); else selectedJobs.delete(id);
+    renderActions();
   });
-  $("ut-requeue-all").addEventListener("change", function (this: any) {
-    var on = this.checked;
-    jobs.filter(visible).filter(requeueable).forEach(function (j) {
-      if (on) selected.add(j.target!.id!); else selected.delete(j.target!.id!);
-    });
-    renderRows();
-  });
-  $("ut-requeue").addEventListener("click", function () { requeueTargets(Array.from(selected)); });
+  $("ut-requeue").addEventListener("click", function () { requeueTargets(selection().targets); });
   $("ut-rows").addEventListener("click", function (e) {
     var again = e.target.closest("[data-requeue]");
     if (again && again.dataset.requeue) { requeueTargets([Number(again.dataset.requeue)]); return; }
@@ -2826,7 +2791,7 @@ export interface UtJobItem {
     LMUrl.onPop(function (q) {
       filter = q.filter || "";
       query = q.q || "";
-      setStubBatch(q.batch || "");
+      setBatch(q.batch || "");
       $("ut-q").value = query;
       U.selectFilter($("ut-filter"), filter);
       if (q.job) openJob(Number(q.job), { push: false });

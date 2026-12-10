@@ -1462,9 +1462,10 @@ test("bulk requeue selects eligible functions only and deduplicates targets", as
     listed(1, "error", { target: { id: 7, in_index: true } }),
     listed(2, "approved", { target: { id: 8, in_index: true } }),
     listed(3, "queued", { target: { id: 9, in_index: true } }),
+    listed(4, "error", { target: { id: 7, in_index: true } }),
   ] });
   await settle();
-  const all = h.get("ut-requeue-all");
+  const all = h.get("ut-select-all");
   all.checked = true;
   all.listeners.change.call(all);
   assert.equal(h.get("ut-requeue-label").textContent, "重新入队（2）");
@@ -1508,8 +1509,8 @@ test("batch STUB export requires a selected batch and includes its hidden histor
   assert.equal(h.get("ut-batch-stub-export").hidden, true);
 });
 
-function csvRow(h, id, checked = true) {
-  const target = { dataset: { csvJob: String(id) }, checked };
+function selectJob(h, id, checked = true) {
+  const target = { dataset: { selectJob: String(id) }, checked };
   h.get("ut-rows").listeners.change({ target });
   return target;
 }
@@ -1520,20 +1521,21 @@ test("viewers can download the current TestCSV versions of selected jobs in one 
     listed(14, "approved", { superseded_by: 11 }), listed(15, "approved", { project_id: 5 }),
   ] });
   await settle();
-  const btn = h.get("ut-selected-csv-export"), all = h.get("ut-csv-select-all");
+  const btn = h.get("ut-selected-csv-export"), all = h.get("ut-select-all");
   const html = h.get("ut-rows").innerHTML;
   assert.equal(btn.disabled, true);
-  assert.match(html, /data-csv-job="11"/);
-  assert.doesNotMatch(html, /data-csv-job="(?:13|14|15)"/);
+  assert.match(html, /data-select-job="11"[^>]*>/);
+  assert.doesNotMatch(html, /data-select-job="14"/); // Superseded, hidden by default.
+  for (const id of [13, 15]) assert.match(html, new RegExp('data-select-job="' + id + '"[^>]* disabled'));
   assert.match(html, /href="\/csv\/11\/10"/);  // Single-job action still exists.
-  csvRow(h, 11);
-  assert.equal(btn.textContent, "下载所选 TestCSV（1）");
+  selectJob(h, 11);
+  assert.equal(btn.textContent, "下载 TestCSV（1）");
   assert.equal(all.indeterminate, true);
   all.checked = true; all.listeners.change.call(all);
   assert.equal(all.checked, true);
   assert.equal(all.indeterminate, false);
-  assert.equal(btn.textContent, "下载所选 TestCSV（2）");
-  csvRow(h, 13); csvRow(h, 14); // Hidden, or no current version: never requested.
+  assert.equal(btn.textContent, "下载 TestCSV（2）");
+  selectJob(h, 13); selectJob(h, 14); // Hidden, or no current version: never requested.
   h.click(btn.id); h.click(btn.id);
   assert.equal(h.csvExports.length, 1);
   assert.equal(h.csvExports[0].pid, 4);
@@ -1551,15 +1553,15 @@ test("TestCSV selection drops filtered, refreshed and previous-batch rows", asyn
   const jobs = [listed(11, "approved"), listed(12, "awaiting_review")];
   const h = harness(undefined, "ut_tasks.js", { jobs });
   await settle();
-  csvRow(h, 11); csvRow(h, 12);
+  selectJob(h, 11); selectJob(h, 12);
   const q = h.get("ut-q"); q.value = "f11"; q.listeners.input.call(q);
-  assert.equal(h.get("ut-selected-csv-export").textContent, "下载所选 TestCSV（1）");
+  assert.equal(h.get("ut-selected-csv-export").textContent, "下载 TestCSV（1）");
   q.value = ""; q.listeners.input.call(q);
-  assert.equal(h.get("ut-csv-select-all").indeterminate, true);
+  assert.equal(h.get("ut-select-all").indeterminate, true);
   jobs[0].current_attempt_id = null;
   h.click("ut-refresh"); await settle();
   assert.equal(h.get("ut-selected-csv-export").disabled, true);
-  csvRow(h, 12);
+  selectJob(h, 12);
   h.pop({ batch: "2" });
   h.click("ut-selected-csv-export");  // Old DOM while the new batch loads.
   assert.equal(h.csvExports.length, 0);
@@ -1569,7 +1571,7 @@ test("TestCSV selection drops filtered, refreshed and previous-batch rows", asyn
 
 test("TestCSV errors leave the selection retryable and never download an error page", async () => {
   const h = harness(undefined, "ut_tasks.js", { jobs: [listed(3, "approved")] });
-  await settle(); csvRow(h, 3);
+  await settle(); selectJob(h, 3);
   h.click("ut-selected-csv-export");
   h.csvExports[0].reject(new Error("任务 #3 缺少可下载的 TestCSV"));
   await settle();
@@ -1582,47 +1584,97 @@ test("TestCSV errors leave the selection retryable and never download an error p
   assert.deepEqual(h.downloads, []);
 });
 
-test("select-all above the TestCSV cap never silently truncates the export", async () => {
+test("CSV cap blocks that action only: shared select-all neither truncates nor caps STUB", async () => {
   const h = harness(undefined, "ut_tasks.js", {
-    jobs: Array.from({ length: 101 }, (_, i) => listed(i + 1, "approved")),
+    jobs: Array.from({ length: 101 }, (_, i) => listed(i + 1, "approved", { stub_available: true })),
   });
   await settle();
-  const all = h.get("ut-csv-select-all");
+  const all = h.get("ut-select-all");
   all.checked = true; all.listeners.change.call(all);
-  assert.equal(all.checked, false);
+  assert.equal(all.checked, true);
   assert.equal(h.get("ut-selected-csv-export").disabled, true);
-  assert.match(h.get("ut-status").textContent, /最多下载 100/);
-  for (let id = 1; id <= 100; ++id) csvRow(h, id);
-  assert.equal(csvRow(h, 101).checked, false);
-  assert.equal(h.get("ut-selected-csv-export").textContent, "下载所选 TestCSV（100）");
+  assert.match(h.get("ut-selection-hint").textContent, /最多下载 100/);
+  h.click("ut-selected-csv-export");
+  assert.equal(h.csvExports.length, 0);
+  h.click("ut-selected-stub-export");
+  assert.deepEqual(h.stubExports[0].ids, Array.from({ length: 101 }, (_, i) => i + 1));
+  selectJob(h, 101, false);
+  assert.equal(h.get("ut-selected-csv-export").disabled, false);
+  assert.equal(h.get("ut-selected-csv-export").textContent, "下载 TestCSV（100）");
+  assert.equal(all.indeterminate, true);
 });
 
-test("project and selected STUB downloads have separate scopes", async () => {
-  const h = harness({ edit: false, review: false }, "ut_tasks.js", { jobs: [
-    listed(11, "awaiting_review", { stub_available: true }),
-    listed(12, "awaiting_review", { stub_available: true }),
-    listed(13, "awaiting_review", { stub_available: false }),
+test("one checkbox per row drives both exports and requeue with independent eligibility", async () => {
+  const h = harness(undefined, "ut_tasks.js", { jobs: [
+    listed(11, "approved", { target: { id: 7, in_index: true }, stub_available: true }),
+    listed(12, "awaiting_review"), // CSV only
+    listed(13, "approved", { current_attempt_id: null, stub_available: true }), // STUB only
+    listed(14, "error", { current_attempt_id: null, target: { id: 8, in_index: true } }), // requeue only
+    listed(15, "queued", { current_attempt_id: null }), // no action available
   ] });
   await settle();
-  const selected = h.get("ut-selected-stub-export");
-  const all = h.get("ut-stub-select-all");
-  assert.match(h.get("ut-rows").innerHTML, /data-stub-job="11"/);
-  assert.doesNotMatch(h.get("ut-rows").innerHTML, /data-stub-job="13"/);
-  assert.equal(selected.disabled, true);
-  for (const id of [11, 12]) {
-    h.get("ut-rows").listeners.change({ target: { dataset: { stubJob: String(id) }, checked: true } });
-    assert.equal(all.indeterminate, id === 11);
+  const rows = h.get("ut-rows").innerHTML.match(/<tr\b[\s\S]*?<\/tr>/g);
+  assert.equal(rows.length, 5);
+  for (const row of rows) {
+    assert.match(row, /^<tr><td class="ut-check"><input type="checkbox"/);
+    assert.equal((row.match(/type="checkbox"/g) || []).length, 1);
+    assert.equal((row.match(/<td\b/g) || []).length, 9);
   }
+  const all = h.get("ut-select-all"), stub = h.get("ut-selected-stub-export");
+  assert.match(rows[4], /data-select-job="15"[^>]* disabled/);
+  assert.equal(stub.disabled, true);
+  selectJob(h, 11);
+  assert.equal(all.indeterminate, true);
+  assert.equal(h.get("ut-selected-csv-export").textContent, "下载 TestCSV（1）");
+  assert.equal(stub.textContent, "导出 STUB（1）");
+  all.checked = true; all.listeners.change.call(all);
   assert.equal(all.checked, true);
-  assert.equal(selected.textContent, "导出所选 STUB（2）");
-  h.click("ut-selected-stub-export");
-  assert.deepEqual(h.stubExports[0].ids, [11, 12]);
-  assert.equal(selected.textContent, "正在导出…");
+  assert.equal(h.get("ut-selection-count").textContent, "已选 4 个作业");
+  assert.match(h.get("ut-selection-hint").textContent, /只处理符合条件/);
+  for (const [button, label] of [
+    ["ut-selected-csv-export", "下载 TestCSV（2）"], ["ut-selected-stub-export", "导出 STUB（2）"],
+    ["ut-requeue-label", "重新入队（2）"],
+  ]) assert.equal(h.get(button).textContent, label);
+  h.click("ut-selected-csv-export"); h.click("ut-selected-stub-export"); h.click("ut-requeue");
+  await settle();
+  assert.deepEqual(h.csvExports[0].ids, [11, 12]);
+  assert.deepEqual(h.stubExports[0].ids, [11, 13]);
+  assert.equal(JSON.stringify(h.batches[0].args), '[4,[7,8],""]');
+  h.batches[0].resolve({ id: 2 });
   h.stubExports[0].reject(new Error("下载失败"));
   await settle();
-  h.pop({ batch: "1", q: "other" });
-  await settle();
-  assert.equal(selected.disabled, true);
+  assert.equal(h.get("ut-selection-count").textContent, "已选 2 个作业"); // Keep the two not requeued.
+  assert.equal(h.get("ut-selected-stub-export").disabled, false);
+  h.click("ut-selected-stub-export"); assert.deepEqual(h.stubExports[1].ids, [13]);
+});
+
+test("filters, historic rows and refreshed eligibility never leave hidden jobs in an action", async () => {
+  const jobs = [
+    listed(11, "approved", { target: { id: 31, in_index: true, function: "shown" }, stub_available: true }),
+    listed(12, "approved", { target: { id: 32, in_index: true, function: "other" }, stub_available: true }),
+    listed(13, "approved", { superseded_by: 11, stub_available: true }),
+  ];
+  const h = harness(undefined, "ut_tasks.js", { jobs }); await settle();
+  const all = h.get("ut-select-all"), toggle = h.get("ut-show-old"), q = h.get("ut-q");
+  toggle.checked = true; toggle.listeners.change.call(toggle);
+  all.checked = true; all.listeners.change.call(all);
+  assert.equal(h.get("ut-selection-count").textContent, "已选 3 个作业");
+  toggle.checked = false; toggle.listeners.change.call(toggle);
+  q.value = "shown"; q.listeners.input.call(q);
+  assert.equal(h.get("ut-selection-count").textContent, "已选 1 个作业");
+  q.value = ""; q.listeners.input.call(q);
+  assert.equal(all.indeterminate, true);
+  h.click("ut-selected-stub-export"); assert.deepEqual(h.stubExports[0].ids, [11]);
+  h.stubExports[0].reject(new Error("下载失败")); await settle();
+  jobs[0].stub_available = false; h.click("ut-refresh"); await settle();
+  assert.equal(h.get("ut-selected-stub-export").disabled, true);
+  h.click("ut-requeue"); await settle();
+  assert.equal(JSON.stringify(h.batches[0].args), '[4,[31],""]');
+  const batchSelect = h.get("ut-batch");
+  batchSelect.value = "2"; batchSelect.listeners.change.call(batchSelect);
+  h.click("ut-selected-stub-export"); h.click("ut-selected-csv-export");
+  assert.equal(h.stubExports.length, 1); assert.equal(h.csvExports.length, 0);
+  assert.equal(all.disabled, true);
   h.click("ut-project-stub-export");
   assert.equal(h.stubExports[1].scope, "project");
   assert.equal(h.get("ut-project-stub-export").textContent, "正在导出…");
@@ -1674,7 +1726,7 @@ test("a rejected requeue keeps selection and shows the server error", async () =
     jobs: [listed(1, "error", { target: { id: 7, in_index: true } })],
   });
   await settle();
-  h.get("ut-rows").listeners.change({ target: { dataset: { requeueTarget: "7" }, checked: true } });
+  selectJob(h, 1);
   h.click("ut-requeue");
   await settle();
   h.batches[0].reject(new Error("函数已在队列中"));
@@ -1688,7 +1740,7 @@ test("refresh removes selections that are no longer eligible", async () => {
   const lists = { jobs: [listed(1, "error", { target: { id: 7, in_index: true } })] };
   const h = harness(undefined, "ut_tasks.js", lists);
   await settle();
-  h.get("ut-rows").listeners.change({ target: { dataset: { requeueTarget: "7" }, checked: true } });
+  selectJob(h, 1);
   assert.equal(h.get("ut-requeue").disabled, false);
   lists.jobs[0].state = "generating";
   h.click("ut-refresh");
