@@ -166,6 +166,7 @@ function editorTemplate(native) {
 function editorRecords() {
   const priorities=["高","中","低",""], outcomes=["PASS","FAIL","ERROR","CANCELLED"];
   const rows=priorities.map((priority,i)=>({id:i+1,uuid:"fixture-"+i,version:1,test_id:"T"+i,priority,result:outcomes[i],category:"fixture"}));
+  rows[0].test_id="Fixture identifier long enough to be clipped by the adjacent priority field";
   const fields=["test_id","priority","result"].map(field_key=>({field_key,display_name:field_key,is_active:true,data_type:"text"}));
   window.LMApi={getConfig:async()=>({}),getProject:async()=>({project:{code:"fixture",name:"Fixture",status:"active"}}),
     listFields:async()=>({fields}),listItems:async()=>({items:rows,total:rows.length}),listProjectTasks:async()=>({tasks:[]})};
@@ -223,6 +224,14 @@ for(const native of [false,true]) {
         window.evidence=()=>{const s=wb.save(), cell=s.sheets[s.sheetOrder[0]].cellData[28][3];
           return JSON.stringify({cell,style:typeof cell.s==="string"?s.styles[cell.s]:cell.s});};
       });
+      await page.waitForFunction(()=>!!window.fixtureGrid?.cellTooltip,undefined,{timeout:6000});
+      const point=await page.evaluate(()=>{
+        const pos=fixtureGrid.cellTooltip.cellHostRect(1,0), host=fixtureGrid.host.getBoundingClientRect();
+        return {x:host.x+pos.left+pos.width/2,y:host.y+pos.top+pos.height/2};
+      });
+      await page.mouse.move(point.x,point.y);
+      await page.locator(".lm-cell-tooltip").waitFor({timeout:5000});
+      assert.match(await page.locator(".lm-cell-tooltip").innerText(),/Fixture identifier/);
     } else {
       await page.locator("#lm-run-selected").click();
       await page.locator("#lm-queue-priority").selectOption("all");
@@ -244,7 +253,7 @@ for(const native of [false,true]) {
         function lum(c){g.fillStyle=c;g.fillRect(0,0,1,1);const v=[...g.getImageData(0,0,1,1).data].slice(0,3)
           .map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2];}
         const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
-        const pairs=[...document.querySelectorAll(".lm-collab-avatar,.lm-collab-avatar-badge,"+cursor+",.lm-queue-prio")].map(el=>{
+        const pairs=[...document.querySelectorAll(".lm-collab-avatar,.lm-collab-avatar-badge,"+cursor+",.lm-queue-prio,.lm-cell-tooltip")].map(el=>{
           const s=getComputedStyle(el);return [el.className,ratio(lum(s.color),lum(s.backgroundColor))];
         });
         if(!native) for(const row of document.querySelectorAll("#lm-grid-host tbody tr[data-id]")) {
@@ -255,7 +264,7 @@ for(const native of [false,true]) {
         }
         return pairs;
       },[mode,palette,cursor,native]);
-      assert.ok(samples.length>=(native?10:14));
+      assert.ok(samples.length>=(native?11:14));
       for(const [role,ratio] of samples) {assert.ok(ratio>=4.5,mode+"/"+palette+" "+role+" "+ratio);n++;worst=Math.min(worst,ratio);}
       if(native) assert.equal(await page.evaluate(()=>evidence()),before,"no serialized workbook styling changes");
     }
