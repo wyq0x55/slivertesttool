@@ -69,6 +69,12 @@ def get_jobs(client, pid):
     return client.get(root(pid) + "/upload-jobs").json["data"]["upload_jobs"]
 
 
+def get_board(client, pid):
+    reply = client.get(root(pid) + "/upload-jobs?view=board")
+    assert reply.status_code == 200 and reply.headers["Cache-Control"] == "no-store"
+    return reply.json["data"]
+
+
 def get_models(client, pid):
     return client.get(root(pid)).json["data"]["models"]
 
@@ -175,14 +181,22 @@ def test_failed_generation_is_visible_does_not_replace_ready_model_and_can_retry
     assert failed["status"] == "failed" and failed["model_id"] is None
     assert failed["error"]["stage"] == "silver_add_module"
     assert failed["error"]["message"] and failed["error"]["hint"]
+    board = get_board(client, project)
+    assert [j["id"] for j in board["upload_jobs"]] == [new["id"]]
+    assert "error_diagnostics" not in board["upload_jobs"][0]
     history = client.get(root(project) + "?include_upload_failures=1").json["data"]
     assert [error["upload_job_id"] for error in history["upload_failures"]] == [new["id"]]
     assert get_models(client, project) == [old]
 
     retry = accepted(client, project, "v2")
     assert retry["id"] != new["id"]
+    assert [j["id"] for j in get_board(client, project)["upload_jobs"]] == [retry["id"], new["id"]]
     run_job(app_ctx, retry["id"])
     ready = get_models(client, project)
+    assert get_board(client, project) == {
+        "upload_jobs": [], "legacy_failure": None, "latest_model_id": ready[-1]["id"]}
+    assert [j["id"] for j in get_jobs(client, project)] == [retry["id"], new["id"]]
+    assert get_job(client, project, new["id"])["status"] == "failed"
     assert [(m["version"], m["is_current"]) for m in ready] == [("v1", False), ("v2", True)]
     assert Path(old["path"]).read_bytes() == old_bytes
     with app_ctx.app_context():
@@ -252,12 +266,14 @@ def test_project_scope_manage_permission_and_csrf(app_ctx, client, project):
         other_id, reader_id = other.id, reader.id
 
     assert get_jobs(client, other_id) == []
+    assert get_board(client, other_id) == {"upload_jobs": [], "legacy_failure": None, "latest_model_id": None}
     assert client.get(f"{root(other_id)}/upload-jobs/{job['id']}").status_code == 404
     assert client.post(root(project) + "/upload-jobs", data=bundle("v2")).status_code == 403
 
     login(client, reader_id)
     assert client.get(root(project)).status_code == 200
     assert client.get(root(project) + "/upload-jobs").status_code == 403
+    assert client.get(root(project) + "/upload-jobs?view=board").status_code == 403
     assert client.get(f"{root(project)}/upload-jobs/{job['id']}").status_code == 403
     assert submit(client, project, "v2").status_code == 403
 
@@ -420,6 +436,72 @@ def test_known_rejection_keeps_validation_history_but_is_not_a_receipt(client, p
     assert "upload_job_id" not in failure and failure["stage"] == "bundle_validate"
     history = client.get(root(project) + "?include_upload_failures=1").json["data"]
     assert history["upload_failures"] == [failure]
+
+
+def test_board_picks_only_latest_unsolved_issue_across_versions_and_validation_sources(
+        app_ctx, client, project):
+    def fail(version):
+        job = accepted(client, project, version, sbs=(BytesIO(b"sub_module(missing.dll)"), "plant.sbs"))
+        run_job(app_ctx, job["id"])
+        return job["id"]
+
+    def issues():
+        data = get_board(client, project)
+        return [j["id"] for j in data["upload_jobs"]], data["legacy_failure"]
+
+    first, last = fail("v1"), fail("v1")
+    assert issues() == ([last], None)
+    response = submit(client, project, "ABCDEF1", dll=(BytesIO(b"wrong"), "invalid.txt"))
+    assert response.status_code == 400
+    validation = response.json["error"]["details"]["upload_failure"]
+    jobs, legacy = issues()
+    assert jobs == [] and legacy["id"] == validation["id"]
+    assert set(legacy) == {"id", "name", "version", "stage", "created_at"}
+    # Same model name, unrelated release: this cannot resolve either failure.
+    run_job(app_ctx, accepted(client, project, "v3")["id"])
+    assert issues() == (jobs, legacy)
+    fixed = accepted(client, project, "abcdef1")
+    assert issues() == ([fixed["id"]], legacy)
+    run_job(app_ctx, fixed["id"])
+    assert issues() == ([last], None), "v1 remains unresolved; prefer its last attempt"
+    # The synchronous compatibility endpoint resolves v1 too. Removing its
+    # published model later must not reconstruct the failure as outstanding.
+    success = client.post(root(project) + "/upload", data=bundle("v1"), headers=CSRF)
+    assert success.status_code == 201 and issues() == ([], None)
+    removed = client.delete(root(project), json={"model_id": success.json["data"]["model"]["id"]}, headers=CSRF)
+    assert removed.status_code == 200 and issues() == ([], None)
+    assert get_job(client, project, first)["status"] == "failed"
+
+
+def test_board_is_not_the_recent_twenty_or_terminal_completion_order(app_ctx, client, project):
+    from datetime import datetime, timedelta
+    from uuid import uuid4
+    from app.models import ModelUploadJob
+
+    start = datetime(2026, 1, 1)
+    with app_ctx.app_context():
+        def row(n, name, status, finish=None):
+            receipt = ModelUploadJob(project_id=project, name=name, version="",
+                                     input_key=uuid4().hex, manifest={"extra": []}, status=status,
+                                     stage="queued" if status == "queued" else "completed",
+                                     created_at=start + timedelta(seconds=n),
+                                     finished_at=start + timedelta(seconds=finish or n))
+            db.session.add(receipt)
+            db.session.flush()
+            return receipt.id
+
+        resolved = row(1, "A", "failed", finish=200)  # finishes late, but submitted first
+        row(2, "A", "succeeded")
+        row(3, "B", "succeeded", finish=201)  # older success cannot clear the newer failure
+        unresolved = row(4, "B", "failed")
+        for n in range(5, 30):
+            row(n, f"Other-{n}", "succeeded")
+        pending = row(31, "C", "queued")
+        db.session.commit()
+    assert unresolved not in [r["id"] for r in get_jobs(client, project)], "outside history page"
+    board = get_board(client, project)
+    assert [r["id"] for r in board["upload_jobs"]] == [pending, unresolved]
+    assert board["legacy_failure"] is None and get_job(client, project, resolved)["status"] == "failed"
 
 
 def test_worker_persists_original_silver_error_only_in_authorized_job_detail(

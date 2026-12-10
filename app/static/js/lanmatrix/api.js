@@ -369,7 +369,7 @@
         return request("POST", `/projects/${id}/models`,
             { body: { name, path, version: version || "", version_note: versionNote || "" } });
     },
-    listModelUploadJobs(id) { return request("GET", `/projects/${id}/models/upload-jobs`); },
+    listModelUploadJobs(id, query) { return request("GET", `/projects/${id}/models/upload-jobs`, { query }); },
     getModelUploadJob(id, jobId) { return request("GET", `/projects/${id}/models/upload-jobs/${jobId}`); },
     queueModelUpload(id, formData, onProgress) {
       // fetch has no portable upload progress signal. XHR uses the same session,

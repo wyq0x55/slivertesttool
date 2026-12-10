@@ -5,6 +5,7 @@ window.LMModelUploads = function (pid, reloadModels) {
   const el = (id) => document.getElementById(id);
   const section = el("lm-model-activity");
   const list = el("lm-upload-list");
+  const receipt = el("lm-upload-receipt"), receiptPanel = el("lm-upload-receipt-panel");
   const sync = el("lm-upload-sync");
   const transfers = el("lm-upload-transfers"), empty = el("lm-upload-empty");
   const label = { queued: "已排队", running: "处理中", succeeded: "已完成", failed: "失败" };
@@ -15,7 +16,7 @@ window.LMModelUploads = function (pid, reloadModels) {
     silver_save: "保存 .sil", bundle_publish: "登记生成的模型", worker_interrupted: "后台任务中断", completed: "模型已生成",
   };
   let allowed = false, sequence = 0, timer = null, retryDelay = 3000, pageActive = true;
-  let jobs = [], historical = [], readyIds = new Set(), recheckModels = false;
+  let jobs = [], legacyFailure = null, readyIds = new Set();
   let loadedJobs = false, lastHints = "";
   let linked = null, openedLink = null;
   const entries = new Map();
@@ -103,7 +104,8 @@ window.LMModelUploads = function (pid, reloadModels) {
       live.textContent = "正在读取这次任务的错误详情…";
       try {
         // Never substitute raw audit fields for the protected, sanitized report.
-        const detail = linked?.job === job ? job : (await LMApi.getModelUploadJob(pid, job.id)).upload_job;
+        const detail = linked?.id === job.id && linked.job?.status === "failed" ? linked.job
+          : (await LMApi.getModelUploadJob(pid, job.id)).upload_job;
         if (!current()) return;
         if (detail?.id !== job.id || detail.status !== "failed") throw new Error("Unexpected job detail");
         const report = addText(panel, "pre", reportText(detail, detail.error_diagnostics), "lm-upload-report");
@@ -118,7 +120,7 @@ window.LMModelUploads = function (pid, reloadModels) {
       } catch (ex) {
         if (!current()) return;
         if (ex.status === 401 || ex.status === 403) {
-          setAccess(false, [], []); void reloadModels(); return;
+          setAccess(false, []); void reloadModels(); return;
         }
         state = "error";
         live.textContent = ex.status === 404 ? "本项目中未找到这次任务。" : "暂时无法读取错误详情。";
@@ -133,7 +135,9 @@ window.LMModelUploads = function (pid, reloadModels) {
 
   function renderHints() {
     const hints = allowed ? (window.LMModelUploadStatus?.forProject?.(pid) || []) : [];
-    const visible = hints.filter((r) => r.state !== "accepted" || !jobs.some((j) => j.id === r.jobId));
+    // After handoff the server owns the worklist. Do not resurrect a completed
+    // task from this browser's half-hour transfer notification.
+    const visible = hints.filter((r) => r.state === "sending" || r.state === "awaiting_receipt");
     // Every byte notification comes here; avoid rewriting the DOM when the
     // displayed progress hasn't changed. Do not poll the server per byte.
     const snapshot = JSON.stringify(visible);
@@ -144,15 +148,20 @@ window.LMModelUploads = function (pid, reloadModels) {
         addText(transfers, "p", "此浏览器 · " + r.label + "：" + r.description);
       }
     }
-    empty.hidden = !allowed || !loadedJobs || !!(visible.length || entries.size);
+    empty.hidden = !allowed || !loadedJobs || !!(visible.length || list.children.length);
   }
 
   function render() {
-    const records = jobs.map((job) => [`job-${job.id}`, job, false])
-      .concat(historical.filter((failure) => !failure.upload_job_id)
-        .map((failure) => [`legacy-${failure.id}`, failure, true]));
+    const records = jobs.map((job) => [`job-${job.id}`, job, false, list]);
+    if (legacyFailure) records.push([`legacy-${legacyFailure.id}`, legacyFailure, true, list]);
+    // An explicit receipt link remains usable without turning an archived job
+    // back into outstanding work. Leaving the hash removes the separate view.
+    const pinned = linked?.id === linkedId() && linked?.job && !jobs.some((j) => j.id === linked.id)
+      ? linked.job : null;
+    receiptPanel.hidden = !pinned;
+    if (pinned) records.push([`job-${pinned.id}`, pinned, false, receipt]);
     const keep = new Set();
-    records.forEach(([key, job, legacy], index) => {
+    records.forEach(([key, job, legacy, parent], index) => {
       keep.add(key);
       let row = entries.get(key);
       if (!row) {
@@ -165,8 +174,9 @@ window.LMModelUploads = function (pid, reloadModels) {
         details.addEventListener("toggle", () => { if (details.open) void row.load?.(); });
         entries.set(key, row);
       }
-      if (list.children[index] !== row.details) {
-        list.insertBefore(row.details, list.children[index] || null);
+      const position = parent === receipt ? 0 : index;
+      if (parent.children[position] !== row.details) {
+        parent.insertBefore(row.details, parent.children[position] || null);
       }
       const status = legacy ? "failed" : job.status;
       const stage = job.error?.stage || job.stage;
@@ -175,7 +185,7 @@ window.LMModelUploads = function (pid, reloadModels) {
       // Only the individual job endpoint sanitizes technical diagnostics.
       // Historical synchronous audit messages may contain unsanitized paths.
       const message = legacy ? null : job.error?.message;
-      const hint = legacy ? job.hint : job.error?.hint;
+      const hint = legacy ? null : job.error?.hint;
       const title = job.name + (job.version ? " · " + job.version : "");
       const snapshot = JSON.stringify([title, status, stage, when, message, hint, job.files]);
       if (snapshot === row.snapshot) return;
@@ -199,7 +209,7 @@ window.LMModelUploads = function (pid, reloadModels) {
         addText(row.body, "p", "文件：" + job.files.map((f) => String(f).split(/[\\/]/).pop()).join("、"));
       }
       if (status === "failed") {
-        if (legacy) addText(row.body, "p", "这是旧版上传记录，没有可展示的详细诊断。");
+        if (legacy) addText(row.body, "p", "这次上传没有任务回执，仅保留失败摘要。");
         else attachDiagnostics(row, key, job);
       }
     });
@@ -214,15 +224,14 @@ window.LMModelUploads = function (pid, reloadModels) {
     if (allowed && pageActive && !document.hidden) timer = setTimeout(refresh, delay);
   }
 
-  function setAccess(canManage, failures, models) {
+  function setAccess(canManage, models) {
     allowed = canManage;
     section.hidden = !allowed;
-    historical = allowed ? failures : [];
     readyIds = new Set(models.map((model) => model.id));
     if (!allowed) {
       ++sequence;
       clearTimeout(timer);
-      jobs = []; loadedJobs = false; recheckModels = false; linked = null; openedLink = null;
+      jobs = []; loadedJobs = false; legacyFailure = null; linked = null; openedLink = null;
       sync.textContent = "";
     }
     render();
@@ -233,11 +242,12 @@ window.LMModelUploads = function (pid, reloadModels) {
     clearTimeout(timer);
     const ticket = ++sequence;
     try {
-      let { upload_jobs: next } = await LMApi.listModelUploadJobs(pid);
+      const { upload_jobs: next, legacy_failure: legacy, latest_model_id: latest } =
+        await LMApi.listModelUploadJobs(pid, { view: "board" });
       if (ticket !== sequence) return;
       const id = linkedId();
       if (id && !next.some((j) => j.id === id)) {
-        // A bookmarked receipt can be older than the bounded list of recent jobs.
+        // A bookmarked receipt can be complete, resolved or not the newest failure.
         if (linked?.id !== id || (linked.job && active(linked.job))) {
           let job = null;
           try { job = (await LMApi.getModelUploadJob(pid, id)).upload_job; }
@@ -246,12 +256,10 @@ window.LMModelUploads = function (pid, reloadModels) {
           if (job && job.id !== id) throw new Error("Unexpected linked job");
           linked = { id, job };
         }
-        if (linked.job) next = [linked.job, ...next];
-      }
+      } else linked = null;
       const previous = new Map(jobs.map((j) => [j.id, j.status]));
       const changed = next.filter((j) => previous.has(j.id) && previous.get(j.id) !== j.status);
-      recheckModels ||= next.some((j) => j.status === "succeeded" && previous.get(j.id) !== "succeeded" && !readyIds.has(j.model_id));
-      jobs = next; loadedJobs = true;
+      jobs = next; legacyFailure = legacy || null; loadedJobs = true;
       render();
       const target = entries.get("job-" + id);
       if (target && openedLink !== id) {
@@ -263,10 +271,11 @@ window.LMModelUploads = function (pid, reloadModels) {
         ? changed.map((j) => `${j.name}：${label[j.status] || "状态待确认"}`).join("；")
         : "";
       if (id && !target) sync.textContent = "本项目中未找到链接对应的任务 #" + id + "。";
-      if (recheckModels) {
+      // Disappearing from the board is not proof of success (another failure
+      // may take its place). Only refresh cards on evidence of a publication.
+      if (latest && !readyIds.has(latest)) {
         if (!await reloadModels()) throw new Error("ready list not available");
         if (ticket !== sequence) return;
-        recheckModels = false;
       }
       retryDelay = 3000;
       // The next upload may start on another browser or its receipt event may
@@ -275,7 +284,7 @@ window.LMModelUploads = function (pid, reloadModels) {
     } catch (ex) {
       if (ticket !== sequence) return;
       if (ex.status === 401 || ex.status === 403) {
-        setAccess(false, [], []);
+        setAccess(false, []);
         void reloadModels();
         return;
       }
@@ -290,14 +299,16 @@ window.LMModelUploads = function (pid, reloadModels) {
   });
   window.addEventListener("lm-model-upload-change", renderHints);
   el("lm-upload-refresh").addEventListener("click", refresh);
-  window.addEventListener("hashchange", () => { openedLink = null; void refresh(); });
+  window.addEventListener("hashchange", () => {
+    openedLink = null; linked = null; render(); void refresh();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearTimeout(timer);
     else void refresh();
   });
   // Drop both cached reports and outstanding detail reads before bfcache.
   // project_models rechecks session/project permissions on persisted pageshow.
-  window.addEventListener("pagehide", () => { pageActive = false; setAccess(false, [], []); });
+  window.addEventListener("pagehide", () => { pageActive = false; setAccess(false, []); });
   window.addEventListener("pageshow", () => { pageActive = true; });
   return { setAccess, refresh };
 };

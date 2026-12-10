@@ -86,7 +86,7 @@ const job = { name: "Pump", version: "a", id: 7, status: "queued", stage: "queue
 test("returning manager sees persisted rows; expanded details survive polling, model appears only on success", async () => {
   const { get, api, board, timers, reloads } = ui();
   const list = get("lm-upload-list");
-  board.setAccess(true, [{ id: 19, upload_job_id: 7 }], []);
+  board.setAccess(true, []);
   api.listModelUploadJobs = async () => ({ upload_jobs: [job] });
   await board.refresh();
   assert.equal(list.children.length, 1, "do not duplicate a job as a legacy failure");
@@ -102,9 +102,10 @@ test("returning manager sees persisted rows; expanded details survive polling, m
   assert.equal(row.open, true);
   assert.equal(timers.size, 1);
   assert.equal(reloads(), 0);
-  api.listModelUploadJobs = async () => ({ upload_jobs: [{ ...job, status: "succeeded", model_id: 9, stage: "completed" }] });
+  api.listModelUploadJobs = async () => ({ upload_jobs: [], latest_model_id: 9 });
   await board.refresh();
-  assert.equal(status(), "已完成");
+  assert.equal(list.children.length, 0);
+  assert.equal(get("lm-upload-sync").textContent, "", "disappeared is not a terminal status");
   assert.deepEqual([...timers.values()], [30000], "continue low-rate discovery while the page is visible");
   assert.equal(reloads(), 1);
 });
@@ -223,18 +224,22 @@ test("HTTP intranet can copy a selection, and a denied clipboard never displays 
   assert.equal(commands, 1, "do not bypass an explicit denial by retrying through a legacy API");
 });
 
-test("legacy records do not invent evidence or render unfiltered audit data", async () => {
+test("legacy-only failures and archived receipts do not invent evidence or render unfiltered audit data", async () => {
   const u = await failedBoard({ ...failed, error: { ...failed.error, detail: "secret-old-log" } });
-  u.board.setAccess(true, [{id:19, name:"Old bundle", stage:"bundle_store", hint:"旧提示",
-    message:"secret-old-message", console:"secret-old-console"}], []);
+  u.window.location = { hash:"#lm-upload-job-7" };
+  u.api.listModelUploadJobs = async () => ({upload_jobs:[], legacy_failure:{
+    id:19, name:"Old bundle", stage:"bundle_store", message:"secret-old-message", console:"secret-old-console"}});
+  await u.board.refresh();
+  assert.equal(u.get("lm-upload-list").children.length, 1);
+  assert.equal(u.get("lm-upload-receipt").children[0], u.row);
   toggle(u.row, true); await tick();
   const report = descendants(u.row, "pre")[0].textContent;
   assert.match(report, /没有保存详细诊断/);
   assert.doesNotMatch(report, /secret-old/);
-  const legacy = u.get("lm-upload-list").children[1];
+  const legacy = u.get("lm-upload-list").children[0];
   toggle(legacy, true); await tick();
   const text = descendants(legacy, "p").map(p => p.textContent).join(" ");
-  assert.match(text, /旧提示.*旧版上传记录/);
+  assert.match(text, /没有任务回执/);
   assert.doesNotMatch(text, /secret-old/);
   assert.equal(u.reads.length, 1);
 });
@@ -282,13 +287,18 @@ test("a receipt for an older failure opens the precise job beyond the recent lis
   u.board.setAccess(true, [], []);
   u.api.getModelUploadJob = async (pid,id) => { reads.push([pid,id]); return {upload_job:{...failed,error_diagnostics:diagnostic}}; };
   await u.board.refresh();
-  const row = u.get("lm-upload-list").children[0];
+  const row = u.get("lm-upload-receipt").children[0];
   assert.equal(row.id, "lm-upload-job-7");
+  assert.equal(u.get("lm-upload-list").children.length, 0, "an archived receipt is not a board row");
   assert.equal(row.open, true);
   assert.equal(row.children[0].focused, true);
   toggle(row, true); await tick(); await u.board.refresh();
   assert.equal(descendants(row, "pre").length, 1);
   assert.deepEqual(reads, [[3,7]]);
+  u.window.location.hash = "#lm-model-activity";
+  u.window.dispatchEvent(new Event("hashchange")); await tick();
+  assert.equal(u.get("lm-upload-receipt").children.length, 0);
+  assert.equal(u.get("lm-upload-receipt-panel").hidden, true);
   u.window.dispatchEvent(new Event("pagehide"));
   assert.equal(u.get("lm-upload-list").children.length, 0, "no cached diagnostic DOM on browser back");
 });
@@ -309,6 +319,53 @@ test("a receipt from another tab refreshes only its own project, including an in
   assert.equal(get("lm-upload-list").children.length, 1);
 });
 
+test("a fast or cross-browser success refreshes cards even before the first observed job", async () => {
+  const u = ui();
+  const hints = [{id:"transfer1", state:"accepted", jobId:7, label:"已接收"}];
+  u.window.LMModelUploadStatus = {forProject: () => hints};
+  u.board.setAccess(true, [{id:12}]);
+  u.api.listModelUploadJobs = async (pid, query) => {
+    assert.equal(pid, 3); assert.equal(query.view, "board");
+    return {upload_jobs:[], latest_model_id:13};
+  };
+  u.window.dispatchEvent(Object.assign(new Event("lm-model-upload-accepted"), {detail:{projectId:3}}));
+  await tick();
+  assert.equal(u.reloads(), 1);
+  u.board.setAccess(true, [{id:12}, {id:13}]);
+  await u.board.refresh();
+  assert.equal(u.reloads(), 1);
+  assert.equal(u.get("lm-upload-list").children.length, 0);
+  assert.equal(u.get("lm-upload-transfers").children.length, 0);
+  assert.equal(u.get("lm-upload-empty").hidden, false);
+  assert.equal(u.get("lm-upload-sync").textContent, "");
+});
+
+test("an active loss without a published model is never described as success", async () => {
+  const u = ui();
+  u.board.setAccess(true, [{id:12}]);
+  u.api.listModelUploadJobs = async () => ({upload_jobs:[job],latest_model_id:12});
+  await u.board.refresh();
+  u.api.listModelUploadJobs = async () => ({upload_jobs:[{...failed,id:8}],latest_model_id:12});
+  await u.board.refresh();
+  assert.equal(u.reloads(), 0);
+  assert.equal(u.get("lm-upload-list").children[0].id, "lm-upload-job-8");
+  assert.doesNotMatch(u.get("lm-upload-sync").textContent, /完成|成功/);
+});
+
+test("a bookmarked successful receipt is separate and never listed as outstanding", async () => {
+  const u = ui();
+  u.window.location = {hash:"#lm-upload-job-7"};
+  u.board.setAccess(true, [{id:9}]);
+  u.api.listModelUploadJobs = async () => ({upload_jobs:[], latest_model_id:9});
+  u.api.getModelUploadJob = async () => ({upload_job:{...job,status:"succeeded",model_id:9}});
+  await u.board.refresh();
+  assert.equal(u.get("lm-upload-list").children.length, 0);
+  assert.equal(u.get("lm-upload-empty").hidden, false);
+  assert.equal(u.get("lm-upload-receipt-panel").hidden, false);
+  assert.equal(u.get("lm-upload-receipt").children[0].open, true);
+  assert.equal(u.reloads(), 0);
+});
+
 test("the project board shows the browser transfer before the server can list it, hands off by receipt id", async () => {
   const { api, board, get, window } = ui();
   let calls = 0;
@@ -327,7 +384,7 @@ test("the project board shows the browser transfer before the server can list it
   assert.match(transfers.children[0].textContent, /等待服务器确认/);
   assert.equal(calls, 1, "byte updates never trigger server queries");
   hints = [{...hints[0], state:"accepted", label:"已接收", jobId:7}]; changed();
-  assert.equal(transfers.children.length, 1, "keep receipt visible until server lists the job");
+  assert.equal(transfers.children.length, 0, "the global receipt is not a persistent board item");
   api.listModelUploadJobs = async () => ({upload_jobs:[job]});
   await board.refresh();
   assert.equal(transfers.children.length, 0);

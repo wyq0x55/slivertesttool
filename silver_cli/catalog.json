@@ -2309,7 +2309,9 @@
    "path_params": {
     "project_id": "int"
    },
-   "query_params": [],
+   "query_params": [
+    "view"
+   ],
    "response_kind": "json",
    "summary": "list model upload jobs"
   },

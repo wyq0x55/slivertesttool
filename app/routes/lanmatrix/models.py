@@ -19,7 +19,7 @@ from ...models import (
     DataJob, FieldDefinition, LMUser, ModelUploadJob, Project, ProjectMember, Task, TaskStatus,
 )
 from ...services import (
-    event_service, license_service, model_upload_service, project_model_service,
+    event_service, license_service, model_upload_board, model_upload_service, project_model_service,
     report_service, task_service, upload_service,
 )
 from ...services.upload_service import UploadError
@@ -73,6 +73,7 @@ def add_project_model(project_id):
 @login_required
 def upload_project_model(project_id):
     _project_and_role(project_id, "model.manage")
+    submitted_at = _dt.datetime.now(_dt.timezone.utc)
     dll = request.files.get("dll")
     sbs = request.files.get("sbs")
     pdb = request.files.get("pdb")
@@ -86,12 +87,12 @@ def upload_project_model(project_id):
         entry = project_model_service.add_bundle_model(
             project_id, name, dll, sbs, current_app.config_obj,
             pdb=pdb, extra=extra, created_by=g.user.id, version=version,
-            version_note=request.form.get("version_note"), sil=sil)
+            version_note=request.form.get("version_note"), sil=sil, submitted_at=submitted_at)
     except project_model_service.ModelError as exc:
         failure = project_model_service.record_bundle_failure(
             project_id, g.user.id, name, version,
             [file.filename for file in (dll, sbs, pdb, sil, *extra) if file is not None],
-            exc)
+            exc, submitted_at=submitted_at)
         return err("VALIDATION_ERROR", str(exc), details={"upload_failure": failure}, status=400)
     return ok({"model": entry,
                "models": project_model_service.list_models(
@@ -101,6 +102,7 @@ def upload_project_model(project_id):
 @login_required
 def create_model_upload_job(project_id):
     _project_and_role(project_id, "model.manage")
+    submitted_at = _dt.datetime.now(_dt.timezone.utc)
     # Parsing multipart consumes the browser body. A 202 is intentionally not
     # returned until all parts and the job itself are durably stored.
     try:
@@ -117,7 +119,7 @@ def create_model_upload_job(project_id):
         # multipart bodies never arrived are not fabricated as jobs.
         failure = project_model_service.record_bundle_failure(
             project_id, g.user.id, request.form.get("name", ""), request.form.get("version", ""),
-            [part.filename for _, part in request.files.items(multi=True)], exc)
+            [part.filename for _, part in request.files.items(multi=True)], exc, submitted_at=submitted_at)
         return err("VALIDATION_ERROR", str(exc), details={"upload_failure": failure}, status=400)
     from ...jobqueue.model_upload_tasks import publish_upload
     publish_upload(job["id"])
@@ -130,6 +132,10 @@ def create_model_upload_job(project_id):
 @login_required
 def list_model_upload_jobs(project_id):
     _project_and_role(project_id, "model.manage")
+    if request.args.get("view") == "board":
+        response, status = ok(model_upload_board.snapshot(project_id))
+        response.headers["Cache-Control"] = "no-store"
+        return response, status
     return ok({"upload_jobs": model_upload_service.list_jobs(project_id)})
 
 

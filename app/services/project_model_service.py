@@ -65,15 +65,17 @@ class ModelBuildError(ModelError):
 
 
 _UPLOAD_FAILURE = "model.upload.failed"
+_SYNC_SUCCESS = "model.upload.sync_succeeded"
 
 
 def record_bundle_failure(project_id: int, actor_id: int, name: str, version: str,
-                          filenames: list[str], error: ModelError) -> dict:
+                          filenames: list[str], error: ModelError, *, submitted_at=None) -> dict:
     from .lanmatrix import audit
 
     files = [_safe_filename(filename, "")[:255] for filename in filenames if filename]
     model_name = name.strip() or (Path(files[0]).stem if files else "model")
     outcome = {
+        **({"submitted_at": submitted_at.isoformat()} if submitted_at else {}),
         "name": model_name.replace("\x00", "")[:120],
         "version": version.strip().replace("\x00", "")[:64],
         "files": files[:20],
@@ -1110,8 +1112,11 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
                      version: Optional[str] = None,
                      version_note: Optional[str] = None,
                      extra: Optional[List[FileStorage]] = None,
-                     sil: Optional[FileStorage] = None) -> dict:
+                     sil: Optional[FileStorage] = None, submitted_at=None) -> dict:
     """Synchronous registered-model import for existing API and local callers."""
+    from .lanmatrix import audit
+
+    submitted_at = submitted_at or _dt.datetime.now(_dt.timezone.utc)
     version = normalise_version(version)
     name, spec, parts = bundle_inputs(name, dll, sbs, pdb, extra, sil)
     _validate_identity(project_id, name, version)
@@ -1121,6 +1126,11 @@ def add_bundle_model(project_id: int, name: str, dll: FileStorage,
             upload.save(str(model_dir / filename))
         sil_path = build_saved_bundle(model_dir, config, name, version, spec)
         row = register_bundle(project_id, name, version, version_note, created_by, model_dir, sil_path)
+        # The receipt must still resolve an earlier failure after a manager
+        # relabels or deletes the registered model.
+        audit.record(_SYNC_SUCCESS, object_type="project_model", object_id=row.id,
+                     project_id=project_id, actor_id=created_by,
+                     new_value={"name": name, "version": version, "submitted_at": submitted_at.isoformat()})
     except Exception as exc:
         db.session.rollback()
         shutil.rmtree(model_dir, ignore_errors=True)

@@ -146,19 +146,19 @@
 
   async function load(refreshJobs = true) {
     try {
-      const data = await LMApi.listProjectModels(pid, { include_upload_failures: "1" });
+      const data = await LMApi.listProjectModels(pid);
       canManage = !!data.can_manage;
       if (toggleBtn) { toggleBtn.hidden = !canManage; }
       if (!canManage && addBox) { addBox.hidden = true; }
       const models = data.models || [];
       render(models);
-      uploads.setAccess(canManage, data.upload_failures || [], models);
+      uploads.setAccess(canManage, models);
       if (refreshJobs && canManage) void uploads.refresh();
       return true;
     } catch (ex) {
       if (ex.status === 401 || ex.status === 403) {
         canManage = false; toggleBtn.hidden = true; addBox.hidden = true;
-        uploads.setAccess(false, [], []);
+        uploads.setAccess(false, []);
       }
       if (refreshJobs || !rowsEl.children.length) rowsEl.innerHTML = '<div class="state err">' +
         `<h3>加载失败</h3><p>${esc(ex.message)}</p></div>`;
