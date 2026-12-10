@@ -510,6 +510,7 @@ export function cellSpan(
 
 function borderBox(r: Rect, color: string, borderPx: number, alpha: number): HTMLDivElement {
   const el = document.createElement("div");
+  el.className = "lm-univer-peer-frame";
   Object.assign(el.style, {
     position: "absolute",
     left: `${Math.round(r.left)}px`,
@@ -530,6 +531,8 @@ function borderBox(r: Rect, color: string, borderPx: number, alpha: number): HTM
 
 function nameLabel(anchor: Rect, name: string, color: string): HTMLDivElement {
   const el = document.createElement("div");
+  el.className = "lm-univer-peer-label";
+  el.style.setProperty("--lm-collab-color", color);
   el.textContent = name || "Collaborator";
   Object.assign(el.style, {
     position: "absolute",
@@ -542,8 +545,6 @@ function nameLabel(anchor: Rect, name: string, color: string): HTMLDivElement {
     lineHeight: "15px",
     fontSize: "11px",
     fontFamily: "system-ui, sans-serif",
-    color: "#fff",
-    background: color,
     borderRadius: "3px 3px 3px 0",
     whiteSpace: "nowrap",
     overflow: "hidden",

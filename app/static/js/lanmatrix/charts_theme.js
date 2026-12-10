@@ -15,9 +15,8 @@
  * contrast. Using the raw semantic token here would look fine in light mode and
  * regress silently in dark mode.
  *
- * Theme switching is handled by a MutationObserver on html[data-theme]: ECharts
- * bakes the theme in at init(), so each live instance is rebuilt from its own
- * current option. Without that, charts keep light-mode text on a dark card.
+ * ECharts 5 bakes theme defaults into getOption(). Rebuild app charts from
+ * their data/options factory, never from the old resolved colours.
  *
  * Degrades quietly: if the vendored bundle is absent, ready() returns false and
  * callers show numbers instead of an empty page.
@@ -118,15 +117,22 @@
 
   /* Create a themed chart bound to an element. Returns null when the bundle is
    * missing so callers can fall back rather than throw. */
-  function init(el) {
+  function init(el, optionsForPalette) {
     ec = ec || global.echarts;
     if (!ec || !el) return null;
     ensureRegistered();
     // Pin the aria summary language instead of guessing from <html lang>, so
     // the screen-reader text matches the Chinese UI on every page.
-    var chart = ec.init(el, THEME, { renderer: "canvas", locale: "ZH" });
-    instances.push({ chart: chart, el: el });
-    return chart;
+    var rec = instances.find(function (r) { return r.el === el; });
+    if (!rec) {
+      rec = { chart: ec.init(el, THEME, { renderer: "canvas", locale: "ZH" }), el: el };
+      instances.push(rec);
+    }
+    if (optionsForPalette) {
+      rec.optionsForPalette = optionsForPalette;
+      rec.chart.setOption(optionsForPalette(palette()), true);
+    }
+    return rec.chart;
   }
 
   function dispose(chart) {
@@ -155,20 +161,15 @@
     registered = false;
     ensureRegistered();
     instances.slice().forEach(function (rec) {
-      var option;
-      try {
-        option = rec.chart.getOption();
-      } catch (e) {
-        return;
-      }
+      var old = rec.chart.getOption();
       var el = rec.el;
       dispose(rec.chart);
-      var next = init(el);
+      var next = init(el, rec.optionsForPalette);
       if (!next) return;
-      try {
-        next.setOption(option, true);
-      } catch (e) {
-        /* option from a disposed instance is best-effort */
+      if (!rec.optionsForPalette) next.setOption(old, true);
+      else if (old.legend && old.legend.some(function (l) { return l.selected; })) {
+        // Keep user-hidden series, but never replay old text, axis or mark colours.
+        next.setOption({ legend: old.legend.map(function (l) { return { selected: l.selected || {} }; }) });
       }
       el.dispatchEvent(
         new CustomEvent("lm-chart-rebuilt", { detail: { chart: next } })
@@ -188,14 +189,9 @@
 
   // Follow the app's theme toggle without every page wiring it up itself.
   if (typeof MutationObserver !== "undefined" && document.documentElement) {
-    new MutationObserver(function (records) {
-      for (var i = 0; i < records.length; i++) {
-        if (records[i].attributeName === "data-theme") {
-          refreshTheme();
-          return;
-        }
-      }
-    }).observe(document.documentElement, { attributes: true });
+    new MutationObserver(refreshTheme).observe(document.documentElement, {
+      attributes: true, attributeFilter: ["data-theme", "data-color-theme"],
+    });
   }
 
   // One shared, debounced resize listener rather than one per chart.

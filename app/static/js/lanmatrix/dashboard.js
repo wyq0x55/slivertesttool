@@ -15,9 +15,8 @@
  *    degrades to a table.
  *
  * 2. **No colour literals.** Every series colour comes from LMCharts.palette(),
- *    which reads the design-system tokens. That is also why charts are rebuilt
- *    on the `lm-chart-rebuilt` event: the theme bridge disposes and recreates
- *    instances on theme switch, so the handles held here must be refreshed.
+ *    which reads the design-system tokens. Keep the option factory, not the
+ *    previous resolved colours, so appearance changes redraw the same data.
  */
 (function (global) {
   "use strict";
@@ -28,7 +27,6 @@
 
   const projectId = root.dataset.project;
   const isUt = root.dataset.projectType === "unit_test";
-  const charts = {};
   let snapshot = null;
 
   function esc(s) {
@@ -73,21 +71,10 @@
     setKpi("passed_pct", s.planned ? `${s.passed_pct}% / ${denominator}` : "");
   }
 
-  /* Build a chart in `elId`, tracking the handle and re-binding it when the
-   * theme bridge rebuilds the instance. */
   function build(elId, optionFn) {
     const el = $(elId);
     if (!el || !chartsReady()) return;
-    const chart = LMCharts.init(el);
-    if (!chart) return;
-    charts[elId] = chart;
-    chart.setOption(optionFn(LMCharts.palette()), true);
-    if (!el.dataset.rebindBound) {
-      el.dataset.rebindBound = "1";
-      el.addEventListener("lm-chart-rebuilt", (e) => {
-        charts[elId] = e.detail.chart;
-      });
-    }
+    LMCharts.init(el, optionFn);
   }
 
   // Halfway between two "#rrggbb" colours; anything else keeps `b`.
@@ -160,7 +147,7 @@
           formatter: () => `{a|${s.executed_pct}%}\n{b|${isUt ? "已入队" : "已实施"}}`,
           rich: {
             a: { fontSize: 26, fontWeight: 600, color: p.text },
-            b: { fontSize: 12, color: p.muted, padding: [4, 0, 0, 0] },
+            b: { fontSize: 12, color: p.text2, padding: [4, 0, 0, 0] },
           },
         },
         emphasis: { label: { show: true } },
@@ -226,7 +213,7 @@
           type: "bar",
           yAxisIndex: 1,
           barMaxWidth: 18,
-          itemStyle: { color: p.muted, opacity: 0.5, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: p.muted, borderRadius: [3, 3, 0, 0] },
           data: t.daily,
         },
       ],

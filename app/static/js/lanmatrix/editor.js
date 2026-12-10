@@ -929,12 +929,6 @@
     "High": "High", "Medium": "Medium", "Low": "Low", "Critical": "Critical",
   };
   const PRIORITY_LABEL = { high: "高", medium: "中", low: "低", "": "—" };
-  const PRIORITY_COLORS = {
-    high: { background: "#fdecea", color: "#c0392b" },
-    medium: { background: "#fff4e5", color: "#b9770e" },
-    low: { background: "#eaf3fb", color: "#2471a3" },
-    "": { background: "#eee", color: "#777" },
-  };
   function priorityTier(raw) {
     const en = PRIORITY_JP_TO_EN[String(raw == null ? "" : raw).trim()] || "";
     if (en === "High" || en === "Critical") return "high";
@@ -943,16 +937,9 @@
     return "";
   }
   function priorityBadge(tier) {
-    const colors = PRIORITY_COLORS[tier] || PRIORITY_COLORS[""];
     const span = document.createElement("span");
     span.className = "lm-queue-prio";
-    span.style.background = colors.background;
-    span.style.color = colors.color;
-    span.style.borderRadius = "3px";
-    span.style.padding = "0 6px";
-    span.style.marginLeft = "6px";
-    span.style.fontSize = "12px";
-    span.style.lineHeight = "18px";
+    span.dataset.priority = tier;
     span.textContent = PRIORITY_LABEL[tier] || "—";
     return span;
   }
@@ -972,6 +959,12 @@
     error: "#ffd8a8",  // orange
     cancel: "#dcdcdc", // neutral grey
     other: "#dbe9ff",  // ran, but an unrecognised verdict
+  };
+  // DOM rows are interface chrome. Workbook fills are exported evidence:
+  // never write a CSS variable or the user's appearance into those cells.
+  const GRID_RESULT_COLORS = {
+    skip: "var(--container-emphasized)", pass: "var(--ok-soft)", fail: "var(--danger-soft)",
+    error: "var(--warn-soft)", cancel: "var(--surface-2)", other: "var(--run-soft)",
   };
   function normResult(v) {
     return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -1044,15 +1037,16 @@
   }
   function rowFormatColor(item) {
     if (!item) return null;
-    if (priorityTier(item.priority) !== "high") return CF_COLORS.skip;
+    const colors = isUniver() ? CF_COLORS : GRID_RESULT_COLORS;
+    if (priorityTier(item.priority) !== "high") return colors.skip;
     const r = normResult(effectiveResult(item));
     if (!r || r === "NOTTESTED" || r === "NOTRUN" || r === "PENDING") return null;
     // Prefix matching so decorated verdicts (e.g. "PASS(no-judge)") still map.
-    if (r.indexOf("PASS") === 0 || r === "OK" || r === "SUCCESS") return CF_COLORS.pass;
-    if (r.indexOf("FAIL") === 0 || r === "NG") return CF_COLORS.fail;
-    if (r.indexOf("ERR") === 0) return CF_COLORS.error;
-    if (r.indexOf("CANCEL") === 0 || r.indexOf("SKIP") === 0) return CF_COLORS.cancel;
-    return CF_COLORS.other;
+    if (r.indexOf("PASS") === 0 || r === "OK" || r === "SUCCESS") return colors.pass;
+    if (r.indexOf("FAIL") === 0 || r === "NG") return colors.fail;
+    if (r.indexOf("ERR") === 0) return colors.error;
+    if (r.indexOf("CANCEL") === 0 || r.indexOf("SKIP") === 0) return colors.cancel;
+    return colors.other;
   }
   function rowColorMapById(items) {
     const m = {};
@@ -2136,7 +2130,7 @@
       if (rowErrors.length) {
         summaryP.appendChild(document.createTextNode("，"));
         const failB = document.createElement("b");
-        failB.style.color = "var(--danger,#c0392b)";
+        failB.style.color = "var(--danger-text)";
         failB.textContent = `失败 ${rowErrors.length}`;
         summaryP.appendChild(failB);
       }
@@ -2171,7 +2165,7 @@
       if (s.reason) {
         const reasonP = document.createElement("p");
         reasonP.className = "lm-import-reason";
-        reasonP.style.color = "var(--danger,#c0392b)";
+        reasonP.style.color = "var(--danger-text)";
         reasonP.textContent = `${nothing ? "未抽取到入出力" : "注意"}：${s.reason}`;
         nodes.push(reasonP);
       }
@@ -2252,7 +2246,7 @@
     list.forEach((u) => {
       const chip = document.createElement("span");
       chip.className = "lm-collab-avatar" + (u.self ? " lm-collab-avatar-self" : "");
-      chip.style.background = u.color || "#888";
+      chip.style.setProperty("--lm-collab-color", u.color || "#888");
       chip.textContent = avatarInitials(u.name);
       const who = u.self ? `${u.name}（我）` : u.name;
       chip.title = u.conns > 1 ? `${who} · ${u.conns} 个连接` : who;

@@ -145,9 +145,10 @@
         if (b < X0 || a > X1) return;
         const fill = s.result === "FAIL" ? th.dangerSoft : s.result === "PASS" ? th.okSoft : th.surface2;
         const edge = s.result === "FAIL" ? th.danger : s.result === "PASS" ? th.ok : th.text3;
+        const ink = s.result === "FAIL" ? th.dangerText : s.result === "PASS" ? th.okText : th.text3;
         p.rect(a, by + 3, b - a, BAND_H - 6, fill);
         p.line([[b, by + 3], [b, by + BAND_H - 3]], edge, s === model.focusStep ? 3 : 1);
-        if (b - a > 26) p.text(Math.max(a, X0) + 4, by + BAND_H / 2, "S" + s.step, { color: edge, size: 10, weight: 600, font: th.font });
+        if (b - a > 26) p.text(Math.max(a, X0) + 4, by + BAND_H / 2, "S" + s.step, { color: ink, size: 10, weight: 600, font: th.font });
         if (s === model.focusStep) p.strokeRect(a, by + 2, b - a, BAND_H - 4, th.brand, 2);
       });
     });
@@ -183,18 +184,18 @@
       const x = tx(model.compare.first);
       if (x >= X0 && x <= X1) {
         p.line([[x, AXIS_H], [x, H]], th.danger, 1.5, [6, 4]);
-        p.text(x + 4, AXIS_H + BAND_H + 8, "首个分歧", { color: th.danger, size: 10, weight: 600, font: th.font });
+        p.text(x + 4, AXIS_H + BAND_H + 8, "首个分歧", { color: th.dangerText, size: 10, weight: 600, font: th.font });
       }
     }
     // Cursors
-    [["a", th.brand], ["b", th.warn]].forEach(([key, color]) => {
+    [["a", th.brand, th.brandText], ["b", th.warn, th.warnText]].forEach(([key, color, ink]) => {
       const t = model.cursors[key];
       if (t === null || t === undefined) return;
       const x = tx(t);
       if (x < X0 || x > X1) return;
       p.line([[x, AXIS_H], [x, H]], color, 1.5);
       p.polygon([[x - 6, 0], [x + 6, 0], [x, 8]], color);
-      p.text(x + 8, 4, key.toUpperCase(), { color, size: 10, weight: 700, baseline: "top", font: th.font });
+      p.text(x + 8, 4, key.toUpperCase(), { color: ink, size: 10, weight: 700, baseline: "top", font: th.font });
     });
     if (model.hoverX !== null && model.hoverX !== undefined && model.hoverX >= X0 && model.hoverX <= X1) {
       p.line([[model.hoverX, AXIS_H], [model.hoverX, H]], th.text3, 1, [3, 3]);

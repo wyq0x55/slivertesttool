@@ -163,6 +163,8 @@ button[data-u-command^="lm.menu."] {
 .lm-cell-control { width: 100%; min-width: 90px; border: 1px solid var(--border); border-radius: var(--radius-xs);
   padding: 2px 4px; font-size: var(--font-sm); background: var(--surface); box-sizing: border-box; }
 .lm-cell-control:focus { outline: 2px solid var(--brand); }
+.lm-grid-degrade { margin:0 0 8px; padding:8px 12px; border:1px solid var(--warn-text);
+  background:var(--warn-soft); color:var(--warn-text); border-radius:var(--radius-sm); font-size:var(--font-sm); }
 select.lm-cell-control[multiple] { min-height: 46px; }
 
 /* 队列测试选择弹窗 */
@@ -184,6 +186,11 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-res-error { background: var(--warn-soft); }
 .lm-queue-res-cancelled { background: var(--surface-2); }
 .lm-queue-res-other { background: var(--brand-soft); }
+.lm-queue-prio { display:inline-block; margin-left:6px; padding:0 6px; border-radius:var(--radius-xs);
+  font-size:var(--font-xs); line-height:18px; background:var(--surface-2); color:var(--text-2); }
+.lm-queue-prio[data-priority="high"] { background:var(--danger-soft); color:var(--danger-text); }
+.lm-queue-prio[data-priority="medium"] { background:var(--warn-soft); color:var(--warn-text); }
+.lm-queue-prio[data-priority="low"] { background:var(--run-soft); color:var(--run-text); }
 .lm-queue-result-pick select, .lm-queue-prio-pick select { padding: 4px 6px; }
 .lm-queue-empty { padding: 24px 12px; text-align: center; color: var(--text-3); }
 .lm-import-summary { margin-top: 12px; max-height: 300px; overflow: auto; }
@@ -516,7 +523,7 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 /* Matches every text-ish input, not just [type=text]: the audit filter bar uses
    search/number/date, which the old selector skipped, leaving them unstyled. */
 .lm-filters select, .lm-filters input:not([type="checkbox"]):not([type="radio"]) {
-  height: 30px; padding: 2px 8px; font-size: var(--font-sm); border: 1px solid var(--border);
+  height: 30px; padding: 2px 8px; font-size: var(--font-sm); border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs); background: var(--surface); color: var(--text); }
 .lm-filters input:not([type="checkbox"]):not([type="radio"]) { width: 150px; }
 .lm-filters input[type="number"] { width: 100px; }
@@ -556,9 +563,7 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-collab-wait { background: var(--surface); color: var(--brand-text); }
 .lm-collab-off {
   background: var(--danger-soft); color: var(--danger-text); font-weight: 600;
-  animation: lm-collab-pulse 1.4s ease-in-out infinite;
 }
-@keyframes lm-collab-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* Online-member list (Phase 2, design §6.1): colour-coded avatar chips in the
    editor toolbar, one per live collaborator. Pure awareness read — no layout
@@ -566,7 +571,7 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-collab-members { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; }
 .lm-collab-avatar {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 50%; color: var(--text-on-solid);
+  width: 22px; height: 22px; border-radius: 50%;
   font-size: var(--font-xs); font-weight: 600; line-height: 1; user-select: none;
   box-shadow: 0 0 0 1px var(--surface);
 }
@@ -609,9 +614,28 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-collab-cursor-tag {
   position: absolute; top: -18px; left: -2px; max-width: 140px;
   padding: 1px 5px; border-radius: var(--radius-mark) var(--radius-mark) var(--radius-mark) 0;
-  background: var(--lm-collab-color, var(--text-3)); color: var(--text-on-solid);
   font-size: var(--font-xs); line-height: 1.4; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; box-shadow: var(--shadow-sm);
+}
+/* The peer supplies the hue. Older browsers get a neutral readable label
+   with a peer-coloured edge, not white text over an unknown background. */
+.lm-collab-avatar, .lm-collab-cursor-tag, .lm-univer-peer-label {
+  border:1px solid var(--lm-collab-color, var(--text-3));
+  background-color:var(--surface); color:var(--text);
+}
+@supports (color:contrast-color(red)) {
+  .lm-collab-avatar, .lm-collab-cursor-tag, .lm-univer-peer-label {
+    background-color:var(--lm-collab-color, var(--text-3));
+    color:contrast-color(var(--lm-collab-color, var(--text-3)));
+  }
+}
+/* Either edge stays visible over arbitrary workbook fills, including
+   a cell authored in the same colour as the peer's selection. */
+.lm-collab-cursor, .lm-collab-sel, .lm-univer-peer-frame {
+  outline:1px solid #17181c; box-shadow:inset 0 0 0 1px #fff;
+}
+@media (forced-colors:active) {
+  .lm-collab-cursor, .lm-collab-sel, .lm-univer-peer-frame { outline-color:Highlight; }
 }
 
 /* Server-rejected cell mark (Phase 2, design §12.2): a cell whose value failed

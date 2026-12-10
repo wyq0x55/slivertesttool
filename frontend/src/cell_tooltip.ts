@@ -91,12 +91,13 @@ export class CellTooltip {
       maxWidth: "420px",
       padding: "4px 8px",
       borderRadius: "4px",
-      background: "rgba(32,33,36,0.95)",
-      color: "#fff",
+      background: "var(--surface, #fff)",
+      color: "var(--text, #17181c)",
+      border: "1px solid var(--border-strong, #73777e)",
       font: "12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif",
       whiteSpace: "pre-wrap",
       wordBreak: "break-word",
-      boxShadow: "0 2px 8px rgba(0,0,0,0.25)",
+      boxShadow: "var(--shadow-sm)",
       pointerEvents: "none",
       zIndex: "30", // above the remote-cursor overlay (z-index 20)
     } as CSSStyleDeclaration);

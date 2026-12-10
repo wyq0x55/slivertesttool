@@ -276,7 +276,7 @@ code{
 }
 .crumb{ display:flex; align-items:center; gap:8px; font-size:var(--font-base); color:var(--text-3); min-width:0; }
 .crumb b{ color:var(--text); font-weight:600; }
-.crumb .sep{ color:var(--border-strong); }
+.crumb .sep{ color:var(--text-3); }
 .crumb a{ color:var(--text-3); } .crumb a:hover{ color:var(--text); }
 .topbar .spacer{ flex:1; }
 .iconbtn{

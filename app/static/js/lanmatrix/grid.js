@@ -640,9 +640,6 @@
     const b = document.createElement("div");
     b.className = "lm-grid-degrade";
     b.setAttribute("role", "alert");
-    b.style.cssText =
-      "margin:0 0 8px;padding:8px 12px;border:1px solid #e0a800;" +
-      "background:#fff8e1;color:#7a5c00;border-radius:6px;font-size:13px;";
     b.textContent = msg;
     host.parentNode ? host.parentNode.insertBefore(b, host) : host.appendChild(b);
   }

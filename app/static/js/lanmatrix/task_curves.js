@@ -46,9 +46,9 @@
       surface: css("--surface"), surface2: css("--surface-2"), border: css("--border"),
       grid: css("--cv-grid"), zebra: css("--cv-zebra"), text: css("--text"), text2: css("--text-2"),
       text3: css("--text-3"), brand: css("--brand"), brandSoft: css("--brand-soft"),
-      brandText: css("--brand-text"), ok: css("--ok"), okSoft: css("--ok-soft"),
-      okSoftStrong: css("--cv-ok-strong"), danger: css("--danger"), dangerSoft: css("--danger-soft"),
-      warn: css("--warn"), ghost: css("--cv-ghost"), fillSoft: css("--cv-fill"),
+      brandText: css("--brand-text"), ok: css("--ok"), okText: css("--ok-text"), okSoft: css("--ok-soft"),
+      okSoftStrong: css("--cv-ok-strong"), danger: css("--danger"), dangerText: css("--danger-text"), dangerSoft: css("--danger-soft"),
+      warn: css("--warn"), warnText: css("--warn-text"), ghost: css("--cv-ghost"), fillSoft: css("--cv-fill"),
       shade: css("--cv-shade"), densityFill: css("--cv-density"),
       font: css("--font") || "sans-serif", mono: css("--mono") || "monospace",
     };
@@ -72,13 +72,13 @@
     return c.kind;
   }
   function laneHeight(c) { return HEIGHT[kindOf(c)] || 36; }
-  function colorFor(id) {
+  function seriesToken(id) {
     if (!colorSlots.has(id)) {
       const used = new Set(colorSlots.values());
       let slot = 0; while (used.has(slot) && slot < 8) slot++;
       colorSlots.set(id, slot % 8);
     }
-    return css("--curve-series-" + (colorSlots.get(id) + 1));
+    return "--curve-series-" + (colorSlots.get(id) + 1);
   }
   function stepAt(t) {
     if (!ctx || !ctx.judge.steps) return null;
@@ -345,7 +345,7 @@
     const input = document.createElement("input"); input.type = "checkbox"; input.checked = shown.has(c.id);
     input.addEventListener("change", () => toggleLane(c, input.checked));
     const sw = document.createElement("span"); sw.className = "cv-sw";
-    if (shown.has(c.id)) sw.style.background = colorFor(c.id);
+    if (shown.has(c.id)) sw.style.backgroundColor = "var(" + seriesToken(c.id) + ")";
     const text = document.createElement("span"); text.className = "cv-item-text";
     const title = document.createElement("span"); title.className = "cv-item-name"; title.textContent = display(c);
     text.append(title);
@@ -529,7 +529,7 @@
       return {
         id: l.id, display: display(c), subtitle: display(c) !== c.name ? c.name : "",
         kind: kind === "digital" || kind === "constant" ? "discrete" : kind,
-        height: l.height, color: colorFor(l.id),
+        height: l.height, color: css(seriesToken(l.id)),
         series: mine, other: theirs, min, max, selected: i === focusLane,
         label: v => valueLabel(c, v), checks: checksByVar.get(c.name) || [],
         divergence: divergence.get(l.id),
@@ -1101,7 +1101,7 @@
         const ov = R.valueAt(l.other.points, t);
         theirs = ` <span class="cv-tip-o">对比 ${esc(valueLabel(c, ov))}</span>`;
       }
-      rows.push(`<div class="cv-tip-r${k === i ? " on" : ""}"><i style="background:${l.color}"></i><span>${esc(l.display)}</span><b>${esc(text)}</b>${theirs}</div>`);
+      rows.push(`<div class="cv-tip-r${k === i ? " on" : ""}"><i style="background-color:var(${seriesToken(l.id)})"></i><span>${esc(l.display)}</span><b>${esc(text)}</b>${theirs}</div>`);
     });
     if (i >= 0) {
       const lane = lastModel.lanes[i];
@@ -1352,7 +1352,7 @@
   $("cv-raw-next").addEventListener("click", () => { rawOffset += 100; loadRaw(); });
   new ResizeObserver(() => { if (ctx && !panel.hidden) requestDraw(true); }).observe(wrap);
   new MutationObserver(() => { if (ctx) requestDraw(false); })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-color-theme"] });
   let eventsTimer = 0;
   const refreshEvents = () => { clearTimeout(eventsTimer); eventsTimer = setTimeout(() => { if (lower === "events" && $("cv-events-range").checked) { eventsOffset = 0; loadEvents(); } }, 400); };
   ["pointerup", "wheel"].forEach(t => canvas.addEventListener(t, refreshEvents));
