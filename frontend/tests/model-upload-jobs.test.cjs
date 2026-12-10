@@ -201,7 +201,7 @@ test("missing, empty, unreadable and uncaptured logs differ, and omission is nev
   const u = await failedBoard({ ...failed, error_diagnostics: { ...diagnostic, truncated: true,
     console: {...diagnostic.console, truncated: true} } });
   toggle(u.row, true); await tick();
-  assert.match(descendants(u.row, "pre")[0].textContent, /部分诊断已截断[\s\S]*Silver 控制台（已截断）/);
+  assert.match(descendants(u.row, "pre")[0].textContent, /部分诊断已截断[\s\S]*Silver 控制台（已截断）：\n仅保留日志末尾片段/);
 });
 
 test("HTTP intranet can copy a selection, and a denied clipboard never displays a false success", async () => {

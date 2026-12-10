@@ -12,7 +12,7 @@ window.LMModelUploads = function (pid, reloadModels) {
     queued: "等待后台处理", bundle_validate: "校验上传信息", bundle_store: "保存模型文件",
     bundle_dependencies: "检查模型依赖", bundle_bind: "解析上传的 .sil", bundle_generate: "生成 .sil",
     silver_launch: "启动 Silver", silver_add_module: "加载 DLL 和 SBS", silver_configure: "设置模型属性",
-    silver_save: "保存 .sil", completed: "模型已生成",
+    silver_save: "保存 .sil", bundle_publish: "登记生成的模型", worker_interrupted: "后台任务中断", completed: "模型已生成",
   };
   let allowed = false, sequence = 0, timer = null, retryDelay = 3000, pageActive = true;
   let jobs = [], historical = [], readyIds = new Set(), recheckModels = false;
@@ -54,6 +54,7 @@ window.LMModelUploads = function (pid, reloadModels) {
     }
     const log = diagnostic.console;
     lines.push("", "Silver 控制台" + (log?.truncated ? "（已截断）：" : "："));
+    if (log?.truncated) lines.push("仅保留日志末尾片段。");
     const unavailable = { missing: "未找到控制台日志文件。", empty: "控制台日志为空。", unreadable: "无法读取控制台日志。",
       not_captured: "此阶段未采集控制台输出。" };
     lines.push(log?.status === "available" ? log.text || "未记录输出内容。"
