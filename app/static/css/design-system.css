@@ -795,7 +795,8 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .stepper input{ width:52px; text-align:center; border:none; border-left:1px solid var(--border);
   border-right:1px solid var(--border); border-radius:0; padding:6px 0; }
 .stepper input:focus{ box-shadow:none; }
-.stepper:focus-within{ border-color:var(--brand); box-shadow:0 0 0 3px var(--brand-ring); }
+.stepper:focus-within{ border-color:var(--brand); }
+.stepper input:focus-visible,.stepper button:focus-visible{ outline:2px solid var(--brand-ring); outline-offset:-2px; }
 
 /* ===== PART 9 · MEMBERS ================================================== */
 .mgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
@@ -1652,7 +1653,6 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
   :where(input,select,textarea,button,a,[tabindex]):focus-visible,
   .search input:focus,
   input:focus,select:focus,textarea:focus,
-  .stepper:focus-within,
   .roleselect:focus,
   .addbar .search input:focus,
   .selbox:focus,
@@ -1671,12 +1671,12 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
   .lm-db-grid-wrap:focus-visible,
   .lm-db-tables-wrap:focus-visible,
   .lm-db-result-wrap:focus-visible,
+  .stepper input:focus-visible,
+  .stepper button:focus-visible,
   .cv-canvas-wrap canvas:focus-visible,
   .lm-steps-json-body:focus-within,
   .lm-sbs-editor:focus-within{
     outline:3px solid Highlight;
     outline-offset:-3px;
   }
-  /* Mirror the light/dark design: one ring around the group, not the field. */
-  .stepper input:focus{ outline:none; }
 }

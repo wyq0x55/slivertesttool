@@ -22,7 +22,8 @@ const FOCUS_SELECTORS = [
   "input:focus",
   "select:focus",
   "textarea:focus",
-  ".stepper:focus-within",
+  ".stepper input:focus-visible",
+  ".stepper button:focus-visible",
   ".roleselect:focus",
   ".addbar .search input:focus",
   ".selbox:focus",
@@ -159,11 +160,9 @@ test("forced-colors mode restores an outline-based focus indicator", () => {
     assertOutlineRule(ruleFor(rules, selector), selector);
   }
 
-  // The step buttons keep one ring around the group; their own ring must not
-  // stack a second outline inside the group ring.
-  const stepperInput = ruleFor(rules, ".stepper input:focus");
-  assert.ok(stepperInput, "expected the stepper input outline suppression in the forced-colors block");
-  assert.match(stepperInput.declarations, /outline\s*:\s*none\s*;/);
+  // Show *which* of the three controls owns focus without stacking a
+  // second group-wide outline.
+  assert.ok(!ruleFor(rules, ".stepper:focus-within"));
 });
 
 test("selector matching is exact, not substring based", () => {

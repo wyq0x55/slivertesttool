@@ -259,8 +259,8 @@ test("the row keeps its layout and the toggle uses the native button focus ring"
     "the dead .jhead focus rule should be removed");
   const shared = ruleBody(designCss, ":where(input,select,textarea,button,a,[tabindex]):focus-visible");
   assert.ok(shared, "expected the shared focus-visible rule to cover native buttons");
-  assert.match(shared, /outline:\s*none/);
-  assert.match(shared, /box-shadow:\s*0 0 0 3px var\(--brand-ring\)/);
+  assert.match(shared, /outline:\s*2px solid var\(--brand-ring\)/);
+  assert.match(shared, /outline-offset:\s*2px/);
 });
 
 test("forced-colors keeps a visible ring on the native disclosure button", () => {
