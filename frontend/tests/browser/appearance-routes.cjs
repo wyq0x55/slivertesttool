@@ -160,6 +160,8 @@ async function main(){
               if(keys.length) failures.push(record);
               if(process.env.APPEARANCE_ARTIFACTS && palette==='default' && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
                 fs.mkdirSync(process.env.APPEARANCE_ARTIFACTS,{recursive:true});
+                // An animation's first transparent frame is not useful visual evidence.
+                if(scene.template==='dashboard') await page.waitForFunction(()=>Array.from(document.querySelectorAll('[_echarts_instance_]')).every(el=>window.echarts.getInstanceByDom(el).getZr().animation.isFinished()),null,{timeout:10000});
                 await page.screenshot({path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'.png')});
               }
             }
