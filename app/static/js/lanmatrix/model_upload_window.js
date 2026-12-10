@@ -49,8 +49,10 @@
     // Build the form before disabling its controls. Optional empty file inputs
     // must be omitted: the server treats a supplied SIL as a real file.
     const data = new FormData();
-    for (const key of ["dll", "sbs", "pdb", "sil", "extra"]) {
-      for (const file of form.elements.namedItem(key).files) data.append(key, file, file.name);
+    for (const key of ["dll", "sbs", "pdb", "sil", "extra_dll", "extra_pdb"]) {
+      // Keep the existing multipart API: both independent pickers submit as extra.
+      const part = key.startsWith("extra_") ? "extra" : key;
+      for (const file of form.elements.namedItem(key).files) data.append(part, file, file.name);
     }
     for (const key of ["name", "version"]) {
       const value = form.elements.namedItem(key).value.trim();

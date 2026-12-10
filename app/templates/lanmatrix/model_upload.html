@@ -20,9 +20,11 @@
     <details>
       <summary>可选：已有 .sil、子模块、名称和版本</summary>
       <p>不提供 .sil 时，服务器会在接收文件后生成它。</p>
+      <p id="lm-bundle-extra-help">子模块的 DLL 和配套 PDB 可分开选择，每栏支持多选。两个列表会一起上传。</p>
       <div class="row wrap">
         <label class="filepick">SIL<input name="sil" id="lm-bundle-sil" type="file" accept=".sil"></label>
-        <label class="filepick">子模块 DLL/PDB<input name="extra" id="lm-bundle-extra" type="file" accept=".dll,.pdb" multiple></label>
+        <label class="filepick" for="lm-bundle-extra-dll">子模块 DLL<input name="extra_dll" id="lm-bundle-extra-dll" type="file" accept=".dll" multiple aria-describedby="lm-bundle-extra-help"></label>
+        <label class="filepick" for="lm-bundle-extra-pdb">子模块 PDB<input name="extra_pdb" id="lm-bundle-extra-pdb" type="file" accept=".pdb" multiple aria-describedby="lm-bundle-extra-help"></label>
         <label>名称 <input name="name" class="ipt" id="lm-bundle-name" placeholder="默认使用 DLL 文件名" autocomplete="off"></label>
         <label>版本 <input name="version" class="ipt" id="lm-bundle-version" autocomplete="off"></label>
       </div>

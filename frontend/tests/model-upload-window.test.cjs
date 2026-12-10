@@ -18,7 +18,8 @@ function makeUI() {
   const form = byId("lm-model-upload-form"), button = byId("lm-bundle-add");
   const file = (name) => ({ name });
   const fields = { dll: {files: [file("one.dll")]}, sbs: {files: [file("one.sbs")]},
-    pdb: {files: [file("one.pdb")]}, sil: {files: []}, extra: {files: [file("sub.dll"), file("sub.pdb")]},
+    pdb: {files: [file("one.pdb")]}, sil: {files: []},
+    extra_dll: {files: [file("sub.dll"), file("other.dll")]}, extra_pdb: {files: []},
     name: {value: " One "}, version: {value: ""} };
   form.dataset = { projectId: "3" };
   form.elements = { namedItem: (key) => fields[key] };
@@ -46,18 +47,22 @@ function makeUI() {
     assert.equal(Boolean(event.returnValue), event.defaultPrevented);
     return allowed;
   };
-  return {window, byId, form, button, publications, calls, submit, canLeave, api};
+  return {window, byId, form, button, publications, calls, submit, canLeave, api, fields};
 }
 test("child owns transfer, omits absent optional SIL, distinguishes sent from receipt, and releases its guard", async () => {
   const ui = makeUI();
   await tick();
   assert.equal(ui.canLeave(), true);
+  // A later native pick in the PDB control must not displace previously chosen DLLs.
+  ui.fields.extra_pdb.files = [{ name: "sub.pdb" }, { name: "other.pdb" }];
   ui.submit(); ui.submit();
   assert.equal(ui.calls.length, 1);
   assert.equal(ui.canLeave(), false);
   const {pid, data, progress, resolve} = ui.calls[0];
   assert.equal(pid, 3);
-  assert.deepEqual(data.parts.map(([k]) => k), ["dll", "sbs", "pdb", "extra", "extra", "name"]);
+  assert.deepEqual(data.parts.filter(([k]) => k === "extra").map(([,file,name]) => [file.name, name]),
+    [["sub.dll", "sub.dll"], ["other.dll", "other.dll"], ["sub.pdb", "sub.pdb"], ["other.pdb", "other.pdb"]]);
+  assert.deepEqual(data.parts.map(([k]) => k), ["dll", "sbs", "pdb", "extra", "extra", "extra", "extra", "name"]);
   progress(5242880, 10485760, false);
   assert.match(ui.byId("lm-upload-bytes").textContent, /5.0 MiB.*10.0 MiB.*50%/);
   progress(10485760, 10485760, true);

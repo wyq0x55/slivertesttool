@@ -49,4 +49,6 @@ def test_upload_form_belongs_only_to_separate_authorized_page(pages):
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'id="lm-bundle-dll"' in html and 'id="lm-model-upload-form"' in html
+    assert 'name="extra_dll" id="lm-bundle-extra-dll" type="file" accept=".dll" multiple' in html
+    assert 'name="extra_pdb" id="lm-bundle-extra-pdb" type="file" accept=".pdb" multiple' in html
     assert "model_upload_window.js" in html and "project_models.js" not in html
