@@ -2,9 +2,24 @@
 <html lang="zh-CN" xml:lang="zh-CN">
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title id="Title1">{{ title }}03_01</title>
     {% include '_style.html' %}
     <style type="text/css">
+      /* The vendor stylesheet above is kept intact. These offline reports
+         have a paper palette, not the current platform user's palette. */
+      :root { color-scheme: only light; }
+      body { color: #000; }
+
+      .NoneedResultCell { color: #222; }
+      .NumberCellNoneResult, .NoneResultCell, .NoneResult,
+      .TestcaseHeadingNoneResult, .NoneResultBackground,
+      .NumberCellErrorResult, .ErrorResultCell, .ErrorResult,
+      .TestcaseHeadingErrorResult, .ErrorResultBackground { color: #fff; }
+
+      a[href] { color: #163778; text-decoration: underline; }
+      a[href]:visited { color: #50266b; }
+
       /* The disclosure triggers are buttons so they are operable with Space;
          these rules reuse the reference link affordance and keep the layout. */
       button.Undecorated
@@ -17,11 +32,50 @@
         padding:    0;
         margin:     0;
         cursor:     pointer;
+        min-width:  24px;
+        min-height: 24px;
       }
 
-      button.Undecorated:hover
-      {
-        color: red;
+      button.Undecorated:hover, a.Undecorated:hover {
+        color: inherit;
+        text-decoration: underline;
+      }
+      a[href]:focus-visible, button.Undecorated:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 1px;
+      }
+      @media screen {
+        /* Preserve the plot's readable text size in a narrow window. */
+        .ReportWaveform { max-width: 100%; overflow-x: auto; }
+      }
+
+      @media print {
+        /* Background graphics may be disabled. Use dark ink even on the
+           blue and grey bands, with lighter versions of the same fills. */
+        .HeadingTable, .SubHeadingTable, .GroupHeadingTable, .GroupEndTable {
+          color: #000;
+          background: #dae0f2;
+        }
+        .NumberCellNoneResult, .NoneResultCell, .NoneResult,
+        .TestcaseHeadingNoneResult, .NoneResultBackground {
+          color: #000;
+          background: #c7c8c9;
+        }
+        .NumberCellErrorResult, .ErrorResultCell, .ErrorResult,
+        .TestcaseHeadingErrorResult, .ErrorResultBackground {
+          color: #000;
+          background: #ffb6b6;
+        }
+        /* Lift the screen disclosure only for paper: the export must not
+           silently omit a collapsed case's procedure or waveform. */
+        [data-case-details] { display: block !important; }
+        .ReportWaveform svg { max-width: 100%; height: auto; }
+      }
+
+      @media (forced-colors: active) {
+        svg rect { fill: Canvas; }
+        svg text, svg circle, svg polygon { fill: CanvasText; }
+        svg polyline, svg line { stroke: CanvasText; }
       }
     </style>
     <script type="text/javascript">

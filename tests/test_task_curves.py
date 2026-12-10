@@ -293,7 +293,8 @@ def test_failure_snapshot_svg_draws_failed_window(tmp_path):
     task, _ = legacy_task(tmp_path)
     svg = failure_svg(task)
     assert svg.startswith("<svg") and "Step3 FAIL" in svg and "モード" in svg
-    assert "#e5484d" in svg  # the failed check marker
+    assert '<polygon points=' in svg  # a failed check is identifiable without red
+    assert svg.count('stroke-dasharray=') == 2
     task_ok, _ = legacy_task(tmp_path / "ok", judge=JDG.replace("▲", "●").replace("failed", "passed"))
     assert failure_svg(task_ok) is None
 

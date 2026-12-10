@@ -54,7 +54,7 @@
         <td class="DefaultCell">{% if row.result != '-' %}&emsp;&emsp;{% endif %}{% for line in row.description.splitlines() %}{{ line }}<br>{% endfor %}
           {% for check in row.checks %}
           <div class="{{ check.class }}">
-            <b>&emsp;&emsp;&emsp;&emsp;Monitoring target: {{ check.target }} </b><br>
+            <b>&emsp;&emsp;&emsp;&emsp;{{ check.label }} | Monitoring target: {{ check.target }} </b><br>
             &emsp;&emsp;&emsp;&emsp;Expected Value:{{ check.expected }} <br>
             &emsp;&emsp;&emsp;&emsp;Observed Value:{{ check.observed }} <br>
             &emsp;&emsp;&emsp;&emsp;確認タイミング：{{ check.timing }}
@@ -75,8 +75,8 @@
   </div>
   {% if case.waveform %}
   <div class="Indentation">
-    <p class="DefaultCell"><b>Failure window</b> (output.csv, first failed step; dots mark judged checks)</p>
-    {{ case.waveform }}
+    <p class="DefaultCell"><b>Failure window</b> (output.csv, first failed step; dashed lines mark its bounds, circles mark passed checks and diamonds mark failed checks)</p>
+    <div class="ReportWaveform">{{ case.waveform }}</div>
   </div>
   {% endif %}
 </div>

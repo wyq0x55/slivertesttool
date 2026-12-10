@@ -62,6 +62,20 @@ def _banner(stats):
     return "PositiveResult", "Test passed"
 
 
+def _check_view(check):
+    passed = check.get("passed")
+    if passed is True:
+        css, label = "judgeOK", "Passed"
+    elif passed is False:
+        css, label = "judgeNG", "Failed"
+    else:
+        css, label = "judgeTBD", "Not judged"
+    return {
+        **{key: _text(check.get(key)) for key in ("target", "expected", "observed", "timing")},
+        "class": css, "label": label,
+    }
+
+
 def _case_view(case, index):
     status = case.get("status", "Untested")
     if status not in _STATUSES:
@@ -78,13 +92,7 @@ def _case_view(case, index):
             "result_class": {
                 "passed": "PositiveResultCell", "failed": "NegativeResultCell",
             }.get(result, "DefaultCell"),
-            "checks": [
-                {
-                    **{key: _text(check.get(key)) for key in ("target", "expected", "observed", "timing")},
-                    "class": "judgeOK" if check.get("passed") is True else "judgeNG",
-                }
-                for check in row.get("checks", [])
-            ],
+            "checks": [_check_view(check) for check in row.get("checks", [])],
         })
     return {
         **{key: _text(case.get(key)) for key in ("id", "name", "purpose", "category")},

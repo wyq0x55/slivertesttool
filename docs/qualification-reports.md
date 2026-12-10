@@ -17,6 +17,15 @@ colors, case tables, check details and expand/collapse controls. The nine
 `System Under Test` fields display exactly `-` in both overview and detail pages.
 No owner, version, date, evidence label or parent-report reference is inserted.
 
+An export has its own fixed paper palette: neither the signed-in user's colors
+nor the device's dark mode change its verdicts, header bands, or links. Neutral
+cells use light or dark ink according to their background. The checks carry
+written verdicts, and the failure waveform uses different shapes for passed
+and failed checks as well as dashed edges for the judged interval. Windows
+forced colors can override the palette. Printing includes all case details
+even if the browser has them collapsed, and uses dark text on pale bands so
+turning off background graphics does not hide labels.
+
 Raw-result ZIPs contain `log/all.csv` and selected runner artifacts under
 `log/<test ID>/`, excluding `.sil` files. Export folder names preserve Silver's
 `ID;;` prefix, sanitize unsafe path characters and give duplicate names unique
@@ -72,10 +81,19 @@ Targeted regression coverage: `tests/test_qualification_report.py` and
 Targeted checks cover whole-project exports without selection, more than 200
 cases, not-required and never-run rows, latest attempts, project isolation,
 excluded sheets/deleted rows, duplicate IDs, dash-only metadata on both pages,
-original CSS/logo hashes and sealed-evidence integrity. Browser verification
-checks the requested System Under Test layout, Untested display and offline case
-navigation/expansion. Real Silver/license execution remains an internal
-validation step.
+original CSS/logo hashes and sealed-evidence integrity.
+
+Run `node --test frontend/tests/browser/qualification-report-colors.cjs` with
+Playwright and pdfjs-dist 5 (including its Node canvas dependency) on the test
+module path, an installed Chromium channel (`APPEARANCE_BROWSER`, default
+`msedge`), and `PYTHON` pointing to the repository's Python test environment.
+No service or credentials are needed. The test opens generated overview and
+suite pages for all four case statuses and inspects rendered text (4.5:1),
+plot cues and keyboard focus (3:1), including forced colors. It prints a
+collapsed mixed-result suite to PDF with backgrounds on and off, checks that
+the procedures and waveform are present, and samples visible ink in the PDFs.
+These are report-specific checks, not a full accessibility certification.
+Real Silver/license execution remains an internal validation step.
 
 The complete GitHub CI suite and its PostgreSQL 16 integration gate still apply
 before merge.

@@ -255,3 +255,13 @@ def test_result_table_header_cells_carry_column_scope():
     detail = render_reports(report([case()]), "Report")["Report_SYS.html"]
     assert re.findall(r'<th scope="col" class="TableHeadingCell"[^>]*>([^<]+)</th>', detail) == [
         "Timestamp", "TestStep", "Description", "Result"]
+
+
+def test_individual_check_verdicts_do_not_depend_on_fill_color():
+    checks = [{"target": "in range", "passed": True}, {"target": "out of range", "passed": False},
+              {"target": "no verdict"}]
+    data = report([case("Failed", rows=[{"result": "failed", "checks": checks}])])
+    detail = render_reports(data, "Report")["Report_SYS.html"]
+    assert "Passed | Monitoring target: in range" in detail
+    assert "Failed | Monitoring target: out of range" in detail
+    assert "Not judged | Monitoring target: no verdict" in detail

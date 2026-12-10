@@ -78,7 +78,10 @@ def failure_svg(task, run_count=None):
     for t in ticks:
         out.append(f'<line x1="{x(t):.1f}" y1="{AXIS - 5}" x2="{x(t):.1f}" y2="{height}" stroke="#eeeeee"/>')
         out.append(f'<text x="{x(t):.1f}" y="13" text-anchor="middle" fill="#555">{escape(_fmt(round(t, 9)))} s</text>')
-    out.append(f'<text x="6" y="13" fill="#888">Step{escape(str(first["step"]))} FAIL</text>')
+    for boundary in (step["start"], first["end"]):
+        out.append(f'<line x1="{x(boundary):.1f}" y1="{AXIS - 5}" x2="{x(boundary):.1f}" y2="{height}" '
+                   'stroke="#99333b" stroke-dasharray="4 3"/>')
+    out.append(f'<text x="6" y="13" fill="#555">Step{escape(str(first["step"]))} FAIL</text>')
     checks = {}
     for check in step["checks"]:
         checks.setdefault(check["var"], []).append(check)
@@ -109,7 +112,11 @@ def failure_svg(task, run_count=None):
             if check["at"] is None:
                 continue
             cx = x(check["at"])
-            color = "#12a150" if check["ok"] else "#e5484d"
-            out.append(f'<circle cx="{cx:.1f}" cy="{top + LANE - 6}" r="4" fill="{color}"/>')
+            cy = top + LANE - 6
+            if check["ok"]:
+                out.append(f'<circle cx="{cx:.1f}" cy="{cy}" r="4" fill="#136c42"/>')
+            else:
+                out.append(f'<polygon points="{cx:.1f},{cy-5} {cx+5:.1f},{cy} {cx:.1f},{cy+5} {cx-5:.1f},{cy}" '
+                           'fill="#ab2335"/>')
     out.append("</svg>")
     return "".join(out)
