@@ -189,7 +189,7 @@ code{
   border-radius:var(--radius-xs); padding:1px 5px; font-family:var(--mono); font-size:.85em;
 }
 :where(input,select,textarea,button,a,[tabindex]):focus-visible{
-  outline:none; box-shadow:0 0 0 3px var(--brand-ring); border-radius:var(--radius-sm);
+  outline:2px solid var(--brand-ring); outline-offset:2px; border-radius:var(--radius-sm);
 }
 *{
   --scrollbar-thumb: var(--border-strong);
