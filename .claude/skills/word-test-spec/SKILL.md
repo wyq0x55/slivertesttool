@@ -28,6 +28,8 @@ python -B -X utf8 -I $tool check "設計書.docx" --draft "reviewed.json" --out 
 
 Return the local artifact path, text-reviewed vs draft/ambiguous counts, missing outcomes, unassigned source units and visual/layout gaps. A seed count is not a count of complete objectives.
 
+**Small local model / Pi:** Do not ask it to rewrite an entire bundle. Use the [bounded local review](references/local-review.md) to give it one evidence packet and receive a short, source-checked edit or ambiguity flag. Merge replies into the *complete* original draft, leaving missing replies and unassigned source material visible. A model reply is not approval.
+
 ## Extract, search and cite existing field-table bundles
 
 Use the bundled Python 3.10+ script. It runs locally with the standard library. Quote paths and pass only paths relevant to the user’s request. `-X utf8` is required: a non-UTF-8 console otherwise raises `UnicodeEncodeError` and the process exits non-zero even though the bundle was written. A non-zero exit means stderr holds `word-test-spec: ...` and stdout is not JSON.

@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 SCRIPTS = Path(__file__).resolve().parents[1] / '.claude/skills/word-test-spec/scripts'
 CLI, LEGACY = SCRIPTS/'ja_objectives.py', SCRIPTS/'word_test_spec.py'
+REVIEW = SCRIPTS/'ja_review.py'
 W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 
 
@@ -209,6 +210,83 @@ class ObjectiveSkillTest(unittest.TestCase):
         self.assertEqual(self.cli('search',bundle,'--query','保持',script=LEGACY)['total_matches'],1)
         self.cli('prepare',self.doc,'--out',self.root/'check')
         self.assertEqual(self.doc.read_bytes(),before)
+
+    def review_inputs(self):
+        draft, _, _ = self.prepare(record('G', p('入力がない場合、') + p('変化しないこと。')) +
+                                   record('B', p('入力値Aを保持すること。')) + p('用語集'))
+        base = save(self.root/'base.json', draft)
+        packets, replies = self.root/'packets', self.root/'replies'
+        self.cli('pack', self.doc, '--draft', base, '--out', packets, script=REVIEW)
+        keys = [r['key'] for r in load(packets/'index.json')['rows']]
+        self.assertEqual(len(keys), 2)
+        replies.mkdir()
+        return base, packets, replies, keys
+
+    def merge_replies(self, base, replies, name='merged.json', ok=True):
+        return self.cli('merge', self.doc, '--draft', base, '--responses', replies,
+                        '--out', self.root/name, script=REVIEW, ok=ok)
+
+    def test_partial_compact_edit_preserves_schema_draft_state_and_untouched_rows(self):
+        base, packets, replies, (a, _) = self.review_inputs()
+        item = load(packets/(a+'.json'))
+        i = item['fields']['expected'][0]
+        save(replies/(a+'.json'), {'key':a, 'decision':'EDIT', 'fields':{'expected':[{'at':i,'quote':'変化しない'}]}})
+        counts = self.merge_replies(base, replies)
+        self.assertEqual(counts['reply_counts'], {'EDIT':1})
+        self.assertEqual(counts['unanswered_packets'], 1)
+        out = load(self.root/'merged.json')
+        orig = load(base)
+        self.assertEqual(out['schema'], orig['schema'])
+        self.assertEqual(out['objectives'][0]['review_state'], 'DRAFT')
+        self.assertEqual(out['objectives'][0]['expected'], [{'ref':'T1/R2/C2/P2','quote':'変化しない'}])
+        self.assertEqual(out['objectives'][1], orig['objectives'][1])
+        self.assertEqual(out['coverage']['unassigned_refs'], ['P1'])
+        self.assertEqual(self.check(out), out)
+
+    def test_keep_and_uncertain_are_not_model_approval_and_revisions_bind_to_row(self):
+        base, packets, replies, (a, b) = self.review_inputs()
+        save(replies/(a+'.json'), {'key':a, 'decision':'KEEP'})
+        save(replies/(b+'.json'), {'key':b, 'decision':'UNSURE', 'issue':'文の範囲を原文で確認する。'})
+        self.merge_replies(base, replies)
+        out = load(self.root/'merged.json')
+        self.assertEqual([r['review_state'] for r in out['objectives']], ['DRAFT','AMBIGUOUS'])
+        arg = self.root/'after'
+        self.cli('pack', self.doc, '--draft', self.root/'merged.json', '--out', arg, script=REVIEW)
+        self.assertEqual(load(arg/'index.json')['skipped'], [{'id':out['objectives'][1]['id'],'reason':'EXISTING_REVIEW'}])
+        changed = load(base)
+        changed['objectives'][0]['purpose_ja'] += '再確認。'
+        save(base, changed)
+        self.assertIn('stale', self.merge_replies(base, replies, 'stale.json', ok=False))
+        self.assertFalse((self.root/'stale.json').exists())
+
+    def test_reject_bad_edits_without_partial_outputs(self):
+        base, _, replies, (a,b) = self.review_inputs()
+        save(replies/(a+'.json'), {'key':a, 'decision':'KEEP'})
+        for reply in (
+            {'key':b,'decision':'EDIT','fields':{'expected':[True]}},
+            {'key':b,'decision':'EDIT','fields':{'expected':[999]}},
+            {'key':b,'decision':'EDIT','fields':{'expected':[{'at':0,'quote':'not from doc'}]}},
+            {'key':b,'decision':'EDIT','fields':{'purpose_evidence':[]}},
+            {'key':b,'decision':'UNSURE','issue':' '},
+            {'key':b,'decision':'KEEP','fields':{}},
+            {'key':a,'decision':'KEEP'},
+            {'key':b,'decision':'EDIT','review_state':'TEXT_CHECKED'},
+            {'key':b,'decision':'EDIT','fields':{'testability':[]}},
+        ):
+            with self.subTest(reply=reply):
+                save(replies/(b+'.json'), reply)
+                self.merge_replies(base, replies, ok=False)
+                self.assertFalse((self.root/'merged.json').exists())
+
+    def test_bounded_packets_expose_oversize_and_ambiguous_requires_reason(self):
+        base, _, _, _ = self.review_inputs()
+        small = self.root/'small'
+        result = self.cli('pack', self.doc, '--draft', base, '--out', small, '--max-chars','128',script=REVIEW)
+        self.assertEqual(result, {'eligible_packets':0,'skipped_rows':2})
+        self.assertEqual({r['reason'] for r in load(small/'index.json')['skipped']}, {'TOO_LARGE_FOR_PACKET'})
+        original = load(base)
+        original['objectives'][0].update(review_state='AMBIGUOUS',issues=[])
+        self.assertIn('needs an issue', self.check(original, ok=False))
 
 
 if __name__ == '__main__':

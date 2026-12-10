@@ -106,6 +106,7 @@ def objective(o, units, incomplete):
     require(o.get('review_state') in STATES, oid + ': invalid text review_state')
     for issue in array(o.get('issues'), oid + '.issues'):
         text(issue, oid + '.issue')
+    require(o['review_state'] != 'AMBIGUOUS' or bool(o['issues']), oid + ': ambiguous review needs an issue')
     findings = ['NO_STATED_' + field for key, field in (('stimuli','STIMULUS'), ('preconditions','PRECONDITION'),
                 ('expected','EXPECTED_RESULT')) if not o[key]]
     if any(units[r]['gaps'] or units[r]['record'] in incomplete for r in refs):
