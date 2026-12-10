@@ -23,6 +23,9 @@ log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
 MAX_ACTIVE = 16  # per project; MAX_CONTENT_LENGTH also bounds each request
 MAX_ATTEMPTS = 3
+# Werkzeug's 16 KiB FileStorage.save default is for general-purpose forms.
+# Bound the staging copy working set per request without buffering a whole PDB.
+_COPY_BUFFER_BYTES = 1024 * 1024
 _KEY = re.compile(r"[a-f0-9]{32}")
 _local_lock = threading.Lock()
 _local_jobs = set()
@@ -101,7 +104,7 @@ def submit_upload(project_id, name, version, version_note, actor, dll, sbs, pdb,
         staged.mkdir(parents=True)
         for part, filename in parts:
             with (staged / filename).open("xb") as stream:
-                part.save(stream)
+                part.save(stream, buffer_size=_COPY_BUFFER_BYTES)
                 if not stream.tell():
                     raise models.ModelError(f"文件为空：{filename}")
                 stream.flush()

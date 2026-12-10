@@ -217,7 +217,7 @@ def main() -> None:
     try:
         from waitress import serve
 
-        serve(app, host=Config.HOST, port=Config.PORT,
+        serve(app, host=Config.HOST, port=Config.PORT, recv_bytes=Config.WEB_RECV_BYTES,
               threads=max(16, Config.HUEY_WORKERS * 2))
     except ImportError:  # pragma: no cover - dev fallback
         print("waitress not installed; using Flask's dev server.")

@@ -35,7 +35,8 @@ def main() -> None:
 
     print(f"Test Platform v{__version__} -> http://{Config.HOST}:{Config.PORT}")
     # ``threads`` must be generous: each open SSE stream holds one thread.
-    serve(app, host=Config.HOST, port=Config.PORT, threads=max(16, Config.HUEY_WORKERS * 2))
+    serve(app, host=Config.HOST, port=Config.PORT, recv_bytes=Config.WEB_RECV_BYTES,
+          threads=max(16, Config.HUEY_WORKERS * 2))
 
 
 if __name__ == "__main__":

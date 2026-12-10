@@ -81,6 +81,40 @@ def run_job(app, jid):
         return process_upload(jid)
 
 
+def test_large_pdb_staged_in_bounded_blocks_preserves_bytes(app_ctx, client, project, monkeypatch):
+    from werkzeug.datastructures import FileStorage
+    from app.models import ModelUploadJob
+    from app.services import model_upload_service as uploads
+
+    # Non-uniform bytes spanning multiple blocks plus a short final read.
+    symbols = bytes(range(251)) * 10003
+    reads = []
+    save = FileStorage.save
+
+    def record_reads(part, destination, *args, **kwargs):
+        if part.name == "pdb":
+            original = part.stream.read
+
+            def read(size=-1):
+                # No unbounded read (the default limit is 512 MiB per request).
+                assert 0 < size <= 1024 * 1024
+                result = original(size)
+                reads.append(len(result))
+                return result
+
+            monkeypatch.setattr(part.stream, "read", read)
+        return save(part, destination, *args, **kwargs)
+
+    monkeypatch.setattr(FileStorage, "save", record_reads)
+    job = accepted(client, project, pdb=(BytesIO(symbols), "plant.pdb"))
+    assert sum(reads) == len(symbols)
+    # Bound disk-copy read calls without making elapsed time a CI assertion.
+    assert len(reads) <= 8
+    with app_ctx.app_context():
+        key = db.session.get(ModelUploadJob, job["id"]).input_key
+        assert (uploads._input_dir(app_ctx.config_obj, key) / "plant.pdb").read_bytes() == symbols
+
+
 def test_receipt_outlives_browser_and_only_worker_publishes_a_model(app_ctx, client, project, monkeypatch):
     generated = []
     real_generate = models._generate_sil

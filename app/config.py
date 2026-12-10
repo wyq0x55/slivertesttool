@@ -261,6 +261,9 @@ class Config:
     # --- Web server ---
     HOST = os.environ.get("HOST", "0.0.0.0")
     PORT = _as_int(os.environ.get("PORT"), 8080)
+    # Waitress buffers request bodies before dispatching Flask. A bounded 64 KiB
+    # socket read avoids one poll/read cycle per 8 KiB of a large model upload.
+    WEB_RECV_BYTES = 64 * 1024
 
     # --- Admin ---
     # Administration is authorised solely by the LAN Test Matrix system-admin
