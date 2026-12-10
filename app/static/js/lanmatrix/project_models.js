@@ -109,8 +109,8 @@
   function render(models) {
     if (!models.length) {
       rowsEl.innerHTML = '<div class="state">' +
-        `<div class="glyph">${CUBE}</div><h3>尚无模型</h3>` +
-        '<p>上传 .sil、dll、pdb 与 sbs，或登记服务器上的 .sil 路径。</p></div>';
+        `<div class="glyph">${CUBE}</div><h3>尚无可用模型</h3>` +
+        (canManage ? '<p>上传进度见「上传任务」。模型处理完成后会自动出现在这里。</p>' : '') + '</div>';
       return;
     }
     rowsEl.innerHTML = models.map(modelCard).join("");

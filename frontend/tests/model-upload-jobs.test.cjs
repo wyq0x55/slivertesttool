@@ -101,7 +101,7 @@ test("returning manager sees persisted rows; expanded details survive polling, m
   api.listModelUploadJobs = async () => ({ upload_jobs: [{ ...job, status: "succeeded", model_id: 9, stage: "completed" }] });
   await board.refresh();
   assert.equal(status(), "已完成");
-  assert.equal(timers.size, 0);
+  assert.deepEqual([...timers.values()], [30000], "continue low-rate discovery while the page is visible");
   assert.equal(reloads(), 1);
 });
 test("status fetch failure preserves last known state, retries, and never submits or reveals logs", async () => {
@@ -142,4 +142,51 @@ test("a receipt from another tab refreshes only its own project, including an in
   await new Promise(setImmediate);
   assert.equal(count, 1);
   assert.equal(get("lm-upload-list").children.length, 1);
+});
+
+test("the project board shows the browser transfer before the server can list it, hands off by receipt id", async () => {
+  const { api, board, get, window } = ui();
+  let calls = 0;
+  api.listModelUploadJobs = async () => { calls++; return { upload_jobs: [] }; };
+  let hints = [{ id:"transfer1", state:"sending", label:"上传中 43%", description:"请保留独立上传窗口。", jobId:null }];
+  window.LMModelUploadStatus = {forProject: (p) => { assert.equal(p, 3); return hints; }};
+  const changed = () => window.dispatchEvent(new Event("lm-model-upload-change"));
+  board.setAccess(true, [], []);
+  await board.refresh();
+  const transfers = get("lm-upload-transfers"), server = get("lm-upload-list"), empty = get("lm-upload-empty");
+  assert.equal(server.children.length, 0);
+  assert.equal(transfers.children.length, 1);
+  assert.match(transfers.children[0].textContent, /43%/);
+  assert.equal(empty.hidden, true);
+  hints = [{...hints[0], state:"awaiting_receipt", label:"等待服务器确认"}]; changed();
+  assert.match(transfers.children[0].textContent, /等待服务器确认/);
+  assert.equal(calls, 1, "byte updates never trigger server queries");
+  hints = [{...hints[0], state:"accepted", label:"已接收", jobId:7}]; changed();
+  assert.equal(transfers.children.length, 1, "keep receipt visible until server lists the job");
+  api.listModelUploadJobs = async () => ({upload_jobs:[job]});
+  await board.refresh();
+  assert.equal(transfers.children.length, 0);
+  assert.equal(server.children.length, 1);
+  board.setAccess(false, [], []);
+  changed();
+  assert.equal(transfers.children.length, 0, "local hints do not grant manager access");
+  assert.equal(server.children.length, 0);
+});
+
+test("idle discovery finds an upload whose receipt event was missed, then stops fetching when hidden", async () => {
+  const { api, board, get, timers, document, window } = ui();
+  board.setAccess(true, [], []);
+  await board.refresh();
+  assert.equal(get("lm-upload-empty").hidden, false);
+  const idle = [...timers.entries()][0];
+  assert.equal(idle?.[1], 30000);
+  api.listModelUploadJobs = async () => ({upload_jobs:[job]});
+  await idle[0]();
+  assert.equal(get("lm-upload-list").children.length, 1);
+  assert.deepEqual([...timers.values()], [3000]);
+  document.hidden = true; document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(timers.size, 0);
+  window.dispatchEvent(new Event("pagehide"));
+  document.hidden = false; document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(timers.size, 0);
 });

@@ -1,11 +1,12 @@
-/* Manager-only, durable model upload activity. This board only shows jobs
- * read from the server. The dedicated upload tab reports its own transfer. */
+/* Manager-only upload board. Browser transfers are hints, never server jobs;
+ * a receipt's ID links the two as soon as the server lists it. */
 window.LMModelUploads = function (pid, reloadModels) {
   "use strict";
   const el = (id) => document.getElementById(id);
   const section = el("lm-model-activity");
   const list = el("lm-upload-list");
   const sync = el("lm-upload-sync");
+  const transfers = el("lm-upload-transfers"), empty = el("lm-upload-empty");
   const label = { queued: "已排队", running: "处理中", succeeded: "已完成", failed: "失败" };
   const stages = {
     queued: "等待后台处理", bundle_validate: "校验上传信息", bundle_store: "保存模型文件",
@@ -15,6 +16,7 @@ window.LMModelUploads = function (pid, reloadModels) {
   };
   let allowed = false, sequence = 0, timer = null, retryDelay = 3000, pageActive = true;
   let jobs = [], historical = [], readyIds = new Set(), recheckModels = false;
+  let loadedJobs = false, lastHints = "";
   const entries = new Map();
   const active = (job) => job.status === "queued" || job.status === "running";
 
@@ -23,6 +25,22 @@ window.LMModelUploads = function (pid, reloadModels) {
     node.textContent = value;
     if (className) node.className = className;
     parent.append(node);
+  }
+
+  function renderHints() {
+    const hints = allowed ? (window.LMModelUploadStatus?.forProject?.(pid) || []) : [];
+    const visible = hints.filter((r) => r.state !== "accepted" || !jobs.some((j) => j.id === r.jobId));
+    // Every byte notification comes here; avoid rewriting the DOM when the
+    // displayed progress hasn't changed. Do not poll the server per byte.
+    const snapshot = JSON.stringify(visible);
+    if (snapshot !== lastHints) {
+      lastHints = snapshot;
+      transfers.replaceChildren();
+      for (const r of visible) {
+        addText(transfers, "p", "此浏览器 · " + r.label + "：" + r.description);
+      }
+    }
+    empty.hidden = !allowed || !loadedJobs || !!(visible.length || entries.size);
   }
 
   function render() {
@@ -77,6 +95,7 @@ window.LMModelUploads = function (pid, reloadModels) {
     for (const [key, row] of entries) {
       if (!keep.has(key)) { row.details.remove(); entries.delete(key); }
     }
+    renderHints();
   }
 
   function schedule(delay) {
@@ -92,7 +111,7 @@ window.LMModelUploads = function (pid, reloadModels) {
     if (!allowed) {
       ++sequence;
       clearTimeout(timer);
-      jobs = []; recheckModels = false;
+      jobs = []; loadedJobs = false; recheckModels = false;
       sync.textContent = "";
     }
     render();
@@ -108,18 +127,20 @@ window.LMModelUploads = function (pid, reloadModels) {
       const previous = new Map(jobs.map((j) => [j.id, j.status]));
       const changed = next.filter((j) => previous.has(j.id) && previous.get(j.id) !== j.status);
       recheckModels ||= next.some((j) => j.status === "succeeded" && previous.get(j.id) !== "succeeded" && !readyIds.has(j.model_id));
-      jobs = next;
+      jobs = next; loadedJobs = true;
       render();
       sync.textContent = changed.length
         ? changed.map((j) => `${j.name}：${label[j.status] || "状态待确认"}`).join("；")
-        : (jobs.length || historical.length ? "" : "暂无上传任务。");
+        : "";
       if (recheckModels) {
         if (!await reloadModels()) throw new Error("ready list not available");
         if (ticket !== sequence) return;
         recheckModels = false;
       }
       retryDelay = 3000;
-      if (jobs.some(active)) schedule(3000);
+      // The next upload may start on another browser or its receipt event may
+      // be missed. Continue discovery while visible, not at the active rate.
+      schedule(jobs.some(active) ? 3000 : 30000);
     } catch (ex) {
       if (ticket !== sequence) return;
       if (ex.status === 401 || ex.status === 403) {
@@ -136,6 +157,7 @@ window.LMModelUploads = function (pid, reloadModels) {
   window.addEventListener("lm-model-upload-accepted", (event) => {
     if (Number(event.detail?.projectId) === pid) void refresh();
   });
+  window.addEventListener("lm-model-upload-change", renderHints);
   el("lm-upload-refresh").addEventListener("click", refresh);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearTimeout(timer);

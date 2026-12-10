@@ -48,7 +48,16 @@
       default: return "请先到模型管理核对是否已有任务，避免重复上传。";
     }
   }
+  // Managers can display the SAME session-scoped hints on the project board
+  // before the server has received a job. Hand out a projection, not the
+  // mutable record store or any locally selected file details.
+  function forProject(projectId) {
+    return [...records.values()].filter((r) => r.projectId === projectId).map((r) => ({
+      id: r.id, jobId: r.jobId, state: r.state, label: label(r), description: describe(r),
+    }));
+  }
   function render() {
+    window.dispatchEvent(new CustomEvent("lm-model-upload-change"));
     for (const [key, row] of rows) if (!records.has(key)) { row.item.remove(); rows.delete(key); }
     const all = [...records.values()];
     const first = all.find(active) || all[all.length - 1];
@@ -159,6 +168,6 @@
   });
   document.addEventListener("click", (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
   window.addEventListener("pageshow", restore);
-  window.LMModelUploadStatus = {publish};
+  window.LMModelUploadStatus = {publish, forProject};
   restore();
 })();

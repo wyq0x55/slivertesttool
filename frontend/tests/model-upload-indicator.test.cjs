@@ -86,3 +86,24 @@ test("separate per-transfer keys survive concurrent starts and a missing receipt
   const main = page(db); assert.equal(main.head(),"上传动态 · 2");
   main.clear(); assert.equal(main.head(),"上传中 43%"); assert.equal(Object.keys(db).length,1);
 });
+
+test("management subscriptions read only same-project sanitized hints, including restored or interrupted transfers", () => {
+  const db = storage(), child = page(db);
+  child.publish({...payload, name:"do-not-share"});
+  const manager = page(db,scopeA);
+  const snapshot = () => manager.window.LMModelUploadStatus.forProject(7);
+  assert.equal(snapshot()[0].label, "上传中 43%");
+  assert.deepEqual(Object.keys(snapshot()[0]).sort(), ["description","id","jobId","label","state"].sort());
+  assert.doesNotMatch(JSON.stringify(snapshot()), /do-not-share/);
+  assert.equal(manager.window.LMModelUploadStatus.forProject(8).length, 0);
+  assert.equal(page(db,scopeB).window.LMModelUploadStatus.forProject(7).length, 0);
+  let notifications = 0;
+  manager.window.addEventListener("lm-model-upload-change", () => notifications++);
+  child.publish({...payload, state:"interrupted"});
+  const key = Object.keys(db)[0];
+  manager.send(key, db[key]);
+  assert.equal(snapshot()[0].label, "传输中断");
+  assert.ok(notifications > 0);
+  manager.clear();
+  assert.equal(snapshot().length, 0);
+});
