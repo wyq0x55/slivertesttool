@@ -89,9 +89,9 @@ async function main(){
     assert.equal(probe.errors['text #bad'].ratio,1,'The gate must catch 1:1 rendered text');
     assert.ok(!probe.errors['text #exempt'],'Disabled descendants are not an AA claim');
     // Near-white is not sufficient, nor is tinting every theme the same color.
-    await sanity.setContent('<body><div id="card" style="background:#fefcfc;padding:16px">Card</div></body>');
-    const sample=await sanity.evaluate(inspect,{card:'#card'});
-    const single={scene:'panel-fixture',width:1280,mode:'light',palette:'sakura',surfaces:sample.surfaces};
+    await sanity.setContent('<body><div class="tile" style="background:#d0e1c9;padding:16px">Good first card</div><div id="card" class="tile" style="background:#fefcfc;padding:16px">White second card</div></body>');
+    const sample=await sanity.evaluate(inspect,{card:'.tile'});
+    const single={scene:'panel-fixture',width:1280,mode:'light',palette:'sakura',surfaces:sample.surfaces,surfacePaints:sample.surfacePaints};
     const negative={}; checkSurface(single,negative);
     assert.ok(negative['surface paper card'],'A hardcoded nearly-white background must fail');
     const identical=['gofun','yuzu','tetsusabi','sakura','aotake','ayame','asagi','yunagi'].map(palette=>({...single,palette}));
@@ -169,7 +169,7 @@ async function main(){
               const record={scene:scene.name,width,mode,palette,...audit};
               checkSurface(record,record.errors); modeRecords.push(record); result.push(record);
               if(Object.keys(record.errors).length) failures.push(record);
-              if(process.env.APPEARANCE_ARTIFACTS && (process.env.APPEARANCE_CAPTURE_COLORS || 'default').split(',').includes(palette) && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
+              if(process.env.APPEARANCE_ARTIFACTS && (!process.env.APPEARANCE_CAPTURE_SCENES || new RegExp(process.env.APPEARANCE_CAPTURE_SCENES).test(scene.name)) && (process.env.APPEARANCE_CAPTURE_COLORS || 'default').split(',').includes(palette) && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
                 fs.mkdirSync(process.env.APPEARANCE_ARTIFACTS,{recursive:true});
                 // An animation's first transparent frame is not useful visual evidence.
                 if(scene.template==='dashboard') await page.waitForFunction(()=>Array.from(document.querySelectorAll('[_echarts_instance_]')).every(el=>window.echarts.getInstanceByDom(el).getZr().animation.isFinished()),null,{timeout:10000});

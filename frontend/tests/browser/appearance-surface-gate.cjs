@@ -48,7 +48,7 @@ const reference={
   asagi:['e3eee4','97d2ce','4f959e','284a5c'], yunagi:['c7bed0','f5ac83','785b7b','212742'],
 };
 const toRGB=h=>h.match(/../g).map(x=>parseInt(x,16)).join(',');
-function checkSurface({scene,width,mode,palette,surfaces},errors) {
+function checkSurface({scene,width,mode,palette,surfaces,surfacePaints},errors) {
   for(const role of requiredRoles(scene,width)) if(!surfaces[role])
     errors['surface missing '+role]={role,scene};
   if(palette==='default') return; // Preserve the default Indigo design.
@@ -61,7 +61,8 @@ function checkSurface({scene,width,mode,palette,surfaces},errors) {
   }
   if(scene==='project-list' && surfaces.card && surfaces.page && distance(surfaces.card.rgb,surfaces.page.rgb)<.012)
     errors['surface flat hierarchy']={page:surfaces.page,card:surfaces.card};
-  for (const [role,sample] of Object.entries(surfaces)) {
+  // Inspect every visible matching component, not only the first card in a list.
+  for (const [role,paints] of Object.entries(surfacePaints || {})) for (const sample of paints) {
     if(mode==='light' && distance(sample.rgb,'255,255,255')<.035)
       errors['surface paper '+role]={...sample,deltaToWhite:+distance(sample.rgb,'255,255,255').toFixed(4),min:.035};
     if(mode==='dark' && lab(sample.rgb)[0]>.74)

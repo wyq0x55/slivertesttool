@@ -61,24 +61,28 @@ module.exports = async function inspect(surfaceRules = {}) {
   }
   // Neutral, UI-owned surfaces only: do not treat authored workbook cells,
   // status badges, chart marks, or native picker internals as theme chrome.
-  const surfaces = {};
+  const surfaces = {}, surfacePaints={};
   for (const [role, selectors] of Object.entries(surfaceRules)) {
     // In a dialog do not measure the dimmed page behind its top-layer backdrop.
+    const seen=new Set(), paints=new Map();
     for (const selector of selectors.split(', ')) {
-      const candidates = [ ...(surface.matches(selector)?[surface]:[]), ...surface.querySelectorAll(selector) ];
-      const el=candidates.find(e=>{
-        const r=e.getBoundingClientRect();
-        return e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) &&
-          r.width>=8 && r.height>=8 && r.right>1 && r.left<innerWidth-1 &&
-          !e.closest('[hidden],[aria-hidden="true"],.lm-sr-only,.sr-only') &&
-          !(role==='field' && e.closest('#lm-grid-host,#lm-steps-body'));
-      });
-      if (!el) continue;
-      const c=pixel(el);
-      if (!c) continue; // An opaque gradient/image is not a computed solid paint.
-      surfaces[role]={rgb:rgb(c[1]),element:label(el)};
-      break;
+      const candidates = [...(surface.matches(selector)?[surface]:[]), ...surface.querySelectorAll(selector)];
+      for (const el of candidates) {
+        if (seen.has(el)) continue; seen.add(el);
+        const r=el.getBoundingClientRect();
+        if (!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) ||
+            r.width<8 || r.height<8 || r.right<=1 || r.left>=innerWidth-1 ||
+            el.closest('[hidden],[aria-hidden="true"],.lm-sr-only,.sr-only') ||
+            (role==='field' && el.closest('#lm-grid-host,#lm-steps-body'))) continue;
+        const c=pixel(el);
+        if (!c) continue; // An opaque gradient/image is not a computed solid paint.
+        const value=rgb(c[1]);
+        if (!surfaces[role]) surfaces[role]={rgb:value,element:label(el)};
+        if (!paints.has(value)) paints.set(value,{rgb:value,element:label(el),count:0});
+        paints.get(value).count++;
+      }
     }
+    if(paints.size) surfacePaints[role]=[...paints.values()];
   }
   const els = [...surface.querySelectorAll('*')].filter(el=>el instanceof HTMLElement && visible(el));
   for (const el of els) {
@@ -160,5 +164,5 @@ module.exports = async function inspect(surfaceRules = {}) {
   if(doc.scrollWidth>innerWidth+1) fail('layout','document',{width:doc.scrollWidth,viewport:innerWidth});
   if(surface.localName==='dialog' && (rect.left<-.5 || rect.right>innerWidth+.5 || rect.top<-.5 || rect.bottom>innerHeight+.5))
     fail('layout',label(surface),{width:Math.round(rect.width),height:Math.round(rect.height),viewport:innerWidth});
-  return {surfaceRoot:label(surface),surfaces,text,controls,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
+  return {surfaceRoot:label(surface),surfaces,surfacePaints,text,controls,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
 };
