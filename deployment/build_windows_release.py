@@ -59,6 +59,13 @@ def run(*command: str, cwd: Path = ROOT) -> None:
     subprocess.run(command, cwd=cwd, check=True)
 
 
+def ensure_pip() -> None:
+    probe = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True)
+    if probe.returncode == 0:
+        return
+    run(sys.executable, "-m", "ensurepip", "--upgrade")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release_id")
@@ -86,6 +93,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="silver-release-") as temporary:
         stage = Path(temporary)
         wheels = stage / "wheels"
+        ensure_pip()
         run(sys.executable, "-m", "pip", "download", "--only-binary=:all:",
             "--dest", str(wheels), "-r", "requirements.txt")
         package = stage / filename
