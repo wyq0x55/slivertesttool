@@ -45,7 +45,9 @@ def blobhash(data):
 def sources(schema=PACKET):
     if schema == LEGACY:
         return [(SKILL / "references/legacy-v1" / n).read_bytes() for n in ("skill.txt", "contract.txt")]
-    return [(SKILL / n).read_bytes() for n in ("SKILL.md", "references/qwen-contract.txt")]
+    if schema == "sils-workflow.native-packet/1":
+        return [(SKILL / n).read_bytes() for n in ("SKILL.md", "references/native-protocol.txt")]
+    return [(SKILL / n).read_bytes() for n in ("references/design-v2/skill.txt", "references/qwen-contract.txt")]
 
 
 def scoped_code(root, refs, basis):
