@@ -65,7 +65,20 @@ The console helps engineers answer three questions quickly. What is running? Wha
 
 Light/dark mode (`html[data-theme]`) and color family (`html[data-color-theme]`) are independent preferences. Indigo is the default. Gofun, Yuzu, Tetsusabi, Sakura, Aotake, Ayame, Asagi and Yūnagi each have four original reference pigments and a set of contrast-tested light/dark surface and ink roles in [appearance-palettes.css](app/static/css/appearance-palettes.css). Pages consume roles, not swatch hex values. The neutral paper/white treatment belongs to default Indigo, not to all nine families.
 
-Read a reference as a set of materials, not one accent over white: Gofun mixes oyster and grey sage; Yuzu olive and citrus; Tetsusabi steel and copper; Sakura blossom and lilac; Aotake bamboo and straw; Ayame iris and lavender; Asagi marine teal and mist; Yūnagi evening navy and apricot. In named presets the navigation rail uses one pigment as a broad ground and an original stop as its current-location chip. Page, card, well and field stay visibly distinct in both modes. Dark mode deepens these same materials, not a common grey over every family.
+Choose one paper family per palette. Use it for the page, cards, wells, table headers and fields; separate those layers by lightness, not by alternating unrelated fills. A primary action, the compact palette control, keyboard focus and the 3 px current-location marker can take stronger pigment. The active navigation chip keeps one of the four reference colors. In dark mode the paper becomes an ink wash and the action and focus colors lift; the rail marker stays dark on that same light chip.
+
+| Palette | Quiet paper | Accent relationship (approximate light-mode OKLCH hue angles) |
+| --- | --- | --- |
+| Gofun · 胡粉 | Oyster parchment | Analogous: cedar action 135°, lichen focus 105°, bronze marker 74°. The almost-neutral reference paper is not a hue anchor. |
+| Yuzu · 柚子 | Citrus pith | Complementary: olive-citron action 100°, violet focus/marker 280°. Reserve lemon yellow for the active chip. |
+| Tetsusabi · 鉄錆 | Brushed blue steel | Complementary: rust action 44°, steel-blue focus/marker 224°. Keep copper off the chart and table backgrounds. |
+| Sakura · 桜 | Blush paper | Analogous across 0°: rose action 355°, cool plum focus 328°, warm petal marker 21°. |
+| Aotake · 青竹 | Bamboo leaf | Analogous: leaf action 161°, cool teal focus 184°, young shoot marker 138°. |
+| Ayame · 菖蒲 | Lavender mist | Analogous: iris action 301°, blue-violet focus 277°, plum marker 326°. |
+| Asagi · 浅葱 | Water blue | Complementary: blue-green action 202°, terracotta focus/marker 24°. |
+| Yūnagi · 夕凪 | Dusk indigo | Triadic: violet-blue action 290°, sea-green focus/marker 170°, apricot active chip 50°. |
+
+These angles describe sRGB pigments after gamut mapping, not a conformance formula or a score for taste. Do not count a near-grey as an accent because its conversion happens to return a hue. Palette surface and ink tokens use concrete sRGB values usable by native CSS and canvas. Check [WCAG text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) on the final sRGB pair (4.5:1 normal, 3:1 large), and [non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) for necessary control boundaries, focus and graphical marks (3:1). Verify real pages and states in addition to token arithmetic.
 
 Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use `--surface-field` for text-entry faces; use `--surface-nav` with its paired rail ink inside navigation. Use the subtle `--border` for decorative dividers and `--border-strong` for meaningful boundaries such as text inputs. Keep `--backdrop` for modal and drawer scrims, and the `--shadow-*` tokens for elevation.
 

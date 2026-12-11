@@ -78,6 +78,54 @@ function distance(a,b) {
   const target=lab(b);
   return Math.hypot(...lab(a).map((v,i) => v-target[i]));
 }
+function oklch(color) {
+  const [L,a,b]=lab(color);
+  return {L,C:Math.hypot(a,b),h:(Math.atan2(b,a)*180/Math.PI+360)%360};
+}
+const hueDistance=(a,b)=>Math.abs((a-b+540)%360-180);
+const hueGaps=hues=>{
+  const sorted=[...hues].sort((a,b)=>a-b);
+  return sorted.map((h,i)=>(sorted[(i+1)%sorted.length]-h+360)%360).sort((a,b)=>a-b);
+};
+
+// Named inks, not the near-neutral paper or a reference swatch seen only in
+// the picker, carry the harmony. Allow tuning within a color family.
+const harmony={
+  gofun:["analogous",135], yuzu:["complementary",101], tetsusabi:["complementary",44],
+  sakura:["analogous",355], aotake:["analogous",161], ayame:["analogous",301],
+  asagi:["complementary",203], yunagi:["triadic",290],
+};
+for(const mode of ["light","dark"]) test("harmony belongs to accent roles, not competing panels: "+mode,()=>{
+  assert.deepEqual(Object.keys(harmony).sort(),paletteIds.filter(id=>id!=="default").sort());
+  for(const [id,[family,brandHue]] of Object.entries(harmony)){
+    const c=computed(id,mode), role=name=>oklch(hex(c,name));
+    const [action,focus,marker]=["brand","brand-ring","nav-marker"].map(role);
+    const accents=[action,focus,family==="triadic"?role("nav-selected"):marker];
+    for(const accent of [...accents,marker]) assert.ok(accent.C>=.045,id+" near-neutral pigment is not a hue anchor");
+    assert.ok(hueDistance(action.h,brandHue)<=15,id+" primary action lost its reference family");
+    const gaps=hueGaps(accents.map(ink=>ink.h));
+    if(family==="analogous"){
+      // Two neighboring steps on the circle, including red/pink across 360°.
+      assert.ok(gaps[0]>=15 && gaps[1]<=40 && gaps[0]+gaps[1]<=70,id+" neighboring hue gaps: "+gaps);
+    }else if(family==="complementary"){
+      assert.ok(hueDistance(action.h,focus.h)>=165,id+" no opposing pigment");
+    }else{
+      assert.ok(gaps.every(g=>Math.abs(g-120)<=12),id+" triad gaps: "+gaps);
+    }
+    if(family!=="analogous") assert.ok(hueDistance(focus.h,marker.h)<=12,id+" rail marker abandoned the companion");
+    // Lightness separates the sheet, card, well and input. A quiet surface
+    // must not become an unrelated saturated panel just to stay non-white.
+    const paper=role("surface");
+    for(const name of ["bg","surface","surface-2","surface-field","container-emphasized"]){
+      const band=role(name);
+      assert.ok(band.C<=.065,id+" too much pigment on --"+name);
+      if(Math.min(band.C,paper.C)>=.015)
+        assert.ok(hueDistance(band.h,paper.h)<=18,id+" unrelated large-area hue on --"+name);
+    }
+    assert.ok(paper.L>=role("bg").L+.025,id+" card lost its elevation against the page");
+  }
+});
+
 for (const mode of ["light", "dark"]) test('reference surfaces stay distinct in '+mode, () => {
   const families=paletteIds.filter(id=>id!=="default");
   for(const role of ["bg","surface","surface-2","surface-field","surface-nav"]) {
@@ -115,6 +163,7 @@ for (const mode of ["light", "dark"]) for (const id of paletteIds) {
     if (id !== "default") {
       meets(["nav-ink"], ["surface-nav","nav-hover"], 4.5);
       meets(["nav-selected-ink"], ["nav-selected"], 4.5);
+      meets(["nav-marker"], ["nav-selected"], 3);
     }
     if (mode === "dark" && id !== "default") meets(["text"], ["palette-depth"], 4.5);
     meets(["text-on-brand"], ["brand-highlight"], 3); // svg logo on the gradient
