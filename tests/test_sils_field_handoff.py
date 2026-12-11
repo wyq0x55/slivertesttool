@@ -183,4 +183,115 @@ class Handoff(unittest.TestCase):
             self.assertEqual(len(json.loads(plan.read_text("utf8"))["review_index"]),1)
 
 
+    def grouped(self):
+        self.ref["data"]["fields"] = [
+            field("test_id", 0, display_name="テストID", is_required=True, validation_rule={"unique": True}),
+            field("category", 1, display_name="テスト区分", data_type="integer", validation_rule={"min": 1}),
+            field("category_name", 2, display_name="テスト区分名"),
+            field("viewpoint", 3, display_name="テスト観点", options=["境界値", "異常復帰", "=x"]),
+            field("test_no", 4, display_name="テスト番号", data_type="integer"),
+            field("purpose", 5, display_name="テスト目的"),
+        ]
+        self.matrix["rows"] = [
+            {"objective_id": oid, "purpose_ja": "独立した目的"}
+            for oid in ("restore", "boundary-a", "boundary-b")
+        ]
+        self.matrix.pop("integrity_sha256")
+        self.matrix["integrity_sha256"] = digest(self.matrix)
+        self.mapping.pop("case_ids")
+        self.mapping["bindings"].pop("upper_req_id")
+        self.mapping["work_layout"] = {
+            "id_format": "QA-{category:03d}-{test_no:02d}",
+            "categories": {"3": "判定", "7": "遷移"},
+            "classifications": {
+                "boundary-b": {"category": 3, "viewpoint": "境界値"},
+                "restore": {"category": 7, "viewpoint": "異常復帰"},
+                "boundary-a": {"category": 3, "viewpoint": "境界値"},
+            },
+        }
+        return self.mapping["work_layout"]
+
+    def test_japanese_working_columns_and_deterministic_numbering(self):
+        layout = self.grouped()
+        plan = self.build()
+        self.assertEqual(plan["columns"]["test"], ["test_id","category","category_name","viewpoint","test_no","purpose"])
+        self.assertEqual(plan["preview"]["test"], [
+            ["QA-003-01", 3, "判定", "境界値", 1, "独立した目的"],
+            ["QA-003-02", 3, "判定", "境界値", 2, "独立した目的"],
+            ["QA-007-01", 7, "遷移", "異常復帰", 1, "独立した目的"],
+        ])
+        self.assertEqual(plan["blockers"], [])
+        self.assertEqual([r["objective_id"] for r in plan["review_index"]], ["boundary-a","boundary-b","restore"])
+        layout["id_format"] = "{category:03d}{test_no:03d}"
+        self.assertEqual(self.build()["preview"]["test"][0][0], "003001")
+        layout["first_test_no"] = 9
+        self.assertEqual([row[4] for row in self.build()["preview"]["test"]], [9, 10, 9])
+        self.ref["data"]["fields"][4]["data_type"] = "text"
+        self.assertEqual(self.build()["preview"]["test"][0][4], "9")
+
+    def test_grouped_rejects_model_numbering_unknown_layout_and_collisions(self):
+        self.grouped()
+        for field_name, replacement in (
+            ("id_format", "=SUM({category},{test_no})"),
+            ("id_format", "{category.__class__}:{test_no}"),
+            ("id_format", "{test_no:099d}{category}"),
+            ("id_format", "{category}-{category}-{test_no}"),
+            ("classifications", {"boundary-b":{"category":3, "viewpoint":"境界値"}}),
+            ("test_numbers", {"boundary-a":1, "boundary-b":1, "restore":9}),
+            ("first_test_no", True),
+        ):
+            with self.subTest(field=field_name, value=replacement), self.assertRaises(ValueError):
+                prepare(self.ref, self.matrix, {**self.mapping, "work_layout": {
+                    **self.mapping["work_layout"], field_name: replacement}}, SERVER)
+        layout = self.mapping["work_layout"]
+        layout["classifications"]["restore"]["category"] = None
+        with self.assertRaisesRegex(ValueError, "unknown category: restore"):
+            self.build()
+        layout["categories"]["31"] = "その他"
+        layout["classifications"]["restore"]["category"] = 31
+        layout["test_numbers"] = {"boundary-a":11, "boundary-b":12, "restore":1}
+        layout["id_format"] = "{category}{test_no}"
+        with self.assertRaisesRegex(ValueError, "duplicate ID: 311"):
+            self.build()
+
+    def test_grouped_revision_numbers_and_reference_field_rules(self):
+        layout = self.grouped()
+        layout["test_numbers"] = {"boundary-a":4, "boundary-b":3, "restore":7}
+        plan = self.build()
+        self.assertEqual([row[0] for row in plan["preview"]["test"]], ["QA-003-03", "QA-003-04", "QA-007-07"])
+        layout["classifications"]["restore"]["viewpoint"] = "未定義"
+        self.ref["data"]["fields"][4]["validation_rule"]["max"] = 6
+        self.assertEqual(self.build()["blockers"], [
+            ["QA-007-07", "viewpoint", "VALUE_NOT_IN_OPTIONS"],
+            ["QA-007-07", "test_no", "INVALID_OR_OUT_OF_RANGE"],
+        ])
+        self.ref["data"]["fields"][2]["is_readonly"] = True
+        with self.assertRaisesRegex(ValueError, "binding: category_name"):
+            self.build()
+
+    def test_grouped_cli_japanese_review_csv_only_on_valid_preview(self):
+        import csv
+        layout = self.grouped()
+        layout["classifications"]["restore"]["viewpoint"] = "=x"
+        with TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            args = ["prepare", "--server", SERVER]
+            for key, payload in (("matrix", self.matrix), ("reference", self.ref), ("mapping", self.mapping)):
+                path = tmp / (key + ".json")
+                path.write_text(json.dumps(payload), "utf-8")
+                args.extend(["--" + key, str(path)])
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main([*args, "--out", str(tmp / "preview.json"), "--csv", str(tmp / "matrix.csv")]), 0)
+            with (tmp / "matrix.csv").open(encoding="utf-8-sig", newline="") as file:
+                data = list(csv.reader(file))
+            self.assertEqual(data[0][:5], ["テストID","テスト区分","テスト区分名","テスト観点","テスト番号"])
+            self.assertEqual(data[-1][3], "'=x")
+            self.assertEqual(json.loads((tmp / "preview.json").read_text("utf-8"))["preview"]["test"][-1][3], "=x")
+            layout["classifications"]["restore"]["viewpoint"] = "範囲外"
+            (tmp / "mapping.json").write_text(json.dumps(self.mapping), "utf-8")
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main([*args, "--out", str(tmp / "blocked.json"), "--csv", str(tmp / "blocked.csv")]), 1)
+            self.assertFalse((tmp / "blocked.csv").exists())
+
+
 if __name__ == "__main__":unittest.main()

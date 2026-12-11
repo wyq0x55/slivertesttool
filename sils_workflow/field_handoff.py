@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .evidence import digest, dump, load, need, objects, sha, text
 from .matrix import MATRIX, by_id
+from .work_layout import GROUP_FIELDS, group_rows
 
 SCHEMA = "sils-workflow.field-handoff/1"
 SHEETS = ("test", "const", "lib", "io")
@@ -75,8 +77,9 @@ def snapshot(response, *, allow_empty=False):
 
 
 def mapping_spec(mapping, reference, matrix, schema):
-    need(set(mapping) == {"reference_id", "reference_code", "target_code", "matrix_project_id", "document_sha256",
-                          "bindings", "case_ids"}, "incomplete or unknown mapping key")
+    base = {"reference_id", "reference_code", "target_code", "matrix_project_id", "document_sha256", "bindings"}
+    grouped = "work_layout" in mapping
+    need(set(mapping) == base | ({"work_layout"} if grouped else {"case_ids"}), "incomplete or unknown mapping key")
     need(type(mapping["reference_id"]) is int and mapping["reference_id"] == reference["id"]
          and mapping["reference_code"] == reference["code"], "wrong human reference project")
     need(text(mapping["target_code"], "target_code") != reference["code"], "target must not be the reference")
@@ -87,17 +90,26 @@ def mapping_spec(mapping, reference, matrix, schema):
     bindings = mapping["bindings"]
     need(isinstance(bindings, dict) and bindings.get("test_id") == "validation_id", "explicit validation ID binding required")
     lookup = {f["field_key"]: f for f in schema}
+    sources = {**SOURCES, **dict(zip(GROUP_FIELDS, GROUP_FIELDS))} if grouped else SOURCES
+    need(set(bindings) <= set(SOURCES), "unsupported explicit binding")
+    bindings = {**bindings, **{k: k for k in GROUP_FIELDS}} if grouped else bindings
     for k, source in bindings.items():
         f = lookup.get(k)
-        need(k in SOURCES and source == SOURCES[k] and f and f["sheet"] == "test" and f["is_active"]
-             and not f["is_readonly"] and f["data_type"] in {"text", "multiline", "single_select"},
+        types = {"text", "multiline", "single_select"}
+        if k in {"category", "test_no"}:
+            types.add("integer")
+        need(source == sources[k] and f and f["sheet"] == "test" and f["is_active"]
+             and not f["is_readonly"] and f["data_type"] in types,
              f"unsupported, inactive, read-only or absent binding: {k}")
     rows = by_id(objects(matrix.get("rows"), "matrix.rows"), "objective_id")
+    if grouped:
+        need(rows, "no stage-2 objectives to classify")
+        return rows, bindings, group_rows(mapping["work_layout"], rows)
     ids = mapping["case_ids"]
     need(rows and isinstance(ids, dict) and set(ids) == set(rows), "provide a validation case ID for exactly each objective")
     names = [text(v, "validation case ID") for v in ids.values()]
     need(all(v.strip() == v for v in names) and len(set(names)) == len(names), "duplicate/invalid validation case ID")
-    return rows
+    return rows, bindings, {oid: {"validation_id": ids[oid]} for oid in rows}
 
 
 def prepare(reference, matrix, mapping, server):
@@ -106,33 +118,47 @@ def prepare(reference, matrix, mapping, server):
     need(matrix.get("schema") == MATRIX and matrix.get("purpose") == "review_only"
          and matrix.get("integrity_sha256") == digest({k: v for k, v in matrix.items() if k != "integrity_sha256"}),
          "expected intact stage-2 review matrix")
-    rows = mapping_spec(mapping, identity, matrix, schema)
+    rows, bindings, cases = mapping_spec(mapping, identity, matrix, schema)
     # Arrays follow visible field order even if the human template has duplicate display labels.
     columns = {s: [f for f in schema if f["sheet"] == s and f["is_active"]] for s in SHEETS}
     preview, index, blockers = {s: [] for s in SHEETS}, [], []
-    for oid, row in rows.items():
-        case = mapping["case_ids"][oid]
+    for oid, generated in cases.items():
+        row = rows[oid]
+        case = generated["validation_id"]
         values = []
         for f in columns["test"]:
             key, rule = f["field_key"], f["validation_rule"]
-            bind = mapping["bindings"].get(key)
-            value = case if bind == "validation_id" else row.get(bind) if bind else None
-            need(value is None or isinstance(value, str), f"non-text stage-2 value: {oid}/{key}")
-            if value is not None and not value.strip():
+            bind = bindings.get(key)
+            value = generated.get(bind) if bind in generated else row.get(bind) if bind else None
+            if type(value) is int and bind in {"category", "test_no"} and f["data_type"] != "integer":
+                value = str(value)
+            expected_type = int if f["data_type"] == "integer" and bind in {"category", "test_no"} else str
+            need(value is None or type(value) is expected_type, f"invalid stage-2 value type: {oid}/{key}")
+            if isinstance(value, str) and not value.strip():
                 value = None
             if value is None and (f["is_required"] or rule.get("required")):
                 blockers.append([case, key, "REQUIRED_WITHOUT_SOURCE"])
             elif value is not None:
-                if set(rule) - {"required", "enum", "no_control_chars"} or any(
+                allowed = {"required", "enum", "no_control_chars"}
+                if "work_layout" in mapping and key == "test_id" and rule.get("unique") is True:
+                    allowed.add("unique")  # Within this draft only; no live ID lookup.
+                if type(value) is int:
+                    allowed |= {"min", "max"}
+                    for limit, valid in (("min", lambda n: n <= value), ("max", lambda n: n >= value)):
+                        if limit in rule and (type(rule[limit]) is not int or not valid(rule[limit])):
+                            blockers.append([case, key, "INVALID_OR_OUT_OF_RANGE"])
+                if set(rule) - allowed or any(
                     k in rule and type(rule[k]) is not bool for k in ("required", "no_control_chars")
                 ):
                     blockers.append([case, key, "MANUAL_VALIDATION_RULE_REVIEW"])
-                if rule.get("no_control_chars", True) and any(ord(c) < 32 and ord(c) not in (9, 10, 13) for c in value):
+                if isinstance(value, str) and rule.get("no_control_chars", True) and any(
+                    ord(c) < 32 and ord(c) not in (9, 10, 13) for c in value
+                ):
                     blockers.append([case, key, "CONTROL_CHARACTER"])
                 # The service enforces enum membership on selects. A stale enum on a human
                 # text field is still a declared contract: do not silently bypass it.
                 domains = ([f["options"]] if f["options"] else []) + ([rule["enum"]] if "enum" in rule else [])
-                if any(not isinstance(domain, list) or not all(isinstance(x, str) for x in domain)
+                if any(not isinstance(domain, list) or not all(type(x) is expected_type for x in domain)
                        for domain in domains):
                     blockers.append([case, key, "INVALID_ENUM_CONTRACT"])
                 elif (f["data_type"] == "single_select" and not domains) or any(value not in d for d in domains):
@@ -166,6 +192,20 @@ def check(saved, rebuilt, target, target_id):
             "differences": differences, "row_blockers": saved["blockers"]}
 
 
+def review_csv(path, plan):
+    headers = {f["field_key"]: f["display_name"] for f in plan["definitions"]}
+
+    def safe(value):
+        if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+            return "'" + value
+        return value
+
+    with path.open("x", newline="", encoding="utf-8-sig") as file:
+        writer = csv.writer(file)
+        writer.writerow([safe(headers[k]) for k in plan["columns"]["test"]])
+        writer.writerows([safe(v) for v in row] for row in plan["preview"]["test"])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="cmd", required=True)
@@ -181,6 +221,7 @@ def main(argv=None):
             sub.add_argument("--" + name, required=True, type=Path)
         sub.add_argument("--server", required=True, help="Same explicitly selected CLI server for both readbacks")
     draft.add_argument("--out", required=True, type=Path, help="New JSON file; refuses overwrite")
+    draft.add_argument("--csv", type=Path, help="Optional Japanese-header review CSV; only when preview has no blockers")
     check_cmd.add_argument("--plan", required=True, type=Path)
     check_cmd.add_argument("--target", required=True, type=Path, help="Fresh validation field capture")
     check_cmd.add_argument("--target-id", required=True, type=int)
@@ -191,7 +232,11 @@ def main(argv=None):
             return 0
         rebuilt = prepare(load(args.reference), load(args.matrix), load(args.mapping), args.server)
         if args.cmd == "prepare":
+            if args.csv and not rebuilt["blockers"]:
+                need(args.csv.resolve() != args.out.resolve() and not args.csv.exists(), "CSV output must be a new file")
             dump(args.out, rebuilt)
+            if args.csv and not rebuilt["blockers"]:
+                review_csv(args.csv, rebuilt)
             result = {"status": "BLOCKED" if rebuilt["blockers"] else "PREVIEW_ONLY", "blockers": rebuilt["blockers"]}
         else:
             result = check(load(args.plan), rebuilt, load(args.target), args.target_id)

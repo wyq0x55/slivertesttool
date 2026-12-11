@@ -23,9 +23,9 @@ Use this optional final step of `sils-test-matrix` only when the deliverable is 
    }
    ```
 
-   `test_id` is required for row identity. `purpose` and `upper_req_id` are optional, explicit bindings: include them only if the reference uses these keys with these meanings. Check the meaning of requirement IDs; identical field names do not equate different requirement namespaces. The pilot does not infer bindings for other fields. Human field labels, types, options, order, active/required/read-only/system flags, defaults, help and validation rules pass through as definitions. Unknown metadata and ambiguous ordering fail closed. No template rows, formulas, human answers, results, executable procedures, users or defaults are copied into candidate rows.
+   `test_id` is required for row identity. `purpose` and `upper_req_id` are optional, explicit bindings: include them only if the reference uses these keys with these meanings. Check the meaning of requirement IDs; identical field names do not equate different requirement namespaces. The pilot does not infer bindings for other fields, except the fixed working fields in the explicit Japanese layout below. Human field labels, types, options, order, active/required/read-only/system flags, defaults, help and validation rules pass through as definitions. Unknown metadata and ambiguous ordering fail closed. No template rows, formulas, human answers, results, executable procedures, users or defaults are copied into candidate rows.
 
-3. **Prepare the draft using private local files.**
+3. **Prepare the draft using private local files.** See “Japanese working matrix” below for the four working fields and configurable IDs.
 
    ```text
    python -m sils_workflow.field_handoff prepare --server SERVER --reference human-fields.json --matrix matrix.json --mapping mapping.json --out new-field-plan.json
@@ -40,3 +40,24 @@ Use this optional final step of `sils-test-matrix` only when the deliverable is 
    ```
 
    A nonzero exit means **stop**: the inputs drifted, the target has missing/extra/changed definitions (including disabled ones), or a row is blocked. If the target has no fields, there is no match. Report the differences, do not repair the project. When the captures match, `SCHEMA_MATCH_REVIEW_ONLY` means only that the supplied snapshots and local preview agree; it is not authorization or evidence of successful import. The fields endpoint does not include the owning project ID in its response. Two arbitrary local files cannot prove a common source: do not use unverified captures. The helper cannot authenticate a saved capture or lock the live service. If an import is separately requested, use the authorized endpoint and its normal concurrency/permission checks; stop and reconcile on conflict. For a future, explicitly requested **new empty project**, present the proposed definitions separately; only provisioning authorized for that fresh target may apply them. No human rows or review-only columns belong in the new schema. For existing projects with populated custom columns, leave the project untouched and present a separate migration dry run only if asked.
+
+## Japanese working matrix: categories, viewpoints and IDs
+
+For a matrix using the Japanese working convention, add `work_layout` to the same mapping instead of `case_ids`. The canonical test fields must contain the writable keys `category` (テスト区分), `category_name` (テスト区分名), `viewpoint` (テスト観点), `test_no` (テスト番号), and `test_id` (テストID). Keep their actual labels and order from the captured template. Use the `test_id` binding above; the four working fields are bound automatically.
+
+```json
+{
+  "id_format": "SIL-{category:03d}-{test_no:03d}",
+  "categories": {"3": "入力判定", "7": "状態遷移"},
+  "classifications": {
+    "objective-a": {"category": 3, "viewpoint": "判定しきい値の境界"},
+    "objective-b": {"category": 7, "viewpoint": "無効入力からの復帰"}
+  }
+}
+```
+
+- Take category codes/names and the ID format from the operator or approved project rules. Do not guess from column labels or copy completed human tests. Pass the approved categories, any declared viewpoint options, and the independently checked objective IDs, Japanese purpose and evidence into Pi Agent with the designated local model and this Skill. Ask for the **classifications object only**, one entry for every objective. Propose a concise Japanese behavior/condition as each viewpoint, not the full purpose or a SILS result. If evidence cannot select an approved category/viewpoint, return `null` for the unsupported value so the handoff rejects the draft and reports the affected objective. Do not ask the model to assign case numbers, rename categories, or format IDs.
+- The formatter numbers within each category in source matrix order, starting from 1 (or explicit `first_test_no`) and outputs rows by category then number. IDs use both placeholders exactly once. Use `{category}`/`{test_no}` or zero-pad with `:01d` to `:06d`. For example, `{category:03d}{test_no:03d}` produces `003001`; `SIL-{category:03d}-{test_no:03d}` produces `SIL-003-001`. Zero-padding is a minimum width; IDs must be unique strings. Where a revision needs existing case IDs retained, supply a reviewed `test_numbers` object keyed by the **current document's objective IDs**, pinning every number, with the same ID format and category membership. Reconcile retained assignments using reviewed cross-version identities (not raw objective IDs); no refresh or automatic renumbering of a live project.
+- The result is an offline matrix only. Reject missing classifications, unknown categories, duplicate numbers/IDs, incompatible definitions and out-of-domain viewpoints. Keep evidence and procedures separate. A custom ID here does not change the platform's native workbook exporter, which currently generates IDs from prefix + 3-digit category + 3-digit number.
+
+Append `--csv new-matrix.csv` to `prepare` for a UTF-8 review CSV in canonical order, alongside lossless JSON. No CSV is emitted on a blocked preview. Spreadsheet programs may infer types from CSV; import テストID as text to preserve leading zeros, or read the JSON. Cells that start like formulas are escaped in the review CSV, not altered in JSON. Neither output writes to a project.
