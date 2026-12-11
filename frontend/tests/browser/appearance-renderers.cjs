@@ -305,8 +305,18 @@ for(const native of [false,true]) {
           if(n) await new Promise(requestAnimationFrame);
           const dark=[document.documentElement,work].map(el=>el.classList.contains("univer-dark"));
           for(const role of roles){
-            const el=work.querySelector(role), stack=[];
-            if(!el) throw Error("missing actual native control "+role);
+            // Radix can mount an opacity:0 duplicate to measure toolbar width.
+            // A hidden copy says nothing about the ink the user actually sees.
+            const el=[...work.querySelectorAll(role)].find(node=>{
+              const box=node.getBoundingClientRect();
+              if(!box.width||!box.height||box.right<=0||box.bottom<=0||box.left>=innerWidth||box.top>=innerHeight) return false;
+              for(let e=node;e;e=e.parentElement){
+                const style=getComputedStyle(e);
+                if(style.visibility!=="visible"||Number(style.opacity)===0) return false;
+              }
+              return true;
+            }), stack=[];
+            if(!el) throw Error("missing visible native control "+role);
             for(let e=el;e;e=e.parentElement) stack.push(e);
             ctx.fillStyle="#fff";ctx.fillRect(0,0,1,1);
             for(const e of stack.reverse()){ctx.fillStyle=getComputedStyle(e).backgroundColor;ctx.fillRect(0,0,1,1);}
