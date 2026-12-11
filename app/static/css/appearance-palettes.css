@@ -1,9 +1,11 @@
-/* Original reference stops are decorative swatches. Interactive roles below use
-   contrast-adjusted solid colors; do not use an unadjusted pale stop as text.
+/* A reference's paper, pigment and companion colors have different jobs: broad
+   canvas, card face, recessed band, field, navigation ground and selection.
+   Keep each face visibly colored, not an almost-white copy of one hue.
    Keep canvas-facing tokens concrete: getComputedStyle(custom property) returns
    an unresolved token stream for light-dark() and color-mix(). */
 html[data-color-theme]:not([data-color-theme="default"]) {
   --chart-brand:var(--brand-text);
+  --neutral-fill:var(--surface-2); --track-fill:var(--container-emphasized);
 }
 [data-color-theme-preview="default"] {
   --swatch-1:#f7f8fa; --swatch-2:#eceef9; --swatch-3:#5e6ad2; --swatch-4:#454fad;
@@ -13,18 +15,20 @@ html[data-color-theme]:not([data-color-theme="default"]) {
   --swatch-1:#f4efe1; --swatch-2:#d8d6c8; --swatch-3:#aab3af; --swatch-4:#d8dcd7;
 }
 html[data-color-theme="gofun"][data-theme="light"] {
-  --bg:#fbf9f3; --surface:#fffefe; --surface-2:#fcfaf6;
-  --container-emphasized:#f3f3ef; --border:#d9ddda;
+  --bg:#d8dcd7; --surface:#f4efe1; --surface-2:#e1e3d9;
+  --container-emphasized:#dbd9cc; --border:#b1b6a9;
+  --surface-field:#ece6d6; --surface-nav:#aab3af; --nav-ink:#202924; --nav-hover:#c0c7bd;
   --brand:#536459; --brand-hover:#4c5b51; --brand-active:#3f4c44;
-  --brand-soft:#f4f4f0; --brand-text:#4c5c52; --brand-text-hover:var(--brand-active);
+  --brand-soft:#dae0d6; --brand-text:#4c5c52; --brand-text-hover:var(--brand-active);
   --brand-highlight:#627165;
 }
 html[data-color-theme="gofun"][data-theme="dark"] {
   --palette-depth:#45524b;
-  --bg:#131716; --surface:#1d2223; --surface-2:#242a2a;
-  --container-emphasized:#2c3132; --border:#3b4242;
+  --bg:#1c2524; --surface:#2a352f; --surface-2:#343a32;
+  --container-emphasized:#374139; --border:#4f5c51;
+  --surface-field:#212d28; --surface-nav:#38473f; --nav-ink:#f4efe1; --nav-hover:#435249;
   --brand:#b8c4b9; --brand-hover:#c1cbc1; --brand-active:#cad3cb;
-  --brand-soft:#2c2f30; --brand-text:#bac6bb; --brand-text-hover:var(--brand-active);
+  --brand-soft:#36433b; --brand-text:#bac6bb; --brand-text-hover:var(--brand-active);
   --brand-highlight:#bbc6ba; --text-on-brand:#131716;
 }
 
@@ -32,18 +36,20 @@ html[data-color-theme="gofun"][data-theme="dark"] {
   --swatch-1:#505638; --swatch-2:#b5b953; --swatch-3:#f0dd70; --swatch-4:#f3edc4;
 }
 html[data-color-theme="yuzu"][data-theme="light"] {
-  --bg:#faf8e7; --surface:#fefefc; --surface-2:#fcfaee;
-  --container-emphasized:#fbf5d4; --border:#d7d8d1;
+  --bg:#e8e2ac; --surface:#f3edc4; --surface-2:#e0e4b3;
+  --container-emphasized:#ece3a1; --border:#b5b773;
+  --surface-field:#f7f1ce; --surface-nav:#505638; --nav-ink:#f3edc4; --nav-hover:#626943;
   --brand:#646322; --brand-hover:#575721; --brand-active:#4c4b1a;
-  --brand-soft:#fbf5d7; --brand-text:#5c5b1f; --brand-text-hover:var(--brand-active);
+  --brand-soft:#f1e07b; --brand-text:#5c5b1f; --brand-text-hover:var(--brand-active);
   --brand-highlight:#73702b;
 }
 html[data-color-theme="yuzu"][data-theme="dark"] {
   --palette-depth:#3e432c;
-  --bg:#121411; --surface:#1c1f1c; --surface-2:#232622;
-  --container-emphasized:#2a2d29; --border:#383d38;
+  --bg:#222514; --surface:#303620; --surface-2:#393b24;
+  --container-emphasized:#414226; --border:#565b34;
+  --surface-field:#282d1b; --surface-nav:#3b4027; --nav-ink:#f3edc4; --nav-hover:#4b5032;
   --brand:#ead56d; --brand-hover:#edda7f; --brand-active:#efe093;
-  --brand-soft:#333225; --brand-text:#ebd671; --brand-text-hover:var(--brand-active);
+  --brand-soft:#414123; --brand-text:#ebd671; --brand-text-hover:var(--brand-active);
   --brand-highlight:#ebd66d; --text-on-brand:#121411;
 }
 
@@ -51,18 +57,20 @@ html[data-color-theme="yuzu"][data-theme="dark"] {
   --swatch-1:#323b42; --swatch-2:#6c8285; --swatch-3:#b37f6a; --swatch-4:#e4c5aa;
 }
 html[data-color-theme="tetsusabi"][data-theme="light"] {
-  --bg:#f4e8dd; --surface:#fefcfb; --surface-2:#f7eee7;
-  --container-emphasized:#d3dada; --border:#d0d2d4;
+  --bg:#d6dcda; --surface:#f0dbc8; --surface-2:#dae0de;
+  --container-emphasized:#e5d6ca; --border:#b4aaa0;
+  --surface-field:#f5e4d5; --surface-nav:#323b42; --nav-ink:#f5e3d3; --nav-hover:#49565a;
   --brand:#82503e; --brand-hover:#6b4539; --brand-active:#633d2f;
-  --brand-soft:#d6dcdd; --brand-text:#784a39; --brand-text-hover:var(--brand-active);
+  --brand-soft:#ecdbd0; --brand-text:#784a39; --brand-text-hover:var(--brand-active);
   --brand-highlight:#805646;
 }
 html[data-color-theme="tetsusabi"][data-theme="dark"] {
   --palette-depth:#272e33;
-  --bg:#0e1112; --surface:#171b1d; --surface-2:#1d2124;
-  --container-emphasized:#24272b; --border:#31363b;
+  --bg:#1a292e; --surface:#293a3d; --surface-2:#393431;
+  --container-emphasized:#403934; --border:#535451;
+  --surface-field:#223136; --surface-nav:#323b42; --nav-ink:#f0decf; --nav-hover:#424c50;
   --brand:#dbac90; --brand-hover:#dfb69d; --brand-active:#e4c2ad;
-  --brand-soft:#312c2a; --brand-text:#dcae93; --brand-text-hover:var(--brand-active);
+  --brand-soft:#3d3430; --brand-text:#dcae93; --brand-text-hover:var(--brand-active);
   --brand-highlight:#d1a88f; --text-on-brand:#0e1112;
 }
 
@@ -70,18 +78,20 @@ html[data-color-theme="tetsusabi"][data-theme="dark"] {
   --swatch-1:#f5ebe2; --swatch-2:#ecc3c1; --swatch-3:#d796a5; --swatch-4:#b6a6bc;
 }
 html[data-color-theme="sakura"][data-theme="light"] {
-  --bg:#f7e7e6; --surface:#fefcfc; --surface-2:#faeeed;
-  --container-emphasized:#f3e0e4; --border:#dfd7dc;
+  --bg:#e7d8df; --surface:#f3dcd7; --surface-2:#ebdae3;
+  --container-emphasized:#e8d4d6; --border:#c0a6ad;
+  --surface-field:#f5ebe2; --surface-nav:#b6a6bc; --nav-ink:#342937; --nav-hover:#c5b6c8;
   --brand:#944963; --brand-hover:#82435a; --brand-active:#70374b;
-  --brand-soft:#f4e2e6; --brand-text:#88435b; --brand-text-hover:var(--brand-active);
+  --brand-soft:#f2d8d8; --brand-text:#88435b; --brand-text-hover:var(--brand-active);
   --brand-highlight:#9b516a;
 }
 html[data-color-theme="sakura"][data-theme="dark"] {
   --palette-depth:#5b4151;
-  --bg:#171418; --surface:#221f24; --surface-2:#2a262b;
-  --container-emphasized:#322d33; --border:#423c44;
+  --bg:#2e222b; --surface:#412d39; --surface-2:#3a3443;
+  --container-emphasized:#483745; --border:#614653;
+  --surface-field:#342932; --surface-nav:#3c2b38; --nav-ink:#f5ebe2; --nav-hover:#503848;
   --brand:#eab3c1; --brand-hover:#edbcc8; --brand-active:#efc7d1;
-  --brand-soft:#332d31; --brand-text:#ebb5c3; --brand-text-hover:var(--brand-active);
+  --brand-soft:#453242; --brand-text:#ebb5c3; --brand-text-hover:var(--brand-active);
   --brand-highlight:#e8b0be; --text-on-brand:#171418;
 }
 
@@ -89,18 +99,20 @@ html[data-color-theme="sakura"][data-theme="dark"] {
   --swatch-1:#285850; --swatch-2:#529a76; --swatch-3:#a6c99a; --swatch-4:#e4e2b7;
 }
 html[data-color-theme="aotake"][data-theme="light"] {
-  --bg:#f4f3e2; --surface:#fefefc; --surface-2:#f7f7ea;
-  --container-emphasized:#e4efe1; --border:#ced9d7;
+  --bg:#d0e1c9; --surface:#dcebd5; --surface-2:#e4e2b7;
+  --container-emphasized:#cbdec8; --border:#9db59c;
+  --surface-field:#ecf0d8; --surface-nav:#285850; --nav-ink:#ebf0d7; --nav-hover:#396959;
   --brand:#285e50; --brand-hover:#245448; --brand-active:#1e473d;
-  --brand-soft:#e6f0e3; --brand-text:#25564a; --brand-text-hover:var(--brand-active);
+  --brand-soft:#d1e4cd; --brand-text:#25564a; --brand-text-hover:var(--brand-active);
   --brand-highlight:#366a58;
 }
 html[data-color-theme="aotake"][data-theme="dark"] {
   --palette-depth:#1f453e;
-  --bg:#0c1514; --surface:#152020; --surface-2:#1b2727;
-  --container-emphasized:#222e2e; --border:#2e3d3e;
+  --bg:#102b25; --surface:#213b30; --surface-2:#2b3d31;
+  --container-emphasized:#304234; --border:#4a5c48;
+  --surface-field:#172e28; --surface-nav:#1b3933; --nav-ink:#e4e2b7; --nav-hover:#294c41;
   --brand:#a6c99a; --brand-hover:#b1cfa6; --brand-active:#bdd7b4;
-  --brand-soft:#29302c; --brand-text:#a9cb9d; --brand-text-hover:var(--brand-active);
+  --brand-soft:#304031; --brand-text:#a9cb9d; --brand-text-hover:var(--brand-active);
   --brand-highlight:#a6c99a; --text-on-brand:#0c1514;
 }
 
@@ -108,18 +120,20 @@ html[data-color-theme="aotake"][data-theme="dark"] {
   --swatch-1:#e3dcec; --swatch-2:#b3a4d7; --swatch-3:#8062aa; --swatch-4:#432e61;
 }
 html[data-color-theme="ayame"][data-theme="light"] {
-  --bg:#f4f1f7; --surface:#fefdfe; --surface-2:#f7f5fa;
-  --container-emphasized:#e8e4f3; --border:#d4cfdb;
+  --bg:#dfd5ec; --surface:#e3dcec; --surface-2:#e1dced;
+  --container-emphasized:#e0d4eb; --border:#b3a1c4;
+  --surface-field:#ece3f1; --surface-nav:#432e61; --nav-ink:#e9e2f2; --nav-hover:#57416f;
   --brand:#68488c; --brand-hover:#593d79; --brand-active:#4f376a;
-  --brand-soft:#eae6f4; --brand-text:#604281; --brand-text-hover:var(--brand-active);
+  --brand-soft:#e5daee; --brand-text:#604281; --brand-text-hover:var(--brand-active);
   --brand-highlight:#705294;
 }
 html[data-color-theme="ayame"][data-theme="dark"] {
   --palette-depth:#34244c;
-  --bg:#100f17; --surface:#1a1823; --surface-2:#201f2a;
-  --container-emphasized:#282532; --border:#353243;
+  --bg:#241b32; --surface:#362b45; --surface-2:#3a304a;
+  --container-emphasized:#43344e; --border:#53455f;
+  --surface-field:#2c233a; --surface-nav:#37264c; --nav-ink:#e3dcec; --nav-hover:#49365d;
   --brand:#c6afe5; --brand-hover:#cdb9e8; --brand-active:#d5c4ec;
-  --brand-soft:#2e2c37; --brand-text:#c8b1e6; --brand-text-hover:var(--brand-active);
+  --brand-soft:#40324c; --brand-text:#c8b1e6; --brand-text-hover:var(--brand-active);
   --brand-highlight:#c4aee4; --text-on-brand:#100f17;
 }
 
@@ -127,18 +141,20 @@ html[data-color-theme="ayame"][data-theme="dark"] {
   --swatch-1:#e3eee4; --swatch-2:#97d2ce; --swatch-3:#4f959e; --swatch-4:#284a5c;
 }
 html[data-color-theme="asagi"][data-theme="light"] {
-  --bg:#f4f8f4; --surface:#fefefe; --surface-2:#f7faf7;
-  --container-emphasized:#e0f2f0; --border:#ced5da;
+  --bg:#c8e1dd; --surface:#d6eae2; --surface-2:#c8e4e3;
+  --container-emphasized:#c3e0df; --border:#9fb7b3;
+  --surface-field:#e3eee4; --surface-nav:#284a5c; --nav-ink:#e3eee4; --nav-hover:#395d6a;
   --brand:#276874; --brand-hover:#235a66; --brand-active:#1e4f58;
-  --brand-soft:#e2f2f1; --brand-text:#24606b; --brand-text-hover:var(--brand-active);
+  --brand-soft:#c8e4e0; --brand-text:#24606b; --brand-text-hover:var(--brand-active);
   --brand-highlight:#33747e;
 }
 html[data-color-theme="asagi"][data-theme="dark"] {
   --palette-depth:#1f3a48;
-  --bg:#0c1316; --surface:#151d22; --surface-2:#1b2429;
-  --container-emphasized:#222b31; --border:#2e3a41;
+  --bg:#122a32; --surface:#213b42; --surface-2:#273f47;
+  --container-emphasized:#28434a; --border:#48616a;
+  --surface-field:#1a3139; --surface-nav:#1e3542; --nav-ink:#e3eee4; --nav-hover:#2d4954;
   --brand:#97d2ce; --brand-hover:#a3d7d4; --brand-active:#b2dedb;
-  --brand-soft:#273133; --brand-text:#9ad3cf; --brand-text-hover:var(--brand-active);
+  --brand-soft:#2b4043; --brand-text:#9ad3cf; --brand-text-hover:var(--brand-active);
   --brand-highlight:#97d2ce; --text-on-brand:#0c1316;
 }
 
@@ -146,21 +162,37 @@ html[data-color-theme="asagi"][data-theme="dark"] {
   --swatch-1:#c7bed0; --swatch-2:#f5ac83; --swatch-3:#785b7b; --swatch-4:#212742;
 }
 html[data-color-theme="yunagi"][data-theme="light"] {
-  --bg:#e9e5ec; --surface:#fcfcfd; --surface-2:#efecf2;
-  --container-emphasized:#fce6da; --border:#cccdd4;
+  --bg:#ded6e3; --surface:#f3d9ca; --surface-2:#e3dce7;
+  --container-emphasized:#ecd4c8; --border:#bda8b3;
+  --surface-field:#eee3e5; --surface-nav:#212742; --nav-ink:#f4d9c8; --nav-hover:#36394e;
   --brand:#735371; --brand-hover:#5e455f; --brand-active:#573f56;
-  --brand-soft:#fce8dc; --brand-text:#6a4c68; --brand-text-hover:var(--brand-active);
+  --brand-soft:#f6d9c9; --brand-text:#6a4c68; --brand-text-hover:var(--brand-active);
   --brand-highlight:#815d73;
 }
 html[data-color-theme="yunagi"][data-theme="dark"] {
   --palette-depth:#1a1e33;
-  --bg:#0b0e12; --surface:#14171d; --surface-2:#1a1d24;
-  --container-emphasized:#20232b; --border:#2c313b;
+  --bg:#211f35; --surface:#322d43; --surface-2:#3b3043;
+  --container-emphasized:#443542; --border:#5a4757;
+  --surface-field:#29273b; --surface-nav:#212742; --nav-ink:#efd5c5; --nav-hover:#343851;
   --brand:#f5ac83; --brand-hover:#f6b692; --brand-active:#f8c2a3;
-  --brand-soft:#352c28; --brand-text:#f5ae87; --brand-text-hover:var(--brand-active);
+  --brand-soft:#42313a; --brand-text:#f5ae87; --brand-text-hover:var(--brand-active);
   --brand-highlight:#f5ac83; --text-on-brand:#0b0e12;
 }
 
+/* The rail takes a deeper (or mineral, for Gofun/Sakura) source stop. Scope
+   the inverse ink to the rail alone; floating UI and its status/brand fills
+   keep their ordinary role pairings. Its active chip uses the companion
+   selection color, with a shape indicator as well as a change of ground. */
+html[data-color-theme]:not([data-color-theme="default"]) .side {
+  --surface:var(--surface-nav); --surface-2:var(--nav-hover);
+  --text:var(--nav-ink); --text-2:var(--nav-ink); --text-3:var(--nav-ink);
+  --brand-ring:var(--nav-ink); --border-strong:var(--nav-ink);
+  --border:color-mix(in srgb, var(--surface-nav) 62%, var(--nav-ink));
+}
+html[data-color-theme]:not([data-color-theme="default"]) .nav a[aria-current="page"],
+html[data-color-theme]:not([data-color-theme="default"]) .nav a.active {
+  box-shadow:inset 3px 0 0 var(--brand-text);
+}
 /* A bright dark-mode button is a small accent, not a half-screen light source.
    Give the desktop sign-in panel a darker wash from the same reference. */
 html[data-theme="dark"][data-color-theme]:not([data-color-theme="default"]) .login-aside {
