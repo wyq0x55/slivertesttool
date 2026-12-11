@@ -59,11 +59,9 @@
     return ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
   }
   function avatar(name, i, extra) {
-    const h1 = (i * 67) % 360, h2 = (i * 67 + 40) % 360;
-    const bg = `background:linear-gradient(135deg,hsl(${h1} 55% 62%),hsl(${h2} 55% 50%))`;
     return el("span", {
-      className: "avatar",
-      style: extra ? `${extra};${bg}` : bg,
+      className: "avatar lm-identity-avatar",
+      style: `--avatar-hue:${(i * 67) % 360}deg;${extra || ""}`,
       text: initials(name),
     });
   }

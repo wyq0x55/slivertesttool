@@ -70,7 +70,7 @@ html[data-color-theme="tetsusabi"], [data-color-theme-preview="tetsusabi"] {
 html[data-color-theme="tetsusabi"][data-theme="light"] {
   --bg:#cddee5; --surface:#dcebf1; --surface-2:#d3e3ea;
   --container-emphasized:#cedfe5; --border:#a3adb1;
-  --surface-field:#d7e6ec; --surface-nav:#455f67; --nav-ink:#e9f5f9; --nav-hover:#55696f;
+  --surface-field:#d7e6ec; --surface-nav:#425a63; --nav-ink:#e9f5fa; --nav-hover:#51646b;
   --brand:#853e1c; --brand-hover:#79330f; --brand-active:#642808;
   --brand-soft:#d0e3eb; --brand-text:#783718; --brand-text-hover:var(--brand-active);
   --brand-highlight:#9c593c;
@@ -229,7 +229,7 @@ html[data-color-theme]:not([data-color-theme="default"]) input::file-selector-bu
   border-radius:var(--radius-xs); font:inherit;
 }
 
-/* The rail takes a deeper (or mineral, for Gofun/Sakura) source stop. Scope
+/* The rail takes a supporting mineral or ink wash from the reference. Scope
    the inverse ink to the rail alone; floating UI and its status/brand fills
    keep their ordinary role pairings. Its active chip uses the companion
    selection color, with a shape indicator as well as a change of ground. */

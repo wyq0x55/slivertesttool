@@ -84,10 +84,9 @@
       return [el("span", { className: "avatar more", text: String(n) })];
     }
     const nodes = inits.map((m, i) => {
-      const hue1 = (i * 57) % 360, hue2 = (i * 57 + 40) % 360;
       return el("span", {
-        className: "avatar",
-        style: `background:linear-gradient(135deg,hsl(${hue1} 55% 62%),hsl(${hue2} 55% 50%))`,
+        className: "avatar lm-identity-avatar",
+        style: `--avatar-hue:${(i * 57) % 360}deg`,
         text: String(m == null ? "" : m),
       });
     });

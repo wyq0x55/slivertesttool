@@ -34,6 +34,15 @@ html.lm-appearance-changing *::after { transition: none !important; }
 .lm-appearance-choice:has(:checked) { background: var(--brand-soft); border-color: var(--brand-text); }
 .lm-appearance-choice:has(:focus-visible), .lm-appearance .iconbtn:focus-visible,
 #lm-appearance-trigger:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+/* The small palette control carries the companion pigment even on a phone
+   with its side rail closed. Keep fields, status indicators and CTAs separate. */
+html[data-color-theme]:not([data-color-theme="default"]) #lm-appearance-trigger {
+  color:var(--brand-ring); border-color:currentColor;
+  background:color-mix(in srgb, var(--brand-ring) 10%, var(--surface));
+}
+html[data-color-theme]:not([data-color-theme="default"]) #lm-appearance-trigger:hover {
+  background:color-mix(in srgb, var(--brand-ring) 18%, var(--surface));
+}
 .lm-appearance-choice input {
   width: 14px; height: 14px; margin: 0; accent-color: var(--brand-text); cursor: pointer;
 }

@@ -51,10 +51,9 @@
 
   // Deterministic gradient avatar (2-char label) — mirrors the design demo.
   function avatar(label, i) {
-    const h1 = (i * 67) % 360, h2 = (i * 67 + 40) % 360;
     return el("span", {
-      className: "avatar lm-user-avatar",
-      style: `background:linear-gradient(135deg,hsl(${h1} 55% 62%),hsl(${h2} 55% 50%))`,
+      className: "avatar lm-identity-avatar lm-user-avatar",
+      style: `--avatar-hue:${(i * 67) % 360}deg`,
       text: label,
     });
   }

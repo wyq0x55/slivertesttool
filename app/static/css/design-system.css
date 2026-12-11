@@ -38,6 +38,7 @@
   --ok:#18834b; --ok-soft:#e7f5ec; --warn:#aa701a; --warn-soft:#fbf1e0;
   --danger:#cf3e46; --danger-soft:#fdecec; --run:#3574ae; --run-soft:#e6f0fa;
   --text-on-brand:#fff; --text-on-solid:#fff;
+  --avatar-ink:var(--n-800); --avatar-light-1:82%; --avatar-light-2:72%;
   /* Text in a semantic colour (pill labels, verdict words, danger buttons).
      The base hues above are tuned for dots, borders and fills; as text on
      their own --*-soft tint they fall to ~3:1. These darker variants of the
@@ -140,6 +141,7 @@
   /* Lifted chart colours: same hues, raised lightness/saturation so large
      filled areas stay legible against the dark surface. Deliberately scoped to
      --chart-* so existing pills and dots keep their current appearance. */
+  --avatar-ink:var(--n-50); --avatar-light-1:32%; --avatar-light-2:23%;
   --chart-ok:#2fcc71; --chart-warn:#e8a33d; --chart-danger:#ff6369;
   --chart-info:#5aa9e6; --chart-brand:#7f8ae8; --chart-muted:#9096a1;
   --shadow-sm:0 1px 2px rgba(0,0,0,.4);
@@ -263,6 +265,12 @@ code{
 .avatar{
   width:30px; height:30px; border-radius:50%; flex:0 0 auto; display:grid; place-items:center;
   background:var(--brand-soft); color:var(--brand-text); font-weight:650; font-size:var(--font-xs);
+}
+/* Per-person hue can vary; both gradient ends stay in the same verified
+   lightness band. Sidebar monograms and overflow counts keep their own roles. */
+.avatar.lm-identity-avatar{
+  background:linear-gradient(135deg,hsl(var(--avatar-hue) 38% var(--avatar-light-1)),hsl(calc(var(--avatar-hue) + 40deg) 36% var(--avatar-light-2)));
+  color:var(--avatar-ink);
 }
 .side-user .who{ min-width:0; }
 .side-user .who b{ display:block; font-size:var(--font-sm); color:var(--text); font-weight:600;
@@ -442,7 +450,7 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
 /* card foot */
 .card-foot{ display:flex; align-items:center; justify-content:space-between; }
 .stack{ display:flex; }
-.stack .avatar{ width:26px; height:26px; font-size:var(--font-xs); color:var(--text-on-solid); border:2px solid var(--surface); margin-left:-8px; }
+.stack .avatar{ width:26px; height:26px; font-size:var(--font-xs); border:2px solid var(--surface); margin-left:-8px; }
 .stack .avatar:first-child{ margin-left:0; }
 .stack .more{ background:var(--container-emphasized); color:var(--text-2); }
 [data-theme="dark"] .stack .more{ background:var(--surface-2); }
@@ -808,7 +816,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
   transition:transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .mcard:hover{ transform:translateY(-2px); box-shadow:var(--shadow-md); border-color:var(--border-strong); }
 .mcard .top{ display:flex; align-items:center; gap:12px; }
-.mcard .top .avatar{ width:42px; height:42px; font-size:var(--font-lg); flex:0 0 42px; color:var(--text-on-solid); }
+.mcard .top .avatar{ width:42px; height:42px; font-size:var(--font-lg); flex:0 0 42px; }
 .mcard .who{ min-width:0; flex:1 1 auto; display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
 .mcard .who b{ display:block; font-size:var(--font-base); font-weight:600; color:var(--text);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -840,7 +848,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
   border-radius:var(--radius-pill); font-size:var(--font-sm); color:var(--text); cursor:pointer;
   transition:border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .cand:hover{ border-color:var(--brand); background:var(--brand-soft); }
-.cand .avatar{ width:22px; height:22px; font-size:var(--font-xs); flex:0 0 22px; color:var(--text-on-solid); }
+.cand .avatar{ width:22px; height:22px; font-size:var(--font-xs); flex:0 0 22px; }
 .cand svg{ color:var(--text-3); }
 
 /* ===== PART 9b · MODELS ================================================= */
