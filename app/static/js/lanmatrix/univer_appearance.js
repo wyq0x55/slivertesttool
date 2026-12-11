@@ -18,6 +18,13 @@
       const themed = !!palette && palette !== "default" && (!screen || screen.matches);
       if (mode !== dark && api.toggleDarkMode) {
         api.toggleDarkMode(mode);
+        // Univer 0.25 updates html synchronously but queues React's second
+        // .univer-dark on the workbench. If the vendor event arrives after
+        // the app's transition guard, input ink can animate independently
+        // from sheet paper. Reconcile both scopes in this same microtask,
+        // before the browser can paint; the facade still owns canvas mode.
+        root.classList?.toggle("univer-dark", mode);
+        view.host?.querySelector?.('[data-u-comp="workbench-layout"]')?.classList.toggle("univer-dark", mode);
         dark = mode;
       }
       // Header paint is a transparent wash over the actual colored sheet

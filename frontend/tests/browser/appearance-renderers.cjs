@@ -287,6 +287,37 @@ for(const native of [false,true]) {
     if(native) for(const mode of ["light","dark"]) {
       await selectAppearance(page,mode,"default"); byMode.set(mode,await nativeSurfacePixels(page));
     }
+    if(native) {
+      // Catch the native React class lag, not just the eventual settled state:
+      // the font-size input has independently transitioning ink and paper.
+      await selectAppearance(page,"dark","yunagi");
+      const frames=await page.evaluate(async()=>{
+        document.querySelector('input[name="lm-appearance-mode"][value="light"]').click();
+        document.querySelector('input[name="lm-appearance-color"][value="default"]').click();
+        await Promise.resolve(); // app's appearance MutationObserver
+        const work=fixtureGrid.host.querySelector('[data-u-comp="workbench-layout"]');
+        const roles=['[data-u-comp="headerbar"] input.univer-w-full','[data-u-comp="slide-tab-item"] span.univer-truncate'];
+        const canvas=document.createElement("canvas"), ctx=canvas.getContext("2d",{willReadFrequently:true});
+        const lum=()=>[...ctx.getImageData(0,0,1,1).data].slice(0,3)
+          .map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+        const out=[];
+        for(let n=0;n<8;n++){
+          if(n) await new Promise(requestAnimationFrame);
+          const dark=[document.documentElement,work].map(el=>el.classList.contains("univer-dark"));
+          for(const role of roles){
+            const el=work.querySelector(role), stack=[];
+            if(!el) throw Error("missing actual native control "+role);
+            for(let e=el;e;e=e.parentElement) stack.push(e);
+            ctx.fillStyle="#fff";ctx.fillRect(0,0,1,1);
+            for(const e of stack.reverse()){ctx.fillStyle=getComputedStyle(e).backgroundColor;ctx.fillRect(0,0,1,1);}
+            const bg=lum();ctx.fillStyle=getComputedStyle(el).color;ctx.fillRect(0,0,1,1);const fg=lum();
+            out.push({dark,role,n,ratio:(Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)});
+          }
+        }
+        return out;
+      });
+      for(const f of frames){assert.deepEqual(f.dark,[false,false],"native dark class outlived light-mode turn");assert.ok(f.ratio>=4.5,f.role+" frame "+f.n+": "+f.ratio);}
+    }
     for(const mode of ["light","dark"]) for(const palette of palettes) {
       const samples=await page.evaluate(async ([mode,palette,cursor,native])=>{
         document.querySelector('input[name="lm-appearance-mode"][value="'+mode+'"]').click();
