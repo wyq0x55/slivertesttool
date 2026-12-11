@@ -26,7 +26,7 @@ module.exports = async function inspect(surfaceRules = {}) {
   }
   const ua = color(getComputedStyle(document.documentElement).colorScheme === 'dark' ? '#121212' : '#fff');
   const failures = new Map(), skipped = new Set();
-  let text = 0, controls = 0, focus = 0, textMin = Infinity, normalMin = Infinity, largeMin = Infinity, markMin = Infinity;
+  let text = 0, controls = 0, focus = 0, iconMarks = 0, textMin = Infinity, normalMin = Infinity, largeMin = Infinity, markMin = Infinity;
   const label = e => (e.id ? '#'+e.id : e.localName+([...e.classList].slice(0,3).map(x=>'.'+x).join('')));
   function fail(key, name, value) {
     const id = key+' '+name;
@@ -57,7 +57,7 @@ module.exports = async function inspect(surfaceRules = {}) {
     const value=ratio(c[0],c[1]);
     if (kind==='text' || kind==='placeholder'){text++;textMin=Math.min(textMin,value);if(limit===3) largeMin=Math.min(largeMin,value);else normalMin=Math.min(normalMin,value);}
     else{controls++;markMin=Math.min(markMin,value);}
-    if(value<limit) fail(kind,label(el),{ratio:+value.toFixed(3),min:limit,fg:rgb(c[0]),bg:rgb(c[1]),sample:content.slice(0,42)});
+    if(value<limit) fail(kind,label(el),{ratio:value,min:limit,fg:rgb(c[0]),bg:rgb(c[1]),sample:content.slice(0,42)});
   }
   // Neutral, UI-owned surfaces only: do not treat authored workbook cells,
   // status badges, chart marks, or native picker internals as theme chrome.
@@ -87,6 +87,20 @@ module.exports = async function inspect(surfaceRules = {}) {
   const els = [...surface.querySelectorAll('*')].filter(el=>el instanceof HTMLElement && visible(el));
   for (const el of els) {
     const s=css(el), tag=el.localName;
+    // Icon-only buttons are identified by their drawing, not their ARIA label:
+    // a meaningfully colored stroke must contrast with the face it is drawn on.
+    if (el.matches('button.iconbtn') && !el.innerText.trim()) {
+      const path=el.querySelector(':scope > svg[stroke="currentColor"] :is(path,line,circle,polyline,rect)');
+      if (path && path.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && css(path).stroke!=='none') {
+        const ink=color(css(path).stroke); ink[3]*=Number(css(path).strokeOpacity);
+        const c=pixel(path,ink);
+        if(!c) skipped.add(label(el)+' icon');
+        else {
+          const value=ratio(...c); controls++; iconMarks++; markMin=Math.min(markMin,value);
+          if(value<3) fail('icon',label(el),{ratio:value,min:3,fg:rgb(c[0]),bg:rgb(c[1])});
+        }
+      }
+    }
     // HTML option nodes report bounds in open native pickers only; the select
     // itself supplies its selected text in the collapsed state.
     if (['svg','option','script','style','canvas','noscript'].includes(tag)) continue;
@@ -99,7 +113,7 @@ module.exports = async function inspect(surfaceRules = {}) {
       if(outside){
         const mark=over(color(s.accentColor),outside[1]), value=ratio(mark,outside[1]);
         controls++;markMin=Math.min(markMin,value);
-        if(value<3) fail('selection',label(el),{ratio:+value.toFixed(3),min:3,fg:rgb(mark),bg:rgb(outside[1])});
+        if(value<3) fail('selection',label(el),{ratio:value,min:3,fg:rgb(mark),bg:rgb(outside[1])});
       }
     }
 
@@ -117,13 +131,13 @@ module.exports = async function inspect(surfaceRules = {}) {
     // A control label can identify a button without requiring a contrasting
     // perimeter. Check text-entry controls that rely on a field outline.
     if (el.matches('textarea,select,input:not([type]),input:is([type=text],[type=search],[type=url],[type=number],[type=password],[type=email])')
-      && !el.closest('[class*="univer-"]')) {
+      && !el.closest('[data-u-comp="workbench-layout"],#univer-popup-portal')) {
       const field=pixel(el), outside=pixel(el.parentElement);
       if (field && outside && parseFloat(s.borderTopWidth)>0 && s.borderTopStyle!=='none') {
         const border=over(color(s.borderTopColor),field[1]);
         const value=Math.max(ratio(border,field[1]),ratio(border,outside[1]),ratio(field[1],outside[1]));
         controls++; markMin=Math.min(markMin,value);
-        if(value<3) fail('field',label(el),{ratio:+value.toFixed(3),min:3,fg:rgb(border),bg:rgb(outside[1]),sample:el.name});
+        if(value<3) fail('field',label(el),{ratio:value,min:3,fg:rgb(border),bg:rgb(outside[1]),sample:el.name});
       }
     }
   }
@@ -133,7 +147,7 @@ module.exports = async function inspect(surfaceRules = {}) {
   const zone=surface.localName==='dialog'?surface:(document.querySelector('main') || surface);
   for (const selector of ['button:not([tabindex="-1"]),a[href]', 'input:not([type=hidden]),select,textarea']) {
     const el=[...zone.querySelectorAll(selector)].find(e=>{
-      if (!visible(e) || e.closest('[class*="univer-"]') || e.disabled) return false;
+      if (!visible(e) || e.closest('[data-u-comp="workbench-layout"],#univer-popup-portal') || e.disabled) return false;
       const r=e.getBoundingClientRect();
       return r.width>=12 && r.height>=12 && r.left>=0 && r.right<=innerWidth+1 && !e.matches('[type=file],[type=checkbox],[type=radio]');
     });
@@ -156,7 +170,7 @@ module.exports = async function inspect(surfaceRules = {}) {
     if(s.borderColor!==oldBorder && parseFloat(s.borderWidth)>=1)
       vals.push(ratio(over(color(s.borderTopColor),own[1]),c[1]));
     const value=Math.max(0,...vals); focus++;markMin=Math.min(markMin,value);
-    if (value<3) fail('focus',label(el),{ratio:+value.toFixed(3),min:3,ring:s.outlineColor,shadow:s.boxShadow});
+    if (value<3) fail('focus',label(el),{ratio:value,min:3,ring:s.outlineColor,shadow:s.boxShadow});
     el.blur();
   }
 
@@ -164,5 +178,5 @@ module.exports = async function inspect(surfaceRules = {}) {
   if(doc.scrollWidth>innerWidth+1) fail('layout','document',{width:doc.scrollWidth,viewport:innerWidth});
   if(surface.localName==='dialog' && (rect.left<-.5 || rect.right>innerWidth+.5 || rect.top<-.5 || rect.bottom>innerHeight+.5))
     fail('layout',label(surface),{width:Math.round(rect.width),height:Math.round(rect.height),viewport:innerWidth});
-  return {surfaceRoot:label(surface),surfaces,surfacePaints,text,controls,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
+  return {surfaceRoot:label(surface),surfaces,surfacePaints,text,controls,iconMarks,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
 };

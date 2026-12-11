@@ -84,9 +84,23 @@ async function main(){
     assert.deepEqual([...new Set(pages.map(x=>x.template))].sort(),all.sort(),'Every full-page template needs a scenario');
     browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER || 'msedge'});
     const sanity=await browser.newPage();
-    await sanity.setContent('<body style="background:white;color:black"><p id=bad style="color:white">Invisible label</p><button disabled><span id=exempt style="color:white">Unavailable</span></button></body>');
+    await sanity.setContent(`<body class="univer-dark" style="background:white;color:black">
+      <p id=bad style="color:white">Invisible label</p><p id=near style="color:#81737a">Just below 4.5</p>
+      <p id=pass style="color:#71796f">Just above 4.5</p>
+      <button disabled><span id=exempt style="color:white">Unavailable</span></button>
+      <button class=iconbtn id=ghost aria-label="Notifications" style="color:#a39098;background:white">
+        <svg width=16 height=16 stroke="currentColor" fill="none"><path d="M2 2h12v12z"/></svg></button>
+      <button class=iconbtn id=solid aria-label="Notifications" style="color:#88998f;background:white">
+        <svg width=16 height=16 stroke="currentColor" fill="none"><path d="M2 2h12v12z"/></svg></button>
+      <input type=text id=outline aria-label="Search" style="background:white;border:2px solid white">
+      </body>`);
     const probe=await sanity.evaluate(inspect);
     assert.equal(probe.errors['text #bad'].ratio,1,'The gate must catch 1:1 rendered text');
+    assert.ok(probe.errors['text #near'].ratio>4.499 && probe.errors['text #near'].ratio<4.5,'Do not round a 4.4999 text failure up to a pass');
+    assert.ok(!probe.errors['text #pass'],'4.5000+ text passes');
+    assert.ok(probe.errors['icon #ghost'].ratio>2.999 && probe.errors['icon #ghost'].ratio<3,'A real icon below 3:1 fails even if the label exists');
+    assert.ok(!probe.errors['icon #solid'] && probe.iconMarks===2,'3.0000+ icon passes');
+    assert.equal(probe.errors['field #outline'].ratio,1,'Vendor dark class on body does not exempt the surrounding app');
     assert.ok(!probe.errors['text #exempt'],'Disabled descendants are not an AA claim');
     // Near-white is not sufficient, nor is tinting every theme the same color.
     await sanity.setContent('<body><div class="tile" style="background:#d0e1c9;padding:16px">Good first card</div><div id="card" class="tile" style="background:#fefcfc;padding:16px">White second card</div></body>');
@@ -145,6 +159,16 @@ async function main(){
           }else{ const control=page.locator(action).first(); if(action==='.lm-task-steps') await control.locator('xpath=ancestor::tr').hover(); await control.click({timeout:12000}); }
         }
         await page.locator(scene.ready).first().waitFor({state:'visible',timeout:14000});
+        if (scene.name==='silver-tasks' || scene.name==='silver_books-tasks') {
+          // SC 1.4.1 witness: status text must still communicate PASS vs FAIL
+          // when the colored dots have gone. Do not accept a title/ARIA only.
+          const labels = await page.locator('#lm-task-rows .lm-cell-status .pill').evaluateAll(badges =>
+            ['passed','failed'].map(state=>{
+              const badge=badges.find(el=>el.classList.contains('st-'+state));
+              return badge?.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && badge.innerText.trim();
+            }));
+          assert.ok(labels.every(s=>s && /\p{L}/u.test(s)) && labels[0]!==labels[1], 'PASS and FAIL need distinct visible labels, not only colored dots');
+        }
         if(scene.template==='dashboard') await page.waitForFunction(()=>/^\d+$/.test(document.querySelector('#lm-dash-kpi [data-v=total]')?.textContent.trim()),null,{timeout:12000});
         if(scene.name==='admin-ai') await page.locator('#lm-ai-config-fields:not(:disabled)').waitFor();
         await page.evaluate(()=>document.fonts.ready); await page.keyboard.press('Tab');
