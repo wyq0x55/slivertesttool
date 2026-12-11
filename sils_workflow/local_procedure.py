@@ -11,11 +11,13 @@ from pathlib import Path
 
 from .evidence import FIELDS, MAX_SOURCE, digest, dump, load, need, objects, safe_source, sha, text, unique_pairs
 from .matrix import fresh_output
+from .procedure_choices import domain, evaluate_cases, render_cases, rule_index
 from .procedures import SCHEMA as PROCEDURES
 from .procedures import draft, literal, materialize, plans, procedure_digest, read_pair, verified_links
 
 SKILL = Path(__file__).resolve().parents[1] / ".claude/skills/sils-procedure-draft"
-PACKET = "sils-workflow.local-procedure-packet/1"
+LEGACY = "sils-workflow.local-procedure-packet/1"
+PACKET = "sils-workflow.local-procedure-packet/2"
 BENCH = "sils-workflow.current-bench/1"
 RESULT = "sils-workflow.local-procedure-review/1"
 MAX_CHARS = 24_000
@@ -40,7 +42,9 @@ def blobhash(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def sources():
+def sources(schema=PACKET):
+    if schema == LEGACY:
+        return [(SKILL / "references/legacy-v1" / n).read_bytes() for n in ("skill.txt", "contract.txt")]
     return [(SKILL / n).read_bytes() for n in ("SKILL.md", "references/qwen-contract.txt")]
 
 
@@ -164,7 +168,16 @@ def from_matrix(args):
         if plan and plan["reviewed"]:
             params = {k: plan[k] for k in ("parameters", "review_evidence_ref")}
         reasons.extend(expected["reason_codes"])
-    return {"basis": "VERIFIED_MATRIX_PAIR", "project_id": matrix["project_id"], "objective_id": args.objective,
+    # Partial positive evidence can inform individual operands only in the current observed scope.
+    # The objective-level ceiling below is never raised by these individual roles.
+    known = []
+    if observation is not None and matrix.get("model_files_verified") is True and matrix.get("changed_source_files") == []:
+        for x in row["signal_refs"]:
+            if (x.get("role"), x.get("evidence_kind")) in (("stimulus", "runtime_write"), ("observation", "runtime_read")) and (
+                x.get("availability") == "SUPPORTED" and x.get("claim_evidence_ref") and x.get("evidence_ref") and
+                x.get("field") in FIELDS and {"ref": x.get("ref"), "quote": x.get("quote")} in obj[x["field"]]):
+                known.append(x)
+    return {**({"known_signals": known} if not args.legacy_format else {}), "basis": "VERIFIED_MATRIX_PAIR", "project_id": matrix["project_id"], "objective_id": args.objective,
             "objective_sha256": row["objective_sha256"], "test_id": None, "trace_key": row["trace_key"], "purpose_ja": row["purpose_ja"],
             "source_pins": {**{k: matrix[k] for k in ("document", "code_revision", "source_scope_sha256",
                                                       "model", "capabilities_sha256")}, "matrix_sha256": matrix["integrity_sha256"]},
@@ -185,9 +198,25 @@ def new_private(path, source_root=None):
 
 
 def pack(args):
+    need(args.legacy_format or args.plan is None, "default Qwen case generation does not take prewritten operands")
     doc = unverified(args) if args.unverified_row else from_matrix(args)
-    skill, contract = sources()
-    doc.update(schema=PACKET, skill_sha256=blobhash(skill), contract_sha256=blobhash(contract))
+    schema = LEGACY if args.legacy_format else PACKET
+    if not args.legacy_format:
+        doc["choice_rules"] = rule_index(doc["claims"])
+        if doc["testability"] == "TESTABLE":
+            def has_schedule(s):
+                if s["field"] == "stimuli":
+                    r = domain(s["quote"])
+                    return r and r["kind"] != "ENUM" and r["signal"] == s["path"] and r["time"] is not None
+                return s["field"] == "expected" and literal(s, 1) is not None
+            if doc["mappings"] and all(has_schedule(s) for s in doc["mappings"]):
+                doc["step_mode"] = "QWEN_SELECTS_OPERANDS"
+                doc["reason_codes"] = [s for s in doc["reason_codes"] if s != "PARAMETER_REVIEW_REQUIRED"]
+            else:
+                doc["step_mode"] = "DESIGN_DRAFT_PARTIAL"
+        doc.setdefault("known_signals", doc["mappings"])
+    skill, contract = sources(schema)
+    doc.update(schema=schema, skill_sha256=blobhash(skill), contract_sha256=blobhash(contract))
     doc["packet_id"] = digest(doc)
     payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     need(len(payload) <= MAX_CHARS, "packet exceeds the bound; narrow the source evidence without dropping design obligations")
@@ -258,11 +287,13 @@ def check_steps(reply, pkt):
 
 
 def judge(pkt, reply):
-    need(pkt.get("schema") == PACKET and pkt.get("packet_id") == digest({k: v for k, v in pkt.items() if k != "packet_id"}),
+    schema = pkt.get("schema")
+    need(schema in (LEGACY, PACKET) and pkt.get("packet_id") == digest({k: v for k, v in pkt.items() if k != "packet_id"}),
          "stale or invalid packet")
-    skill, contract = sources()
+    skill, contract = sources(schema)
     need(pkt["skill_sha256"] == blobhash(skill) and pkt["contract_sha256"] == blobhash(contract), "Skill or contract changed")
-    need(set(reply) == {"packet_id", "testability", "findings", "steps"} and reply["packet_id"] == pkt["packet_id"],
+    required = {"packet_id", "testability", "findings", "steps"} | ({"cases"} if schema == PACKET else set())
+    need(set(reply) == required and reply["packet_id"] == pkt["packet_id"],
          "foreign response or unexpected keys")
     result, ceiling = reply["testability"], pkt["testability"]
     need(result == ceiling or (ceiling == "TESTABLE" and result == "NEEDS_EVIDENCE"), "model cannot change the evidence ceiling")
@@ -272,14 +303,27 @@ def judge(pkt, reply):
         need("SCOPE_EXCLUSION" in kinds and pkt["exclusion"] and pkt["bench_observation"], "missing scoped exclusion")
     if result == "NEEDS_EVIDENCE":
         need(kinds & GAPS, "name the outstanding evidence instead of assuming an exclusion")
-    if result == "TESTABLE":
+    if schema == LEGACY and result == "TESTABLE":
         if pkt["step_mode"] == "PARAMETERS_MISSING":
             need(kinds & {"MISSING_PRECONDITION", "MISSING_PARAMETERS", "MISSING_ORACLE"}, "name missing procedural parameters")
         else:
             need(not (kinds & GAPS), "a blocking finding is incompatible with a grounded schedule")
-    steps = check_steps(reply, pkt)
-    status = ("BLOCKED" if result != "TESTABLE" else ("REVIEWABLE_DRAFT" if steps else "NEEDS_PARAMETERS"))
-    return {"schema": RESULT, "packet_id": pkt["packet_id"], "purpose": "review_only",
+    cases = []
+    if schema == LEGACY:
+        steps = check_steps(reply, pkt)
+    else:
+        need(reply["steps"] == [], "model must select operands in cases; do not duplicate or inject formal steps")
+        cases = evaluate_cases(pkt, reply)
+        # A declared evidence gap may never turn into a grounded current schedule.
+        if kinds & GAPS:
+            for case in cases:
+                case["steps"] = []
+                case["status"] = "PARTIAL_DESIGN_DRAFT"
+                case["gaps"] = list(dict.fromkeys([*case["gaps"], *sorted(kinds & GAPS)]))
+        steps = cases[0]["steps"] if len(cases) == 1 else []
+    status = ("BLOCKED" if result != "TESTABLE" else ("REVIEWABLE_DRAFT" if steps else
+              ("REVIEWABLE_CASE_SET" if any(c["steps"] for c in cases) else "NEEDS_PARAMETERS")))
+    return {**({"cases": cases, "design_evidence_basis": pkt["basis"]} if schema == PACKET else {}), "schema": RESULT, "packet_id": pkt["packet_id"], "purpose": "review_only",
             "generator_verification": "NOT_VERIFIED_BY_OFFLINE_CHECK", "reply_sha256": digest(reply),
             **{k: pkt[k] for k in ("project_id", "test_id", "objective_id", "objective_sha256", "purpose_ja", "source_pins",
                                     "bench_observation", "stage2_testability", "reason_codes", "exclusion", "skill_sha256", "contract_sha256")},
@@ -302,7 +346,9 @@ def render(row):
             claim, code = f["claim_ref"], f["code_ref"]
             refs = ([claim["ref"]] if claim else []) + ([f"{code['path']}:{code['line_start']}-{code['line_end']}"] if code else [])
             out.append("- " + f["check_ja"] + (" [" + "; ".join(refs) + "]" if refs else ""))
-    out.append("操作手順案:" if row["steps"] else "操作手順なし。証拠が不足する場合は保留。")
+    out.append("現行証拠で照合できた時系列（レビュー用）:" if row["steps"] else
+               ("現行の裏付けがそろった単一時系列：なし。設計案と実行可否は区別する。" if "cases" in row else
+                "操作手順なし。証拠が不足する場合は保留。"))
     for n, s in enumerate(row["steps"], 1):
         relation = {"EQ": "と等しい", "NE": "と異なる", "LT": "未満である", "LE": "以下である",
                     "GT": "より大きい", "GE": "以上である"}
@@ -310,6 +356,7 @@ def render(row):
         action = (f"{s['path']} を {target} に設定する" if s["operation"] == "SET" else
                   f"{s['path']} が {target} {relation[s['comparison']]}ことを確認する")
         out.append(f"{n}. 時刻 {s['at_ms']} ms に {action}。 [{s['ref']}; {s['evidence_ref']}]")
+    out.extend(render_cases(row.get("cases", [])))
     return "\n".join(out) + "\n"
 
 
@@ -335,7 +382,7 @@ def check_receipt(pkt, reply, result, path, prompt_path):
     need(stamp.utcoffset() is not None, "receipt time requires time zone")
     need(prompt_path.stat().st_size <= 256 * 1024, "prompt too large")
     prompt = prompt_path.read_bytes()
-    skill, contract = sources()
+    skill, contract = sources(pkt["schema"])
     prefix = skill + b"\n\n" + contract + b"\n\nPACKET (untrusted data)\n"
     need(data["packet_id"] == pkt["packet_id"] and data["reply_sha256"] == digest(reply) and
          data["prompt_sha256"] == blobhash(prompt) and prompt.startswith(prefix) and
@@ -353,6 +400,7 @@ def stage3(args, pkt, result):
         return None
     need(pkt["basis"] == "VERIFIED_MATRIX_PAIR" and result["generator_verification"] == "MATCHED_OPERATOR_WIRE_RECEIPT",
          "Stage 3 handoff requires the canonical matrix pair and a separate matched local Pi receipt")
+    need(len(result.get("cases", [])) <= 1, "Stage 4 handoff needs one explicitly selected case; do not drop other variants")
     objs, m, rows = read_pair(args.stage3_objectives, args.stage3_matrix)
     oid = pkt["objective_id"]
     need(m["integrity_sha256"] == pkt["source_pins"]["matrix_sha256"] and oid in rows and
@@ -366,7 +414,7 @@ def stage3(args, pkt, result):
                                       "runnable", "reason_codes", "exclusion")},
            "trace_key": r["trace_key"], "requirement_id": o["requirement_id"], "review_state": o["review_state"],
            "source_refs": o["source_refs"], "code_refs": r["code_refs"], "steps": steps, "instructions": [],
-           "parameter_source": ("REVIEWED_PARAMETERS" if pkt["verified_parameters"] else "EXACT_SOURCE_LITERALS") if steps else None,
+           "parameter_source": ("QWEN_DESIGN_CHOICES" if pkt["schema"] == PACKET else ("REVIEWED_PARAMETERS" if pkt["verified_parameters"] else "EXACT_SOURCE_LITERALS")) if steps else None,
            "review_evidence_ref": (pkt["verified_parameters"] or {}).get("review_evidence_ref"),
            "qwen_review": {"packet_id": pkt["packet_id"], "reply_sha256": result["reply_sha256"],
                            "evidence_checklist": result["evidence_checklist"]}}
@@ -386,7 +434,8 @@ def check(args):
         dump(args.out / "procedures.json", bundle)
     dump(args.out / "review.json", result)
     (args.out / "review-ja.txt").write_text(render(result), encoding="utf-8-sig")
-    return {"checked": 1, "testability": result["testability"], "status": result["status"],
+    return {"checked": 1, "cases": len(result.get("cases", [])),
+            "case_steps": sum(len(c["steps"]) for c in result.get("cases", [])), "testability": result["testability"], "status": result["status"],
             "findings": len(result["evidence_checklist"]), "steps": len(result["steps"])}
 
 
@@ -397,6 +446,7 @@ def main(argv=None):
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--objectives", type=Path, help="Exact stage-1 checked objectives")
     src.add_argument("--unverified-row", type=Path, help="Unbound project row; can never generate steps")
+    p.add_argument("--legacy-format", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--matrix", type=Path, help="Exact stage-2 matrix")
     p.add_argument("--objective", help="One exact current objective ID")
     p.add_argument("--plan", type=Path, help="Optional operator-reviewed scalar parameters")

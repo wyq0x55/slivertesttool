@@ -6,7 +6,7 @@ import pytest
 
 from test_sils_workflow_procedures import cli, read, save, stage2
 from sils_workflow.evidence import digest
-from sils_workflow.local_procedure import BENCH, blobhash, judge, render, sources
+from sils_workflow.local_procedure import BENCH, LEGACY, blobhash, judge, render, sources
 
 
 def bench_file(tmp, matrix):
@@ -19,7 +19,7 @@ def bench_file(tmp, matrix):
 
 
 def packet(tmp, pair, name="packet", *, bench=True, source=True, objective="a", more=()):
-    cmd = ["pack", "--objectives", pair[0], "--matrix", pair[1], "--objective", objective, "--out", tmp / name]
+    cmd = ["pack", "--legacy-format", "--objectives", pair[0], "--matrix", pair[1], "--objective", objective, "--out", tmp / name]
     if bench:
         cmd += ["--current-bench", bench_file(tmp, read(pair[1]))]
     if source:
@@ -47,7 +47,7 @@ def test_positive_grounded_model_reply(tmp_path, stage2):
     assert pkt["step_mode"] == "CITED_SCHEDULE" and pkt["verified_parameters"] is None
     assert pkt["code"][0]["basis"] == "confirmed"
     assert "Out = In" in pkt["code"][0]["excerpt"]  # fictional source sent ONLY in local prompt
-    skill, contract = sources()
+    skill, contract = sources(LEGACY)
     assert (tmp_path / "packet" / "prompt.txt").read_bytes().startswith(skill + b"\n\n" + contract)
     answer = good_reply(pkt)
     save(tmp_path / "reply.json", answer)
@@ -92,7 +92,7 @@ def test_row_without_bound_model_uses_current_local_candidate_but_never_steps(tm
                   "code_refs": [{"path": "demo.c", "line_start": 1, "line_end": 2, "sha256": blobhash(data)}]}
     u = tmp_path/"u.json"
     save(u, unverified)
-    args = ["pack", "--unverified-row", u, "--code-root", src]
+    args = ["pack", "--legacy-format", "--unverified-row", u, "--code-root", src]
     cmd = cli("local_procedure", *args, "--out", tmp_path/"packet")
     assert b"marker" not in cmd.stdout + cmd.stderr
     p = read(tmp_path/"packet/packet.json")
@@ -194,7 +194,7 @@ def test_private_pack_bounds_and_no_overwrite(tmp_path):
     src.mkdir()
     data = {"project_id": "sample", "objective_id": "a", "purpose_ja": "確認。", "claims": [], "code_refs": []}
     save(u, data)
-    args = ["pack", "--unverified-row", u, "--code-root", src]
+    args = ["pack", "--legacy-format", "--unverified-row", u, "--code-root", src]
     cli("local_procedure", *args, "--out", src/"never", ok=False)
     pkt = tmp_path/"fresh"
     cli("local_procedure", *args, "--out", pkt)
