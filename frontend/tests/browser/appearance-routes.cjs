@@ -6,6 +6,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {chromium} = require('playwright');
 const inspect = require('./appearance-route-inspect.cjs');
+const {rules,checkSurface,checkPaletteGroup} = require('./appearance-surface-gate.cjs');
 const root = path.resolve(__dirname, '../../..');
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 
@@ -87,6 +88,14 @@ async function main(){
     const probe=await sanity.evaluate(inspect);
     assert.equal(probe.errors['text #bad'].ratio,1,'The gate must catch 1:1 rendered text');
     assert.ok(!probe.errors['text #exempt'],'Disabled descendants are not an AA claim');
+    // Near-white is not sufficient, nor is tinting every theme the same color.
+    await sanity.setContent('<body><div id="card" style="background:#fefcfc;padding:16px">Card</div></body>');
+    const sample=await sanity.evaluate(inspect,{card:'#card'});
+    const single={scene:'panel-fixture',width:1280,mode:'light',palette:'sakura',surfaces:sample.surfaces};
+    const negative={}; checkSurface(single,negative);
+    assert.ok(negative['surface paper card'],'A hardcoded nearly-white background must fail');
+    const identical=['gofun','yuzu','tetsusabi','sakura','aotake','ayame','asagi','yunagi'].map(palette=>({...single,palette}));
+    assert.ok(checkPaletteGroup(identical)['surface palette diversity card'],'One shared tint across palettes must fail');
     await sanity.close();
     const ctx=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
     const guest=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'reduce'});
@@ -137,6 +146,7 @@ async function main(){
         }
         await page.locator(scene.ready).first().waitFor({state:'visible',timeout:14000});
         if(scene.template==='dashboard') await page.waitForFunction(()=>/^\d+$/.test(document.querySelector('#lm-dash-kpi [data-v=total]')?.textContent.trim()),null,{timeout:12000});
+        if(scene.name==='admin-ai') await page.locator('#lm-ai-config-fields:not(:disabled)').waitFor();
         await page.evaluate(()=>document.fonts.ready); await page.keyboard.press('Tab');
         for(const width of widths){
           await page.setViewportSize({width,height:800});
@@ -145,6 +155,7 @@ async function main(){
             return hosts.length>0 && hosts.every(el=>!el.clientWidth || Math.abs(window.echarts.getInstanceByDom(el).getWidth()-el.clientWidth)<=1);
           },null,{timeout:10000});
           for(const mode of modes){
+            const modeRecords=[];
             for(const palette of paletteFilter){
               await controller.evaluate(([mode,palette])=>{
                 const input=(name,val)=>document.querySelector('input[name="lm-appearance-'+name+'"][value="'+val+'"]');
@@ -153,18 +164,20 @@ async function main(){
               },[mode,palette]);
               await page.waitForFunction(([mode,color])=>document.documentElement.dataset.theme===mode &&
                 document.documentElement.dataset.colorTheme===color && !document.documentElement.classList.contains('lm-appearance-changing'),[mode,palette]);
-              const audit=await page.evaluate(inspect), keys=Object.keys(audit.errors);
+              const audit=await page.evaluate(inspect,rules);
               assert.ok(audit.text>0,'empty text sample: '+scene.name);
               const record={scene:scene.name,width,mode,palette,...audit};
-              result.push(record);
-              if(keys.length) failures.push(record);
-              if(process.env.APPEARANCE_ARTIFACTS && palette==='default' && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
+              checkSurface(record,record.errors); modeRecords.push(record); result.push(record);
+              if(Object.keys(record.errors).length) failures.push(record);
+              if(process.env.APPEARANCE_ARTIFACTS && (process.env.APPEARANCE_CAPTURE_COLORS || 'default').split(',').includes(palette) && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
                 fs.mkdirSync(process.env.APPEARANCE_ARTIFACTS,{recursive:true});
                 // An animation's first transparent frame is not useful visual evidence.
                 if(scene.template==='dashboard') await page.waitForFunction(()=>Array.from(document.querySelectorAll('[_echarts_instance_]')).every(el=>window.echarts.getInstanceByDom(el).getZr().animation.isFinished()),null,{timeout:10000});
-                await page.screenshot({path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'.png')});
+                await page.screenshot({path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'-'+palette+'.png')});
               }
             }
+            const diversity=checkPaletteGroup(modeRecords);
+            if(Object.keys(diversity).length) failures.push({scene:scene.name,width,mode,errors:diversity});
           }
         }
       }catch(e){failures.push({scene:scene.name,setup:e.message});}

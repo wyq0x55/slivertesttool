@@ -1,7 +1,7 @@
 /* Runs inside the actual browser document, not a CSS-variable simulator.
  * Gradients/images, native control internals and author-controlled canvas content
  * are deliberately not treated as solid backgrounds. See the verification notes. */
-module.exports = async function inspect() {
+module.exports = async function inspect(surfaceRules = {}) {
   const surface = document.querySelector('dialog[open]') || document.body;
   const css = e => getComputedStyle(e);
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
@@ -58,6 +58,27 @@ module.exports = async function inspect() {
     if (kind==='text' || kind==='placeholder'){text++;textMin=Math.min(textMin,value);if(limit===3) largeMin=Math.min(largeMin,value);else normalMin=Math.min(normalMin,value);}
     else{controls++;markMin=Math.min(markMin,value);}
     if(value<limit) fail(kind,label(el),{ratio:+value.toFixed(3),min:limit,fg:rgb(c[0]),bg:rgb(c[1]),sample:content.slice(0,42)});
+  }
+  // Neutral, UI-owned surfaces only: do not treat authored workbook cells,
+  // status badges, chart marks, or native picker internals as theme chrome.
+  const surfaces = {};
+  for (const [role, selectors] of Object.entries(surfaceRules)) {
+    // In a dialog do not measure the dimmed page behind its top-layer backdrop.
+    for (const selector of selectors.split(', ')) {
+      const candidates = [ ...(surface.matches(selector)?[surface]:[]), ...surface.querySelectorAll(selector) ];
+      const el=candidates.find(e=>{
+        const r=e.getBoundingClientRect();
+        return e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) &&
+          r.width>=8 && r.height>=8 && r.right>1 && r.left<innerWidth-1 &&
+          !e.closest('[hidden],[aria-hidden="true"],.lm-sr-only,.sr-only') &&
+          !(role==='field' && e.closest('#lm-grid-host,#lm-steps-body'));
+      });
+      if (!el) continue;
+      const c=pixel(el);
+      if (!c) continue; // An opaque gradient/image is not a computed solid paint.
+      surfaces[role]={rgb:rgb(c[1]),element:label(el)};
+      break;
+    }
   }
   const els = [...surface.querySelectorAll('*')].filter(el=>el instanceof HTMLElement && visible(el));
   for (const el of els) {
@@ -139,5 +160,5 @@ module.exports = async function inspect() {
   if(doc.scrollWidth>innerWidth+1) fail('layout','document',{width:doc.scrollWidth,viewport:innerWidth});
   if(surface.localName==='dialog' && (rect.left<-.5 || rect.right>innerWidth+.5 || rect.top<-.5 || rect.bottom>innerHeight+.5))
     fail('layout',label(surface),{width:Math.round(rect.width),height:Math.round(rect.height),viewport:innerWidth});
-  return {text,controls,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
+  return {surfaceRoot:label(surface),surfaces,text,controls,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
 };
