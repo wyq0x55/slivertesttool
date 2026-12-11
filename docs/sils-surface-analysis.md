@@ -1,0 +1,33 @@
+# SILS: derive intent with an empty SBS, then prove each model boundary
+
+A design objective can be well understood before any Silver input can be written. These commands run locally and never change a platform row, apply SBS, bind a model or start Silver. Do not substitute their files for a requested native procedure. Write native steps only through the [separate, authorized CLI handoff](sils-native-procedures.md).
+
+## Generate one semantic case and its binding requirements
+
+Start with the checked, per-objective Japanese design packet produced by [local_procedure pack](sils-workflow-procedures.md). Use only the authorized private working directory on the engineering computer, outside Git. Use the referenced source files there; never send source, reference project rows or model responses to an external model.
+
+```powershell
+python -m sils_workflow.native_surface pack --design "$Job/design/packet.json" --out "$Job/surface"
+# Send the exact surface/prompt.txt to the designated, company-local Pi + Qwen high route only.
+# Capture its final response and independent operator wire receipt; the helper never calls a model.
+python -m sils_workflow.native_surface check --packet "$Job/surface/packet.json" --prompt "$Job/surface/prompt.txt" --reply "$Job/response.json" --receipt "$Job/wire.json" --out "$Job/surface-checked"
+```
+
+- **semantic.json** records the external stimulus(es), cited design or source point, chosen input values, rising/falling state when documented, selected independent design criterion including all its guards, and timing and reference event. Its structured predicate is optional: a requirement not covered by the bounded grammar stays a complete Japanese clause, not a fabricated numeric check. A source-only design with no oracle stays partial. The requirement, not an implementation result, establishes expected behavior. A source candidate is not proof that a variable is an external input.
+- **binding-needs.json** has a separate injection or observation requirement for every operation. It distinguishes unresolved scope, internal proxy, known C symbol only, engineering export, proposed SBS text and currently demonstrated input-write/output-read. A symbol appearing in the same C window as a CAN service is not necessarily where that bus message enters. Writing decoded data bypasses a test of bus decoding. One model read does not demonstrate a write.
+- **No values from the reference project are needed.** A caller does not supply individual operands. The local model selects them from what the requirement supports. The bounded checker recognizes some Japanese scalar ranges, explicit values, enums and affirmative compound operations, including dimensionless integer choices and explicitly ordered digital edges. It does not turn negative, alternative or conditional wording into unconditional assignments. One guard mentioning two already-described actions is not a third and fourth action. Missing numeric evidence does not erase the scenario.
+- **Do not confuse clocks.** A deadline (“within”), exact sample, sustained hold and consecutive frames are not interchangeable. Keep frame count as frames unless a matched schedule proves conversion. The two artifacts contain no assertion that Silver was run or that a test passed.
+
+## Optional independent engineering evidence
+
+Use `--interface-root ROOT --interface-manifest FILE` for read-only, hash/range-pinned engineering material. The manifest has the same **sils-workflow.native-interface-evidence/1** shape as [native capture](sils-native-procedures.md). With a matching preliminary `--native-packet FILE`, use its numeric target project ID in the manifest; otherwise use the design packet project identity. Matching source snippets already present in the verified design do not need to be supplied again. A static target export alone is not a runtime probe.
+
+The initial checked exporter adapter understands a CSV header with **direction,module,scope,source_symbol,native_path,type** and optional address. It can also carry independently established **boundary_kind** (CAN, HARDWARE, SOFTWARE), **boundary_level** (EXTERNAL, INTERNAL, APPLICATION), and **design_name** to distinguish same-clause endpoints. Use an actual target engineering export or approved collector with traceable artifacts, **not** a table reconstructed from a human project or filled with model guesses. Without such an export the logical case and the list of needed bindings still work.
+
+`--sbs-shape EXAMPLE.sbs` is structure-only. The helper discards the project's values and identifiers, including quoted strings. It accepts only unambiguous, complete, top-level, named-field `modify` forms for its initial renderer. Exact proposal text requires a recognized shape, separately verified target source anchor, matching target field values, role and semantic point. Unsupported positional, multiline, nested or version-specific syntax produces a binding requirement without concrete directive text. No vendor-wide grammar support is claimed. A rendered proposal is neither applied nor compile-verified. Confirm the actual Silver version/dialect and approved target build before any separate SBS change; verify exported ports and opposite-role/unchanged-model controls after a separately approved rebuild.
+
+## Carry the result to native steps
+
+For this two-pass workflow pass **both** `--surface-handoff "$Job/surface-checked" --surface-prompt "$Job/surface/prompt.txt"` to `native_procedure pack`. The checked artifacts, target row, upstream objective and byte-exact observed local-model prompt are verified together. Native validation expands called library bodies and initialization, resolves formal arguments and actual constants, and checks the effective actions against each linked stimulus, transition, observable, scalar/state oracle and supported time relation. Missing boundaries, unrepresented actions, unsupported timing, lost edges or additional unplanned operations do not produce a native write payload. Exact sampling, complex multi-phase/event scheduling, categorical encoding that has no documented constant, and frame counts may require a further adapter; retain the original evidence rather than fitting a different test. Existing native-only invocations remain for independently verified legacy workflows, not as a bypass for a blocked semantic case.
+
+Keep the statuses separate: **derived from design**, **source or SBS proposal**, **runtime role proved**, **native write read back**, **executed**, **passed**. Replace only the indicated row's `steps` after the requested native persistence is authorized; do not change IDs, reference projects, other columns, model bindings or SBS as part of semantic generation.

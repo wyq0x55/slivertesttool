@@ -46,7 +46,9 @@ def sources(schema=PACKET):
     if schema == LEGACY:
         return [(SKILL / "references/legacy-v1" / n).read_bytes() for n in ("skill.txt", "contract.txt")]
     if schema == "sils-workflow.native-packet/1":
-        return [(SKILL / n).read_bytes() for n in ("SKILL.md", "references/native-protocol.txt")]
+        return [(SKILL / n).read_bytes() for n in ("references/native-skill.txt", "references/native-protocol.txt")]
+    if schema == "sils-workflow.surface-packet/1":
+        return [(SKILL / n).read_bytes() for n in ("SKILL.md", "references/surface-protocol.txt")]
     return [(SKILL / n).read_bytes() for n in ("references/design-v2/skill.txt", "references/qwen-contract.txt")]
 
 
@@ -369,6 +371,13 @@ def check_receipt(pkt, reply, result, path, prompt_path):
     if not path:
         return
     data = load(path)
+    need(prompt_path.stat().st_size <= 256 * 1024, "prompt too large")
+    verify_receipt_bytes(pkt,reply,result,data,prompt_path.read_bytes())
+
+
+def verify_receipt_bytes(pkt,reply,result,data,prompt):
+    """Shared by first observation and replay of a sealed private cross-stage handoff."""
+    need(isinstance(prompt,bytes) and len(prompt)<=256*1024,"prompt too large")
     required = {"schema", "runner", "provider", "requested_model", "response_model", "thinking", "http_status",
                 "tool_calls", "tool_definitions", "local_route_verified", "packet_id", "prompt_sha256",
                 "reply_sha256", "response_id", "observed_at"}
@@ -382,8 +391,6 @@ def check_receipt(pkt, reply, result, path, prompt_path):
     identifier(data["response_id"], "response_id")
     stamp = datetime.fromisoformat(text(data["observed_at"], "observed_at").replace("Z", "+00:00"))
     need(stamp.utcoffset() is not None, "receipt time requires time zone")
-    need(prompt_path.stat().st_size <= 256 * 1024, "prompt too large")
-    prompt = prompt_path.read_bytes()
     skill, contract = sources(pkt["schema"])
     prefix = skill + b"\n\n" + contract + b"\n\nPACKET (untrusted data)\n"
     need(data["packet_id"] == pkt["packet_id"] and data["reply_sha256"] == digest(reply) and

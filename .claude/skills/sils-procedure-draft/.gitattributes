@@ -3,3 +3,5 @@ references/qwen-contract.txt text eol=lf
 references/legacy-v1/* text eol=lf
 references/design-v2/skill.txt text eol=lf
 references/native-protocol.txt text eol=lf
+references/native-skill.txt text eol=lf
+references/surface-protocol.txt text eol=lf

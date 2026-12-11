@@ -164,6 +164,14 @@ def test_native_export_rejects_wrong_oracle_scope_conflicts_and_time_reinterpret
     once["packet_id"]=digest({k:v for k,v in once.items() if k!="packet_id"})
     with pytest.raises(ValueError,match="absolute"):
         validate(once,dict(r,packet_id=once["packet_id"]),s)
+    deadline=copy.deepcopy(p);deadline["claims"][1]["quote"]="入力後 10 ms 以内に toy.Out が 2 V 以上であること。"
+    deadline["packet_id"]=digest({k:v for k,v in deadline.items() if k!="packet_id"})
+    response=copy.deepcopy(r);response["packet_id"]=deadline["packet_id"]
+    response["steps_doc"]["steps"][1]["timing"]="10 ms 維持"
+    with pytest.raises(ValueError,match="deadline"):
+        validate(deadline,response,s)
+    response["steps_doc"]["steps"][1]["timing"]="10 ms 以内"
+    assert validate(deadline,response,s)[0]["status"]=="READY_FOR_AUTHORIZED_CLI_WRITE"
     existing=copy.deepcopy(s);existing["target"]["items"][0]["steps"]=json.dumps(doc(["keep.In"],[],[step(1,inputs=["1"])]))
     existing=seal({k:v for k,v in existing.items() if k!="sha256"});save(a.capture,existing)
     a.out=tmp_path/"protected";packet(a)
@@ -205,6 +213,18 @@ def test_declared_interfaces_and_nested_function_inputs_cannot_contradict_design
     nested["input_signals"][0]=["toy.Out","toy.Out"]
     bad["resources"]["io"]=bad["resources"]["io"][1:]
     with pytest.raises(ValueError,match="declared output"):
+        validate(p,bad,s)
+    bad=copy.deepcopy(r)
+    bad["resources"]["lib"][0]["values"]["isinit"]=True
+    nested=bad["resources"]["lib"][1]["values"]["lib_stb"]
+    nested["steps"][0]["inputs"]=["999"]
+    bad["resources"]["const"]=bad["resources"]["const"][:1]
+    with pytest.raises(ValueError,match="cited design domain"):
+        validate(p,bad,s)
+    bad=copy.deepcopy(r);bad["resources"]["lib"][0]["values"]["isinit"]=True
+    assert validate(p,bad,s)[0]["status"]=="BLOCKED_DEPENDENCIES"
+    bad["steps_doc"]["steps"].reverse();bad["basis"].reverse()
+    with pytest.raises(ValueError,match="late initialization"):
         validate(p,bad,s)
 
 

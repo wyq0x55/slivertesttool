@@ -1,5 +1,7 @@
 # SILS Stage 3: draft Japanese procedures
 
+For new platform handoffs use [semantic analysis and required SBS bindings](sils-surface-analysis.md), then [native steps via silver-cli](sils-native-procedures.md). This page covers the compatible review-only design format; its files are not a native write.
+
 ## Generate one procedure with Pi + local Qwen
 
 The `build` command below is deterministic: it **does not call a language model**. For a Qwen-authored draft use `local_procedure pack`, your authorized local Pi runner, then `local_procedure check`. Work from the source checkout. Use new private directories outside Git and the source tree. No application token is needed by these tools. No matrix, ID, editor, or platform record is changed.

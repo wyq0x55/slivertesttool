@@ -289,6 +289,125 @@ def bind_design(args,design,snap,test_id):
             "matrix_sha256":m["integrity_sha256"],"field_handoff_sha256":digest(h)}
 
 
+def load_surface(args, design, snap):
+    """Attach the two outputs of one checked local inference; a proposal is not a live resource."""
+    folder=getattr(args,"surface_handoff",None)
+    if not folder:
+        need(not getattr(args,"surface_prompt",None),"surface prompt supplied without a surface handoff")
+        return None
+    from .native_surface import SEMANTIC,BINDINGS,validate as replay_surface
+    from .local_procedure import verify_receipt_bytes
+    a=sealed(load(folder/"semantic.json"),SEMANTIC)
+    b=sealed(load(folder/"binding-needs.json"),BINDINGS)
+    t=snap["target"]; target,=t["items"]; test=target.get("test_id") or target.get("case_id")
+    receipt=a.get("generation_receipt") or {}
+    need(a.get("generator_verification")==b.get("generator_verification")=="MATCHED_OPERATOR_WIRE_RECEIPT" and
+         a.get("generation_receipt")==b.get("generation_receipt") and receipt.get("packet_id")==a["packet_id"]==b["packet_id"] and
+         receipt.get("runner")=="pi" and receipt.get("provider")=="local-qwen" and receipt.get("thinking")=="high" and
+         receipt.get("local_route_verified") is True and receipt.get("http_status")==200 and
+         receipt.get("tool_definitions")==receipt.get("tool_calls")==0 and b.get("semantic_sha256")==a["sha256"],
+         "surface pair does not have one matching independently observed local receipt")
+    need(a.get("design_packet_id")==b.get("design_packet_id")==design["packet_id"] and
+         a.get("project_id")==b.get("project_id")==design["project_id"] and
+         a.get("objective_id")==b.get("objective_id")==design["objective_id"] and
+         a.get("test_id")==b.get("test_id") and a["test_id"] in (None,test),"surface pair belongs to a different design, project or case")
+    replay=b.get("replay")
+    need(isinstance(replay,dict) and set(replay)=={"packet_header","reply"} and isinstance(replay["packet_header"],dict)
+         and not (set(replay["packet_header"])&{"claims","code","purpose_ja"}),"missing private replay from surface check; recheck the saved response")
+    doc={**replay["packet_header"],**{k:design[k] for k in ("claims","code","purpose_ja")}}
+    # An original observed byte sequence is necessary; sorted/reformatted JSON alone is not a wire receipt.
+    wire_file=getattr(args,"surface_prompt",None)
+    need(wire_file and wire_file.is_file() and wire_file.stat().st_size<=256*1024,"supply the original --surface-prompt for independent replay")
+    verify_receipt_bytes(doc,replay["reply"],{},receipt,wire_file.read_bytes())
+    ss,bb=replay_surface(doc,replay["reply"])
+    need(all(a.get(k)==v for k,v in ss.items()) and all(b.get(k)==v for k,v in bb.items()),
+         "linked surface data does not replay from the verified model response")
+    return {"semantic_sha256":a["sha256"],"bindings_sha256":b["sha256"],"semantic_state":a["semantic_state"],
+            "scope":a["scope"],"inputs":a["inputs"],"observations":a["observations"],"guard_clauses":a["guard_clauses"],
+            "bindings":[{"role":v["role"],"index":v["index"],"state":v["state"],
+                         "native_path":(v["export"]["fields"]["native_path"] if v.get("export") else
+                                        v["runtime_paths"][0] if len(v.get("runtime_paths",[]))==1 else None)}
+                        for v in b["requirements"]]}
+
+
+def linked_gate(h, events, consts):
+    """Can the *effective* exported native actions express all the already chosen design operations?"""
+    if not h:
+        return []
+    if h.get("semantic_state")!="DERIVED_FROM_DESIGN":
+        return ["INCOMPLETE_SEMANTIC_CASE"]
+    issues=set(); seen=set()
+    def value(v):
+        if isinstance(v,str) and v in consts:
+            v=consts[v]["value"] if isinstance(consts[v],dict) else consts[v]
+        if type(v) in (str,int,float):
+            try:
+                return ("number",Decimal(str(v)))
+            except ArithmeticError:
+                return ("label",str(v))
+        return ("unknown",None)
+    last_stimulus=-1; approved_values={}; approved_checks={}
+    okstates={"CURRENT_ROLE_PROVED","MODIFY_PROPOSAL_ONLY","TARGET_EXPORT_FOUND_NEEDS_FORM_OR_RUNTIME"}
+    # Two early registers written in reverse order are not a verified transition.
+    for b in sorted(h["bindings"],key=lambda v:(v["role"]!="stimulus",v["index"])):
+        role,ix=b["role"],b["index"]
+        key=(role,ix)
+        need(role in ("stimulus","observation") and type(ix) is int and key not in seen,"invalid linked semantic binding index")
+        seen.add(key); group=h["inputs"] if role=="stimulus" else h["observations"]
+        need(1<=ix<=len(group),"unknown linked semantic operand")
+        x=group[ix-1]; path=b.get("native_path")
+        if b["state"] not in okstates or not path:
+            issues.add("REQUIRED_BOUNDARY_UNRESOLVED");continue
+        matches=[(n,e) for n,e in enumerate(events) if e["role"]==role and e["path"]==path]
+        if not matches:
+            issues.add("NATIVE_ACTION_MISSING_FOR_SEMANTIC_OPERAND");continue
+        if role=="stimulus":
+            tr=x.get("transition")
+            choices=([tr["from"],tr["to"]] if tr else [x["value"]])
+            if None in choices:
+                issues.add("STIMULUS_ENCODING_NOT_INDEPENDENTLY_LOWERED");continue
+            offset=-1
+            for desired in choices:
+                approved_values.setdefault(path,set()).add(value(desired))
+                result=next((n for n,e in matches if n>offset and value(e["value"])==value(desired)),None)
+                if result is None:
+                    issues.add("NATIVE_STIMULUS_OR_TRANSITION_DIFFERS");break
+                offset=result
+            last_stimulus=max(last_stimulus,offset)
+        else:
+            pred=x["predicate"]; timing=x["timing"]
+            ops={"EQ":"==","NE":"!=","LT":"<","LE":"<=","GT":">","GE":">="}
+            if pred["kind"] not in ("EXPLICIT_SCALAR","EXPLICIT_STATE"):
+                issues.add("NORMATIVE_ORACLE_NOT_INDEPENDENTLY_LOWERED");continue
+            want=pred["value"] if pred["kind"]=="EXPLICIT_SCALAR" else pred["state"]
+            op=ops.get(pred.get("op","EQ"))
+            approved_checks.setdefault(path,set()).add((op,value(want)))
+            valid=[e for n,e in matches if n>last_stimulus and e["operator"]==op and value(e["value"])==value(want)]
+            if not valid:
+                issues.add("NATIVE_ORACLE_OR_TRIGGER_ORDER_DIFFERS");continue
+            kind=timing["kind"]
+            if kind=="UNSPECIFIED":
+                continue
+            if kind not in ("WITHIN","HOLD") or timing.get("unit") not in ("ms","ミリ秒","s","秒") or not timing.get("quantity"):
+                issues.add("TIMELINE_NOT_INDEPENDENTLY_LOWERED");continue
+            if last_stimulus>=0 and (not timing.get("anchor") or not any(
+                    e["frame"]==events[last_stimulus]["frame"] for e in valid)):
+                issues.add("RELATIVE_TIME_ANCHOR_NOT_PROVED");continue
+            seconds=Decimal(timing["quantity"])/(1000 if timing["unit"] in ("ms","ミリ秒") else 1)
+            if not any((e["method"]=="reach" and Decimal(str(e["timeout"]))==seconds) if kind=="WITHIN" else
+                       (e["method"]=="watch" and Decimal(str(e["watch_ms"]))==seconds*1000) for e in valid):
+                issues.add("NATIVE_TIMING_DIFFERS_FROM_DESIGN")
+    need(seen=={(role,i) for role,grp in (("stimulus",h["inputs"]),("observation",h["observations"])) for i in range(1,len(grp)+1)},
+         "linked semantic case is missing a binding")
+    if not issues:
+        for e in events:
+            if e["role"]=="stimulus" and value(e["value"]) not in approved_values.get(e["path"],set()):
+                issues.add("UNPLANNED_STIMULUS_OR_VALUE")
+            if e["role"]=="observation" and (e["operator"],value(e["value"])) not in approved_checks.get(e["path"],set()):
+                issues.add("UNPLANNED_ORACLE_OR_VALUE")
+    return sorted(issues)
+
+
 def packet(args):
     snap = sealed(load(args.capture),SNAP)
     design = load(args.design)
@@ -316,6 +435,9 @@ def packet(args):
          "skill_sha256":hashlib.sha256(skill).hexdigest(),"contract_sha256":hashlib.sha256(contract).hexdigest()}
     if binding:
         p["row_binding"]=binding
+    linked=load_surface(args,design,snap)
+    if linked:
+        p["semantic_handoff"]=linked
     p["packet_id"]=digest(p)
     payload=json.dumps(p,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
     need(len(payload)<=MAX_PROMPT, "native prompt exceeds its bound; use fewer relevant reference examples")
@@ -521,21 +643,23 @@ def static_directions(pkt):
     return out
 
 
-def scalar_guard(pkt,validated,by_no,lib_basis):
+def scalar_guard(pkt,validated,by_no,lib_basis,native):
     from app.services.run_validation_service import _parser,validate_documents
     from .procedure_choices import INPUT,domain,validate_value
     parsed=validate_documents(validated["testcase"],validated["constants"],validated["library"])
     parser=_parser(); directions=static_directions(pkt)
     claims={c["id"]:c for c in pkt["claims"]}
     op={"EQ":"==","NE":"!=","LT":"<","LE":"<=","GT":">","GE":">="}
-    remaining=8192
+    remaining=8192; events=[]
     def walk(steps,source,inherited,bindings):
         nonlocal remaining
         for step in steps:
             remaining-=1
             need(remaining>=0,"too many expanded steps for bounded procedure validation")
+            frame=8192-remaining
             basis=source.get(step.no,inherited)
             for assign in step.inputs:
+                events.append({"role":"stimulus","path":assign.var,"value":bindings.get(assign.param,assign.value),"frame":frame})
                 need("stimulus" in directions.get(assign.var,{"stimulus"}),"native step attempts to write a declared output")
                 citations=[claims[i] for i in basis.get("design_claims",[]) if claims[i]["field"] in INPUT]
                 need(citations,"input operation or called function lacks an independent input condition")
@@ -550,17 +674,34 @@ def scalar_guard(pkt,validated,by_no,lib_basis):
                             continue
                         valid=True
                     need(valid,"native input outside its cited design domain")
-            for check in step.checks:
-                need("observation" in directions.get(check.var,{"observation"}),"native assertion reads a declared write-only interface")
-                guard(check,bindings.get(check.param,check.exp_value),basis)
             for action in step.actions:
                 sub=action.name
                 spec=validated["library"]["subroutines"][sub]
                 child_steps=parser["build_steps"](spec,validated["constants"]["constants"])
                 walk(child_steps,lib_basis.get(sub,{}),basis,dict(zip(parser["_param_names"](spec),action.args)))
-    def guard(check,value,basis):
+            for check in step.checks:
+                need("observation" in directions.get(check.var,{"observation"}),"native assertion reads a declared write-only interface")
+                val=bindings.get(check.param,check.exp_value)
+                guard(step,check,val,basis)
+                events.append({"role":"observation","path":check.var,"value":val,"operator":check.op,"method":step.method,
+                               "timeout":step.timeout,"watch_ms":step.watch_ms,"frame":frame})
+    def guard(step,check,value,basis):
         cited=[claims[i] for i in basis.get("oracle_claims",[])]
         need(cited,"expanded native check lacks an independent design expectation")
+        # Complete, unambiguous Japanese duration markers only; never treat a sample time as a deadline.
+        for c in cited:
+            quote=c["quote"]
+            bounds=list(re.finditer(r"(?<![\d.])([0-9]+(?:\.[0-9]+)?)\s*(ms|ミリ秒|秒|s)\s*(以内(?:に)?|間(?:連続して|にわたり)?(?:維持|継続)|の間(?:維持|継続))",quote))
+            if len(bounds)!=1 or check.var not in quote or any(x in quote for x in ("または","の場合を除","ではなく","でないとき")):
+                continue
+            n,unit,mode=bounds[0].groups()
+            seconds=Decimal(n)/(1000 if unit in ("ms","ミリ秒") else 1)
+            if mode.startswith("以内"):
+                need(step.method=="reach" and Decimal(str(step.timeout))==seconds,
+                     "native deadline contradicts the explicit design duration")
+            else:
+                need(step.method=="watch" and Decimal(str(step.watch_ms))==seconds*1000,
+                     "native hold contradicts the explicit design duration")
         explicit=[literal({**c,"path":check.var},1) for c in cited]
         need(not any(explicit),"absolute design sample time is not a native deadline or hold; establish the schedule independently")
         # Prefix is a parser aid for timeless scalar clauses, never an invented timing instruction.
@@ -569,7 +710,23 @@ def scalar_guard(pkt,validated,by_no,lib_basis):
             need(any(check.op==op[v["comparison"]] and isinstance(value,(int,float)) and
                      Decimal(str(value))==Decimal(v["value"]) for v in known),
                  "native comparator or expected value contradicts explicit independent design evidence")
+    # Silver hoists explicit init calls and leaves marker steps behind. Check their real bodies too;
+    # never accept a later call which hoisting would silently execute before an earlier stimulus/check.
+    init_calls=validated["testcase"].get("pre_init",{}).get("init_subroutines",[])
+    if init_calls:
+        matched=[]; already_active=False
+        for raw in native["steps"]:
+            sub=raw.get("subroutine")
+            if sub in init_calls:
+                need(not already_active,"late initialization would change native step order")
+                matched.append(sub)
+                spec=validated["library"]["subroutines"][sub]
+                walk(parser["build_steps"](spec,validated["constants"]["constants"]),lib_basis.get(sub,{}),by_no[raw["no"]],{})
+            elif sub or any(x not in (None,"","-") for k in ("inputs","expecteds") for x in raw.get(k,[])):
+                already_active=True
+        need(matched==init_calls,"unmapped native initialization")
     walk(parsed,by_no,{}, {})
+    return events
 
 
 def validate(pkt,reply,snap):
@@ -617,7 +774,10 @@ def validate(pkt,reply,snap):
         problems=[s for s in problems if "至少要有一个信号" not in s]
     need(not problems,"native shape, argument or signal column validation failed")
     built=effective_doc(doc,prospective)
-    scalar_guard(pkt,built,by_no,lib_basis)
+    events=scalar_guard(pkt,built,by_no,lib_basis,doc)
+    gaps=linked_gate(pkt.get("semantic_handoff"),events,built["constants"]["constants"])
+    if gaps:
+        return dict(report,status="BLOCKED_SEMANTIC_LOWERING",gaps=gaps,live_execution="NOT_RUN"),{},None
     report.update(native_sha256=digest(doc),basis=reply["basis"],runtime_conversion="OFFLINE_ONLY",
                   live_execution="NOT_RUN",current_testability=pkt["current_testability"])
     plan={sheet:[{"key":name,"values":r, "evidence":{k:v for k,v in evidence[(sheet,name)].items() if k!="values"},
@@ -693,6 +853,8 @@ def main(argv=None):
     pack.add_argument("--interface-root",type=Path)
     pack.add_argument("--matrix",type=Path,help="Original stage-2 matrix for a verified design with no platform ID")
     pack.add_argument("--field-handoff",type=Path,help="Canonical prepared field_handoff whose validation_id equals the captured test ID")
+    pack.add_argument("--surface-handoff",type=Path,help="Directory holding the matched semantic.json and binding-needs.json from surface check")
+    pack.add_argument("--surface-prompt",type=Path,help="Original byte-exact local Pi surface prompt, not a reserialization")
     chk=sub.add_parser("check",help="Validate a native reply; emit only an authorized-version CAS call body")
     for n in ("--capture","--packet","--reply"):
         chk.add_argument(n,type=Path,required=True)

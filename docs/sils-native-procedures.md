@@ -1,5 +1,9 @@
 # Native Japanese SILS procedure handoff
 
+For a new objective, [derive its external stimulus, independent expectation, observation and required boundary first](sils-surface-analysis.md), even with an empty SBS. Include its checked pair with `--surface-handoff DIR --surface-prompt ORIGINAL_PROMPT`. Unsupported or unresolved actions are not placeholders to save.
+
+For example, in a wholly fictional fixture whose independent requirement asks for a level of at least 8 within 30 ms of applying a selected setting of 3, a single native row can have `inputs:["3"]`, `expecteds:[">= 8"]`, `timing:"30 ms 以内"` with the respective verified header columns. The input is applied before the check on that row. The same numbers with `30 ms 維持` would test a different requirement. These are examples of platform grammar, not templates for company cases.
+
 Use this when the requested deliverable is an existing test case on the platform, not a design-review file. The **only source of an actual write** is the authorized official `silver-cli` call to the specified target. None of the helper commands runs Silver, approves a test, deploys, or writes to a server. Use the platform Python environment for the production validation modules. All artifacts are private, outside Git; never display real evidence or reference answers in another assistant.
 
 1. **Read the actual original with silver-cli first.** Establish the server, reference and target project IDs, unique test ID, numeric item ID and existing version. Use `item list PID --sheet test`, `steps show PID IID` and `project context PID`. `case show PID TEST_ID --context` additionally includes the latest run, if needed. Original rows with the same test ID in different books must be disambiguated by item ID. A token acts as its owner: read membership is enough on the reference; an editable target and `item.edit` are needed for steps. Do not change either project just to read its format.
