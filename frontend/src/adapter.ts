@@ -319,13 +319,13 @@ export class UniverGridAdapter {
 
     const presets: any[] = [UniverSheetsCorePreset({
       container: this.host,
-      menu: { [HIDDEN_SHORTCUT_MENU_ID]: { hidden: true } },
-      // The matrix editor only needs the worksheet tabs in Univer's footer.
-      // Zoom remains available through Ctrl+wheel and Univer's keyboard
-      // shortcuts, while the selection statistics and footer menus are not
-      // part of this product's workflow. Keeping them out leaves the footer
-      // for the app's own row count / book switcher / 区分 pager.
-      footer: { statisticBar: false, menus: false, zoomSlider: false },
+      menu: {
+        [HIDDEN_SHORTCUT_MENU_ID]: { hidden: true },
+        "sheet.command.toggle-gridlines": { hidden: true },
+      },
+      // The crosshair toggle and its color picker live in the native footer menu.
+      // Keep that menu, but leave statistics and zoom out of the compact footer.
+      footer: { statisticBar: false, menus: true, zoomSlider: false },
     })];
     const locales: any[] = [UniverPresetSheetsCoreZhCN];
     if (typeof UniverSheetsDataValidationPreset === "function") {

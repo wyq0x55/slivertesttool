@@ -230,7 +230,10 @@ function createAdapterHarness(optsOverrides = {}, itemsInput = null) {
     defaultTheme: {},
     LocaleType: { ZH_CN: "zhCN" },
     mergeLocales: (...args) => Object.assign({}, ...args),
-    UniverSheetsCorePreset: () => ({ plugins: [] }),
+    UniverSheetsCorePreset(config) {
+      records.corePreset = config;
+      return { plugins: [] };
+    },
     UniverPresetSheetsCoreZhCN: {},
   };
 
@@ -313,6 +316,17 @@ function createAdapterHarness(optsOverrides = {}, itemsInput = null) {
     fireBeforeCommand,
   };
 }
+
+test("matrix footer exposes the native crosshair selector without restoring unrelated controls", () => {
+  const h = createAdapterHarness();
+  const { footer, menu } = h.records.corePreset;
+  assert.equal(footer.menus, true, "the crosshair plugin registers its split button in FOOTER_MENU");
+  assert.equal(menu["sheet.operation.toggle-crosshair-highlight"]?.hidden ?? false, false);
+  assert.equal(menu["sheet.command.toggle-gridlines"]?.hidden, true);
+  assert.equal(footer.statisticBar, false);
+  assert.equal(footer.zoomSlider, false);
+  h.adapter.dispose();
+});
 
 test("BeforeCommandExecute cancels column structural commands while respecting workbook scope and applying flag", () => {
   const h = createAdapterHarness();
