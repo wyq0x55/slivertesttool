@@ -1,5 +1,54 @@
 # SILS Stage 3: draft Japanese procedures
 
+## Generate one procedure with Pi + local Qwen
+
+The `build` command below is deterministic: it **does not call a language model**. For a Qwen-authored draft use `local_procedure pack`, your authorized local Pi runner, then `local_procedure check`. Work from the source checkout. Use new private directories outside Git and the source tree. No application token is needed by these tools. No matrix, ID, editor, or platform record is changed.
+
+**1. Pack one objective on the authorized computer.** The normal input is the exact checked Stage 1 + Stage 2 pair, a current source root, and independently obtained evidence for the current Silver project/model. The helper reopens only the specified source ranges by relative path and complete file hash. Checked mappings, candidate anchors and design quotations remain distinct. It does not traverse the build tree to look for code, guess a missing path, or send the code anywhere.
+
+```powershell
+python -m sils_workflow.local_procedure pack --objectives checked.json --matrix matrix.json --objective obj:P7 --code-root "$Build" --current-bench bench.json --out "$Private/packet"
+```
+
+The current bench attestation is a local **operator input**, never returned by the model. Obtain project/model membership and runtime evidence through an authorized read-only mechanism. Preserve independently observed evidence references. The input is a JSON object with:
+
+- `schema: "sils-workflow.current-bench/1"`, `project_id`, `matrix_sha256`, `code_revision`, `source_scope_sha256`, `model: {id, version, sha256}`, `capabilities_sha256`, all matching the selected Stage 2 snapshot.
+- `observed_at` (ISO with UTC offset), `project_binding_ref` and `runtime_scope_ref` identify the actual observation. A digest or an assumed “same” build, without that observation, does not verify a live project. These are local attestations, not signatures or permanent claims about a later bench. Re-observe them after changes.
+- If unavailable, **omit** `--current-bench`, even when an old matrix says TESTABLE: the draft then records the upstream classification but reports NEEDS_EVIDENCE for the current bench. A mismatched attestation, changed source file, or out-of-root anchor is rejected. An unbound project is not an exclusion.
+
+Alternatively, for project rows without a canonical Stage 1/2 pair, preserve the existing ID and produce an **evidence checklist only**:
+
+```powershell
+python -m sils_workflow.local_procedure pack --unverified-row row.json --code-root "$Build" --out "$Private/packet"
+```
+
+`row.json` has `project_id`, `objective_id`, `purpose_ja`, `claims` (array of `{field,ref,quote}`), `code_refs` (array of `{path,line_start,line_end,sha256}`, optional `symbol`), optional string `test_id` and optional uppercase `reason_codes`. Use empty arrays instead of guessing. The original test ID stays a string, including leading zeros; a matrix trace key is **not** converted into a platform test ID. Source refs are relative to the supplied root; code is tagged as a candidate. This mode **always** caps the result at NEEDS_EVIDENCE, including when every source quote matches. Do not fabricate a model file to force the normal path. Packets are bounded (24,000 JSON characters, 32 anchors, 80 lines each). If too large, deliberately choose a smaller relevant set of candidate excerpts; never silently truncate a claim or obligation.
+
+**2. Generate with Pi, not an assistant or offline script.** `prompt.txt` contains the Skill bytes, response protocol and one private packet. Send that entire file without surrounding project context. For example, from a private empty working directory with the installed Pi 1.8 CLI:
+
+```powershell
+$PromptFile = (Resolve-Path "$Private/packet/prompt.txt").Path
+pi --agent-dir "$IsolatedCompanyPiDir" --provider local-qwen --model qwen3.8-flash-next-iq3_s --thinking high --offline --no-tools --no-mcp --no-extensions --no-skills --no-prompt-templates --no-context-files --no-approve --no-session -p "@$PromptFile" 2> "$Private/pi.stderr" | Out-File -Encoding utf8 "$Private/reply.json"
+```
+
+**Do not run the illustrative call in an assistant-captured console.** A private runner captures only the final JSON into `reply.json` and does not display private text or send it to another model. Disable automatic provider retries/fallbacks, remote logging, ambient agents and tool access. The explicit Skill is embedded in the prompt, so discovery is disabled. `--offline` suppresses startup discovery; it does *not* restrict the final inference host. Before any project content, verify the company-only final host (no cloud forwarding), actual responding model, on-wire high effort, and zero tool definitions/calls using synthetic content and an independent local transport observer. The company route may return the exact model ID or its specifically approved `-0212` instance. Other backends, unverified routes, timeouts, tool calls, errors, or truncated replies are not successful generations. Do not substitute another model. Allow at most one bounded retry of an invalid reply; never repair it by hand. Save raw replies/receipts only in a private location on the same computer.
+
+**3. Check without publishing.** The offline check enforces the evidence ceiling, role-specific input/output evidence, source and packet identity, selected anchors, mandatory claim coverage, order and exact scalar schedule. Each real step must be proposed by the model; the checker never fills in a missing candidate. Positive results remain non-runnable. Needs-evidence and scoped-exclusion rows have no SET/CHECK; they can carry distinct, source-indexed Japanese evidence checklists. Unsupported temporal/qualitative criteria require human review, not a guessed scalar comparison. For independently approved nonliteral scalar parameters pass the same `--plan` documented below to `pack`.
+
+```powershell
+python -m sils_workflow.local_procedure check --packet "$Private/packet/packet.json" --reply "$Private/reply.json" --out "$Private/review"
+```
+
+Read `review-ja.txt` and `review.json` privately. Checklists are not executable sequences. A verified reference means the selected location exists; a model's claim that it implements an objective still needs review. The code anchor on a step remains **objective-scoped**, not independent proof of a specific signal or oracle. A successful checker exit alone means **shape and grounding**, not that Qwen ran. For optional attribution add `--prompt "$PromptFile" --receipt "$Private/wire.json"`. Use a receipt obtained independently from the local transport, never one authored by the LLM. The checker matches:
+
+- `schema: "sils-workflow.local-pi-receipt/1"`, `runner: "pi"`, `provider: "local-qwen"`, `requested_model`, actual `response_model`, `thinking: "high"`, `http_status: 200`, `tool_definitions: 0`, `tool_calls: 0`, `local_route_verified: true`.
+- `packet_id`, SHA-256 of exact sent prompt file bytes (`prompt_sha256`), canonical JSON digest of the parsed final reply (`reply_sha256`, via `sils_workflow.evidence.digest`), actual `response_id`, and time-zoned `observed_at`. No keys, endpoints, raw traffic or reasoning content go into this receipt.
+- A matching independent operator receipt is labelled `MATCHED_OPERATOR_WIRE_RECEIPT` (not a cryptographic identity proof); absent one the explicit label is `NOT_VERIFIED_BY_OFFLINE_CHECK`. Supplying a bad or unrelated receipt rejects the result.
+
+When the canonical pair and a matched wire receipt are available, add `--stage3-objectives checked.json --stage3-matrix matrix.json` to `check` to also emit a selected, non-runnable `procedures.json` for the existing Stage 4 tools. Only locally generated and checked steps are copied; no gap is filled. The unverified-row path cannot export it. Stage 4 still needs a separate formal procedure, human review and actual run evidence.
+
+## Offline evidence/parameter checker
+
 Run this pilot from the SilverTool source checkout using Python 3.10+ (stdlib only). Use local private directories outside Git. It reads an **exact pair**: the original checked objectives used by Stage 2 and the resulting JSON matrix. A DOCX hash alone is not enough: two reviews of the same DOCX can annotate an objective differently.
 
 ```powershell
