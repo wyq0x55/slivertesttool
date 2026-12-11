@@ -176,6 +176,15 @@ function editorRecords() {
   window.LMCollabController={create:()=>({async start(cb){window.fixturePeerEvent=cb;return false;}})};
 }
 
+async function selectAppearance(page,mode,palette) {
+  await page.evaluate(([mode,palette])=>{
+    document.querySelector('input[name="lm-appearance-mode"][value="'+mode+'"]').click();
+    document.querySelector('input[name="lm-appearance-color"][value="'+palette+'"]').click();
+  },[mode,palette]);
+  await page.waitForFunction(([m,p])=>document.documentElement.dataset.theme===m &&
+    document.documentElement.dataset.colorTheme===p && !document.documentElement.classList.contains("lm-appearance-changing"),[mode,palette]);
+}
+
 // Page screenshots include the actual transparent canvas plus its CSS backing;
 // sampling canvas.getImageData alone returns [0,0,0,0] for unformatted cells.
 async function nativeSurfacePixels(page) {
@@ -188,7 +197,7 @@ async function nativeSurfacePixels(page) {
       return [host.x+r.left+r.width-9,host.y+r.top+r.height/2];
     };
     const paper=cell(8,2), token=getComputedStyle(document.documentElement);
-    return {points:[paper,cell(9,2),cell(10,2),[canvas.x+8,paper[1]]],
+    return {points:[paper,cell(9,2),cell(10,2),[canvas.x+8,paper[1]],[paper[0],canvas.y+7]],
       field:token.getPropertyValue("--surface-field").trim()||token.getPropertyValue("--surface").trim(),
       chrome:getComputedStyle(fixtureGrid.host.querySelector('[data-u-comp="workbench-layout"]')).backgroundColor};
   });
@@ -198,9 +207,9 @@ async function nativeSurfacePixels(page) {
     const g=document.createElement("canvas"); g.width=img.width; g.height=img.height;
     const ctx=g.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
     const at=(x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data].slice(0,3).join(",");
-    const [paper,ink,explicitWhite,indexBand]=data.points.map(([x,y])=>at(x,y));
+    const [paper,ink,explicitWhite,indexBand,columnBand]=data.points.map(([x,y])=>at(x,y));
     const rgb=color=>{ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return at(0,0);};
-    return {paper,ink,explicitWhite,indexBand,field:rgb(data.field),chrome:rgb(data.chrome)};
+    return {paper,ink,explicitWhite,indexBand,columnBand,field:rgb(data.field),chrome:rgb(data.chrome)};
   },[points,png.toString("base64")]);
 }
 
@@ -253,8 +262,8 @@ for(const native of [false,true]) {
         wb.getActiveSheet().getRange(10,2).setBackgroundColor("#ffffff");
         cell.setNumberFormat("@");cell.setValue({v:"001",t:4});cell.setFontColor("#163b57");cell.setBackgroundColor("#f1dcba");
         // Comparing the *cell*, not UI state (native light vs dark is expected).
-        window.evidence=()=>{const s=wb.save(), cell=s.sheets[s.sheetOrder[0]].cellData[28][3];
-          return JSON.stringify({cell,styles:s.styles,visibleFills:[9,10].map(row=>s.sheets[s.sheetOrder[0]].cellData[row][2])});};
+        window.evidence=()=>{const s=wb.save();
+          return JSON.stringify({styles:s.styles,sheets:s.sheetOrder.map(key=>s.sheets[key].cellData)});};
       });
       await page.waitForFunction(()=>!!window.fixtureGrid?.cellTooltip,undefined,{timeout:6000});
       const point=await page.evaluate(()=>{
@@ -275,6 +284,9 @@ for(const native of [false,true]) {
     if(native) {assert.match(before,/001/);assert.match(before,/163b57/i);assert.match(before,/f1dcba/i);}
     let worst=Infinity, n=0;
     const byMode=new Map(), papers=new Map(), bands=new Map();
+    if(native) for(const mode of ["light","dark"]) {
+      await selectAppearance(page,mode,"default"); byMode.set(mode,await nativeSurfacePixels(page));
+    }
     for(const mode of ["light","dark"]) for(const palette of palettes) {
       const samples=await page.evaluate(async ([mode,palette,cursor,native])=>{
         document.querySelector('input[name="lm-appearance-mode"][value="'+mode+'"]').click();
@@ -303,7 +315,7 @@ for(const native of [false,true]) {
         assert.equal(await page.evaluate(()=>evidence()),before,"no serialized workbook styling changes");
         const px=await nativeSurfacePixels(page);
         if(palette==="default") {
-          byMode.set(mode,px);
+          assert.deepEqual(px,byMode.get(mode),mode+" original Indigo restored");
           papers.set(mode,new Set()); bands.set(mode,new Set());
           if(mode==="light") {
             assert.equal(px.paper,"255,255,255");
@@ -320,8 +332,24 @@ for(const native of [false,true]) {
     }
     assert.deepEqual(errors,[]);
     if(native) for(const m of ["light","dark"]) {
+      await selectAppearance(page,m,"sakura"); await nativeSurfacePixels(page);
+      await selectAppearance(page,m,"default");
+      assert.deepEqual(await nativeSurfacePixels(page),byMode.get(m),m+" returning to Indigo must restore native row AND column headers");
+      assert.equal(await page.evaluate(()=>evidence()),before,"palette round trip leaves every cell and style unchanged");
       assert.equal(papers.get(m).size,8,m+" named palettes actually paint eight distinct sheet backgrounds");
       assert.equal(bands.get(m).size,8,m+" native row-index bands also track the palette");
+    }
+    if(native) {
+      for(const media of [{forcedColors:"active",media:"screen"},{forcedColors:"none",media:"print"}]) {
+        await page.emulateMedia(media); let first;
+        for(const p of ["sakura","yuzu"]) {
+          await selectAppearance(page,"light",p);
+          const color=await page.locator('[data-u-comp="workbench-layout"] [data-range-selector]').first()
+            .evaluate(el=>getComputedStyle(el).backgroundColor);
+          if(first===undefined) first=color; else assert.equal(color,first,"print/forced canvas paper is palette-independent");
+        }
+        assert.equal(await page.evaluate(()=>evidence()),before,"print/forced colors leave workbook untouched");
+      }
     }
     t.diagnostic(n+" measured text/background pairs, minimum "+worst.toFixed(3)+":1");
   });
@@ -331,12 +359,14 @@ test("shipped SBS TextMate editor keeps syntax, active line and gutter readable 
   const browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER||"msedge"});
   t.after(()=>browser.close());
   const page=await browser.newPage({reducedMotion:"reduce"});
+  const html=editorTemplate(false).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+    .replace("</head>",'<script src="/static/js/lanmatrix/appearance.js" data-colors="'+palettes.join(" ")+'"></script></head>')
+    .replace(/(<main\b[^>]*>)[\s\S]*?(<\/main>)/,'$1<div id="source" class="lm-sbs-editor" style="height:360px"></div>$2')
+    .replace("</body>",'<script src="/static/vendor/sbs/sbs-editor.umd.js"></script></body>');
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()); if(u.origin!=="http://silver.test") return route.abort();
     if(u.pathname.startsWith("/static/")) return route.fulfill({path:path.join(root,"app",u.pathname)});
-    return route.fulfill({contentType:"text/html",body:'<!doctype html><html data-theme="light" data-color-theme="default"><head>'+
-      styles+'</head><body><div id="source" class="lm-sbs-editor" style="height:360px"></div>'+
-      '<script src="/static/vendor/sbs/sbs-editor.umd.js"></script></body></html>'});
+    return route.fulfill({contentType:"text/html; charset=utf-8",body:html});
   });
   await page.goto("http://silver.test/source-fixture");
   const source='// fixture\n#define LIMIT 20\nif (g_input != NULL) {\n  return "example";\n}\n';
@@ -350,8 +380,9 @@ test("shipped SBS TextMate editor keeps syntax, active line and gutter readable 
   await page.locator(".cm-search input.cm-textfield").first().waitFor();
   let total=0,worst=Infinity;
   for(const mode of ["light","dark"]) for(const palette of palettes){
+    await selectAppearance(page,mode,palette);
     const records=await page.evaluate(async ([mode,palette])=>{
-      const doc=document.documentElement;doc.dataset.theme=mode;doc.dataset.colorTheme=palette;
+      const doc=document.documentElement;
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const g=document.createElement("canvas").getContext("2d",{willReadFrequently:true});
       function lum(rgb){const x=rgb.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);

@@ -42,23 +42,23 @@
   }
 
   /* CodeMirror's Find panel has its own neutral paper and gradient buttons. */
-  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panels,
-  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-tooltip {
+  html[data-color-theme] .lm-sbs-editor .cm-panels,
+  html[data-color-theme] .lm-sbs-editor .cm-tooltip {
     background: var(--surface-2);
     color: var(--text);
     border-color: var(--border-strong);
   }
-  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panel .cm-textfield {
+  html[data-color-theme] .lm-sbs-editor .cm-panel .cm-textfield {
     background: var(--surface-field, var(--surface));
     color: var(--text);
     border: 1px solid var(--border-strong);
   }
-  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panel .cm-button {
+  html[data-color-theme] .lm-sbs-editor .cm-panel .cm-button {
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border-strong);
   }
-  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panel .cm-button:hover {
+  html[data-color-theme] .lm-sbs-editor .cm-panel .cm-button:hover {
     background: var(--container-emphasized);
   }
 }
