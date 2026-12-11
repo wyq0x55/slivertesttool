@@ -80,8 +80,26 @@ class Handoff(unittest.TestCase):
     def test_no_coercion_or_guess_for_enums_and_rules(self):
         self.ref["data"]["fields"][1].update(data_type="single_select", options=["A", "B"])
         self.assertEqual(self.build()["blockers"], [["V01","purpose","VALUE_NOT_IN_OPTIONS"]])
-        self.ref["data"]["fields"][1].update(data_type="text", validation_rule={"min_length":4})
+        self.ref["data"]["fields"][1].update(data_type="text", validation_rule={"min_length":4}, options=[])
         self.assertEqual(self.build()["blockers"], [["V01","purpose","MANUAL_VALIDATION_RULE_REVIEW"]])
+
+    def test_text_enum_is_not_ignored_even_if_the_backend_accepts_free_text(self):
+        f = self.ref["data"]["fields"][1]
+        for kind in ("text", "multiline", "single_select"):
+            for domain, expected in [(["not the value"], "VALUE_NOT_IN_OPTIONS"), ([], "VALUE_NOT_IN_OPTIONS"),
+                                     ("独立の候補", "INVALID_ENUM_CONTRACT"), ([{"value":"x"}], "INVALID_ENUM_CONTRACT")]:
+                f.update(data_type=kind, validation_rule={"enum":domain}, options=["独立の候補"])
+                with self.subTest(kind=kind, domain=domain):
+                    self.assertEqual(self.build()["blockers"], [["V01","purpose",expected]])
+            f.update(data_type=kind, validation_rule={"enum":["独立の候補"]}, options=["独立の候補"])
+            self.assertEqual(self.build()["blockers"], [])
+
+    def test_default_text_validation_rejects_control_characters_without_rewriting(self):
+        control = "V" + chr(0) + "A"
+        self.mapping["case_ids"]["d1"] = control
+        p = self.build()
+        self.assertEqual(p["blockers"], [[control, "test_id", "CONTROL_CHARACTER"]])
+        self.assertEqual(p["preview"]["test"][0][2], control)
 
     def test_drift_in_each_semantic_field_attribute_blocks(self):
         p=self.build()

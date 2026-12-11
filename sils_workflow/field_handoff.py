@@ -123,9 +123,19 @@ def prepare(reference, matrix, mapping, server):
             if value is None and (f["is_required"] or rule.get("required")):
                 blockers.append([case, key, "REQUIRED_WITHOUT_SOURCE"])
             elif value is not None:
-                if set(rule) - {"required", "enum"}:
+                if set(rule) - {"required", "enum", "no_control_chars"} or any(
+                    k in rule and type(rule[k]) is not bool for k in ("required", "no_control_chars")
+                ):
                     blockers.append([case, key, "MANUAL_VALIDATION_RULE_REVIEW"])
-                if f["data_type"] == "single_select" and value not in (f["options"] or rule.get("enum", [])):
+                if rule.get("no_control_chars", True) and any(ord(c) < 32 and ord(c) not in (9, 10, 13) for c in value):
+                    blockers.append([case, key, "CONTROL_CHARACTER"])
+                # The service enforces enum membership on selects. A stale enum on a human
+                # text field is still a declared contract: do not silently bypass it.
+                domains = ([f["options"]] if f["options"] else []) + ([rule["enum"]] if "enum" in rule else [])
+                if any(not isinstance(domain, list) or not all(isinstance(x, str) for x in domain)
+                       for domain in domains):
+                    blockers.append([case, key, "INVALID_ENUM_CONTRACT"])
+                elif (f["data_type"] == "single_select" and not domains) or any(value not in d for d in domains):
                     blockers.append([case, key, "VALUE_NOT_IN_OPTIONS"])
             values.append(value)
         preview["test"].append(values)
