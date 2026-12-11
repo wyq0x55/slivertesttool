@@ -68,6 +68,29 @@ def test_document_to_failure_diagnosis(tmp_path):
     caps["scope_complete"] = True
     call(*matrix, "build", "--objectives", checked, "--evidence", put("e.json", evidence),
          "--capabilities", put("caps.json", caps), "--model-file", model, "--code-root", src, "--out", w / "matrix")
+    # The same real stage-2 product must fit a separate synthetic human field layout.
+    fd = {"id": 1, "field_key": "test_id", "sheet": "test", "display_name": "テストID", "display_order": 0,
+          "data_type": "text", "is_active": True, "is_required": True, "is_readonly": False,
+          "is_system": False, "options": [], "default_value": None, "validation_rule": {}, "help_text": ""}
+    def capture_layout(pid, code):
+        identity = put(code + "-identity.json", {"success": True, "data": {
+            "project": {"id": pid, "code": code, "project_type": "silver"}, "role": "reader"}})
+        fields = put(code + "-fields.json", {"success": True, "data": {"fields": [{**fd, "id": pid + 1}]}})
+        output = w / (code + "-capture.json")
+        call("-m", "sils_workflow.field_handoff", "capture", "--identity", identity, "--fields", fields,
+             "--project-id", pid, "--server", "http://example.invalid", "--out", output)
+        return output
+
+    layout, target = capture_layout(101, "SOURCE"), capture_layout(202, "VAL")
+    mapped = put("mapped.json", {"reference_id": 101, "reference_code": "SOURCE", "target_code": "VAL",
+                                 "matrix_project_id": "demo", "document_sha256": read("checked.json")["document"]["sha256"],
+                                 "bindings": {"test_id": "validation_id"}, "case_ids": {row["id"]: "V-001"}})
+    opts = ("--server", "http://example.invalid", "--reference", layout, "--matrix", w / "matrix/matrix.json",
+            "--mapping", mapped)
+    call("-m", "sils_workflow.field_handoff", "prepare", *opts, "--out", w / "preview.json")
+    call("-m", "sils_workflow.field_handoff", "check", *opts, "--plan", w / "preview.json",
+         "--target", target, "--target-id", "202")
+    assert read("preview.json")["preview"]["test"] == [["V-001"]]
     call("-m", "sils_workflow.procedures", "build", "--objectives", checked, "--matrix", w / "matrix/matrix.json",
          "--out", w / "procedures")
     bundle = read("procedures/procedures.json")

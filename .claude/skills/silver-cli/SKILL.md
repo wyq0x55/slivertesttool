@@ -112,6 +112,10 @@ Execution is Clang/LLVM on the host; the platform does not process WinAMS.
    Never approve without a person's explicit consent for that job.
 7. `ut export PID [--batch B] --output approved.zip`; `ut stats PID`.
 
+## Validation-project field handoff
+
+For an independently generated SILS validation project, follow the [matrix Skill's offline field handoff](../../../docs/sils-field-handoff.md). Use read-only field metadata, not human test rows, as the template. A mismatch means report a local plan and stop, not change project settings. Do not treat a request about a Skill as permission to modify a project.
+
 ## Write safety
 
 All writes require `--confirm`, including project creation, steps writes, and
