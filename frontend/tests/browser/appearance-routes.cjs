@@ -6,6 +6,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {chromium} = require('playwright');
 const inspect = require('./appearance-route-inspect.cjs');
+const avatarGradientAudit = require('./appearance-avatar-gradients.cjs');
 const {rules,checkSurface,checkPaletteGroup} = require('./appearance-surface-gate.cjs');
 const root = path.resolve(__dirname, '../../..');
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -83,6 +84,8 @@ async function main(){
     const all=fs.readdirSync(path.join(root,'app/templates/lanmatrix')).filter(x=>x.endsWith('.html')&&!x.startsWith('_')&&x!=='base_lm.html').map(x=>x.replace('.html',''));
     assert.deepEqual([...new Set(pages.map(x=>x.template))].sort(),all.sort(),'Every full-page template needs a scenario');
     browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER || 'msedge'});
+    const gradientLab=await browser.newPage({deviceScaleFactor:1});
+    const verifyGradients=avatarGradientAudit(gradientLab);
     const sanity=await browser.newPage();
     await sanity.setContent(`<body class="univer-dark" style="background:white;color:black">
       <p id=bad style="color:white">Invisible label</p><p id=near style="color:#81737a">Just below 4.5</p>
@@ -102,6 +105,15 @@ async function main(){
     assert.ok(!probe.errors['icon #solid'] && probe.iconMarks===2,'3.0000+ icon passes');
     assert.equal(probe.errors['field #outline'].ratio,1,'Vendor dark class on body does not exempt the surrounding app');
     assert.ok(!probe.errors['text #exempt'],'Disabled descendants are not an AA claim');
+    // Real regression: white initials used to disappear on bright identity
+    // gradients. A black-on-red-to-green ramp also fails *inside*, even though
+    // both stops alone would clear 4.5:1. Sample physical Chromium paint.
+    await sanity.setContent('<span class="avatar" id="light-ink" style="color:white;background:linear-gradient(135deg,#69d382,#39c6b8)">SA</span> <span class="avatar" id="dark-ink" style="color:#17212a;background:linear-gradient(135deg,#69d382,#39c6b8)">SA</span> <span class="avatar" id="middle" style="color:black;background:linear-gradient(135deg,#f00,#008900)">SA</span>');
+    const avatars=await sanity.evaluate(inspect);await verifyGradients(avatars);
+    assert.equal(avatars.gradientAvatars,3);
+    assert.ok(avatars.errors['text-gradient #light-ink']?.ratio<3,'White-on-bright avatar regression must fail');
+    assert.ok(avatars.errors['text-gradient #middle']?.ratio<4.5,'A failing ramp interior must not be rescued by passing stops');
+    assert.ok(!avatars.errors['text-gradient #dark-ink'],'Dark ink on the bright ramp passes');
     // Near-white is not sufficient, nor is tinting every theme the same color.
     await sanity.setContent('<body><div class="tile" style="background:#d0e1c9;padding:16px">Good first card</div><div id="card" class="tile" style="background:#fefcfc;padding:16px">White second card</div></body>');
     const sample=await sanity.evaluate(inspect,{card:'.tile'});
@@ -189,6 +201,7 @@ async function main(){
               await page.waitForFunction(([mode,color])=>document.documentElement.dataset.theme===mode &&
                 document.documentElement.dataset.colorTheme===color && !document.documentElement.classList.contains('lm-appearance-changing'),[mode,palette]);
               const audit=await page.evaluate(inspect,rules);
+              await verifyGradients(audit);
               assert.ok(audit.text>0,'empty text sample: '+scene.name);
               const record={scene:scene.name,width,mode,palette,...audit};
               checkSurface(record,record.errors); modeRecords.push(record); result.push(record);

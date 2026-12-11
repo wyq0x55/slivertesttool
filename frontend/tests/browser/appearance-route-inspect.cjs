@@ -25,7 +25,7 @@ module.exports = async function inspect(surfaceRules = {}) {
     const x=lum(a), y=lum(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
   }
   const ua = color(getComputedStyle(document.documentElement).colorScheme === 'dark' ? '#121212' : '#fff');
-  const failures = new Map(), skipped = new Set();
+  const failures = new Map(), skipped = new Set(), avatarGradientSamples=[];
   let text = 0, controls = 0, focus = 0, iconMarks = 0, textMin = Infinity, normalMin = Infinity, largeMin = Infinity, markMin = Infinity;
   const label = e => (e.id ? '#'+e.id : e.localName+([...e.classList].slice(0,3).map(x=>'.'+x).join('')));
   function fail(key, name, value) {
@@ -53,7 +53,27 @@ module.exports = async function inspect(surfaceRules = {}) {
   function contrast(el, raw, limit, kind, content, alpha=1) {
     const ink=color(raw); ink[3]*=alpha;
     const c=pixel(el,ink);
-    if (!c){skipped.add(label(el));return;}
+    if (!c){
+      const s=css(el);
+      // A CSS gradient is not a single background color. For initials on a
+      // generated identity avatar, hand its actual paints to the Edge raster
+      // probe instead of skipping the text or pretending its first stop is flat.
+      if (kind==='text' && el.matches('.avatar') && /^linear-gradient\(/.test(s.backgroundImage) &&
+          !/url\(|\),\s*linear-gradient\(/i.test(s.backgroundImage) && s.backgroundBlendMode==='normal') {
+        const outside=pixel(el.parentElement);
+        let opaqueLayer=true;
+        for(let p=el;p;p=p.parentElement) {
+          const ps=css(p);
+          if(Number(ps.opacity)!==1 || ps.filter!=='none' || ps.mixBlendMode!=='normal'){opaqueLayer=false;break;}
+        }
+        if (outside && opaqueLayer) {
+          const under=over(color(s.backgroundColor),outside[1]);
+          avatarGradientSamples.push({label:label(el),image:s.backgroundImage,under:'rgb('+rgb(under)+')',fg:raw,limit});
+          return;
+        }
+      }
+      skipped.add(label(el));return;
+    }
     const value=ratio(c[0],c[1]);
     if (kind==='text' || kind==='placeholder'){text++;textMin=Math.min(textMin,value);if(limit===3) largeMin=Math.min(largeMin,value);else normalMin=Math.min(normalMin,value);}
     else{controls++;markMin=Math.min(markMin,value);}
@@ -178,5 +198,5 @@ module.exports = async function inspect(surfaceRules = {}) {
   if(doc.scrollWidth>innerWidth+1) fail('layout','document',{width:doc.scrollWidth,viewport:innerWidth});
   if(surface.localName==='dialog' && (rect.left<-.5 || rect.right>innerWidth+.5 || rect.top<-.5 || rect.bottom>innerHeight+.5))
     fail('layout',label(surface),{width:Math.round(rect.width),height:Math.round(rect.height),viewport:innerWidth});
-  return {surfaceRoot:label(surface),surfaces,surfacePaints,text,controls,iconMarks,focus,textMin,normalMin,largeMin,markMin,unknown:skipped.size,errors:Object.fromEntries(failures)};
+  return {surfaceRoot:label(surface),surfaces,surfacePaints,text,controls,iconMarks,focus,textMin,normalMin,largeMin,markMin,avatarGradientSamples,unknown:skipped.size,errors:Object.fromEntries(failures)};
 };
