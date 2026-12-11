@@ -16,7 +16,7 @@ function section(start, end) {
 }
 
 const LOADER = section("let univerLoading", "// Step fields around the signal columns");
-const UPGRADE = section("_renderWhenLoaded(item) {", "// Sync the Univer steps sheet");
+const UPGRADE = section("_renderWhenLoaded(item) {", "// Dispose the current Univer workbook");
 
 // A page with an optional <link id="lm-univer-lazy">; appended <script>s are
 // recorded so a test decides whether the bundle loads or fails.
@@ -148,7 +148,7 @@ for (const [name, change] of [
   });
 }
 
-const JUMP = section("_jumpFromDecision(row) {", "// Sync the Univer steps sheet");
+const JUMP = section("_jumpFromDecision(row) {", "// Dispose the current Univer workbook");
 const DECISION_LINE = section("const DECISION_LINE", "\n");
 
 function jumper(cells, marks) {

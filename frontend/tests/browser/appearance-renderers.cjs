@@ -13,7 +13,7 @@ const start = template.indexOf('<div class="curve-tabs"');
 const panel = template.slice(start, template.indexOf("</section>", template.indexOf('id="lm-curves-content"', start)) + 10);
 const ids = ["progress","review","trend","version"];
 const palettes = [...new Set([...read("app/static/css/appearance-palettes.css").matchAll(/\[data-color-theme-preview="([^"]+)"\]/g)].map(m => m[1]))];
-const css = ["lanmatrix","design-system","appearance-palettes","lanmatrix-review","lanmatrix-curves"];
+const css = ["lanmatrix","design-system","appearance-palettes","renderer-surfaces","lanmatrix-review","lanmatrix-curves"];
 const styles = css.map(n => '<link rel="stylesheet" href="/static/css/'+n+'.css">').join("");
 const script = n => '<script src="/static/js/lanmatrix/'+n+'.js"></script>';
 
@@ -176,6 +176,34 @@ function editorRecords() {
   window.LMCollabController={create:()=>({async start(cb){window.fixturePeerEvent=cb;return false;}})};
 }
 
+// Page screenshots include the actual transparent canvas plus its CSS backing;
+// sampling canvas.getImageData alone returns [0,0,0,0] for unformatted cells.
+async function nativeSurfacePixels(page) {
+  const points=await page.evaluate(()=>{
+    const host=fixtureGrid.host.getBoundingClientRect();
+    const canvas=fixtureGrid.host.querySelector('canvas[id^="univer-sheet-main-canvas"]').getBoundingClientRect();
+    const cell=(row,col)=>{
+      const r=fixtureGrid.cellTooltip.cellHostRect(row,col);
+      if(!r) throw Error("missing checkbox-free native fixture cell: "+row+","+col);
+      return [host.x+r.left+r.width-9,host.y+r.top+r.height/2];
+    };
+    const paper=cell(8,2), token=getComputedStyle(document.documentElement);
+    return {points:[paper,cell(9,2),cell(10,2),[canvas.x+8,paper[1]]],
+      field:token.getPropertyValue("--surface-field").trim()||token.getPropertyValue("--surface").trim(),
+      chrome:getComputedStyle(fixtureGrid.host.querySelector('[data-u-comp="workbench-layout"]')).backgroundColor};
+  });
+  const png=await page.screenshot({animations:"disabled"});
+  return page.evaluate(async([data,src])=>{
+    const img=new Image(); img.src="data:image/png;base64,"+src; await img.decode();
+    const g=document.createElement("canvas"); g.width=img.width; g.height=img.height;
+    const ctx=g.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+    const at=(x,y)=>[...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data].slice(0,3).join(",");
+    const [paper,ink,explicitWhite,indexBand]=data.points.map(([x,y])=>at(x,y));
+    const rgb=color=>{ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return at(0,0);};
+    return {paper,ink,explicitWhite,indexBand,field:rgb(data.field),chrome:rgb(data.chrome)};
+  },[points,png.toString("base64")]);
+}
+
 for(const native of [false,true]) {
   test((native?"Univer":"fallback")+" editor: live peer colors, authored data and readable priority/row labels", async t=>{
     const browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER||"msedge"});
@@ -188,7 +216,7 @@ for(const native of [false,true]) {
     const html=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
       .replace("</head>",'<script src="/static/js/lanmatrix/appearance.js" data-colors="'+palettes.join(" ")+'"></script></head>')
       .replace("</body>",(native?'<script src="/static/vendor/univer/univer.full.umd.js"></script>':"")+
-        script("pill")+script("grid")+'<script>const build=LMGrid.create;LMGrid.create=(opts)=>window.fixtureGrid=build.call(LMGrid,opts)</script>'+
+        script("pill")+script("univer_appearance")+script("grid")+'<script>const build=LMGrid.create;LMGrid.create=(opts)=>window.fixtureGrid=build.call(LMGrid,opts)</script>'+
         script("editor")+"</body>");
     await page.route("**/*",route=>{
       const u=new URL(route.request().url());
@@ -219,10 +247,14 @@ for(const native of [false,true]) {
     if(native) {
       await page.evaluate(()=>{
         const wb=fixtureGrid.univerAPI.getActiveWorkbook(), cell=wb.getActiveSheet().getRange(28,3);
+        // Off-selection sample cells inside the visible viewport. An explicit
+        // white must not be treated as an unformatted/transparent cell.
+        wb.getActiveSheet().getRange(9,2).setBackgroundColor("#678942");
+        wb.getActiveSheet().getRange(10,2).setBackgroundColor("#ffffff");
         cell.setNumberFormat("@");cell.setValue({v:"001",t:4});cell.setFontColor("#163b57");cell.setBackgroundColor("#f1dcba");
         // Comparing the *cell*, not UI state (native light vs dark is expected).
         window.evidence=()=>{const s=wb.save(), cell=s.sheets[s.sheetOrder[0]].cellData[28][3];
-          return JSON.stringify({cell,style:typeof cell.s==="string"?s.styles[cell.s]:cell.s});};
+          return JSON.stringify({cell,styles:s.styles,visibleFills:[9,10].map(row=>s.sheets[s.sheetOrder[0]].cellData[row][2])});};
       });
       await page.waitForFunction(()=>!!window.fixtureGrid?.cellTooltip,undefined,{timeout:6000});
       const point=await page.evaluate(()=>{
@@ -242,6 +274,7 @@ for(const native of [false,true]) {
     const before=native?await page.evaluate(()=>evidence()):null;
     if(native) {assert.match(before,/001/);assert.match(before,/163b57/i);assert.match(before,/f1dcba/i);}
     let worst=Infinity, n=0;
+    const byMode=new Map(), papers=new Map(), bands=new Map();
     for(const mode of ["light","dark"]) for(const palette of palettes) {
       const samples=await page.evaluate(async ([mode,palette,cursor,native])=>{
         document.querySelector('input[name="lm-appearance-mode"][value="'+mode+'"]').click();
@@ -266,9 +299,30 @@ for(const native of [false,true]) {
       },[mode,palette,cursor,native]);
       assert.ok(samples.length>=(native?11:14));
       for(const [role,ratio] of samples) {assert.ok(ratio>=4.5,mode+"/"+palette+" "+role+" "+ratio);n++;worst=Math.min(worst,ratio);}
-      if(native) assert.equal(await page.evaluate(()=>evidence()),before,"no serialized workbook styling changes");
+      if(native) {
+        assert.equal(await page.evaluate(()=>evidence()),before,"no serialized workbook styling changes");
+        const px=await nativeSurfacePixels(page);
+        if(palette==="default") {
+          byMode.set(mode,px);
+          papers.set(mode,new Set()); bands.set(mode,new Set());
+          if(mode==="light") {
+            assert.equal(px.paper,"255,255,255");
+            assert.equal(px.ink,"103,137,66");
+            assert.equal(px.explicitWhite,"255,255,255");
+          }
+        } else {
+          assert.equal(px.paper,px.field,mode+"/"+palette+" actual unformatted worksheet pixels");
+          papers.get(mode).add(px.paper);bands.get(mode).add(px.indexBand);
+          assert.notEqual(px.chrome,byMode.get(mode).chrome,mode+"/"+palette+" workbench chrome");
+          for(const key of ["ink","explicitWhite"]) assert.equal(px[key],byMode.get(mode)[key],mode+"/"+palette+" authored "+key);
+        }
+      }
     }
     assert.deepEqual(errors,[]);
+    if(native) for(const m of ["light","dark"]) {
+      assert.equal(papers.get(m).size,8,m+" named palettes actually paint eight distinct sheet backgrounds");
+      assert.equal(bands.get(m).size,8,m+" native row-index bands also track the palette");
+    }
     t.diagnostic(n+" measured text/background pairs, minimum "+worst.toFixed(3)+":1");
   });
 }
@@ -292,6 +346,8 @@ test("shipped SBS TextMate editor keeps syntax, active line and gutter readable 
     sbs.focus();
   },source);
   await page.locator(".cm-activeLine .tm-comment").first().waitFor();
+  await page.keyboard.press("Control+f");
+  await page.locator(".cm-search input.cm-textfield").first().waitFor();
   let total=0,worst=Infinity;
   for(const mode of ["light","dark"]) for(const palette of palettes){
     const records=await page.evaluate(async ([mode,palette])=>{
@@ -302,7 +358,16 @@ test("shipped SBS TextMate editor keeps syntax, active line and gutter readable 
         return x[0]*.2126+x[1]*.7152+x[2]*.0722;}
       const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
       function pixel(){return [...g.getImageData(0,0,1,1).data].slice(0,3);}
-      return [...document.querySelectorAll('.cm-content [class^="tm-"],.cm-lineNumbers .cm-gutterElement')].filter(el=>el.innerText.trim()).map(el=>{
+      const editor=document.querySelector(".cm-editor"), styles=getComputedStyle(doc);
+      function cssRGB(c){g.fillStyle=c;g.fillRect(0,0,1,1);return pixel().join(",");}
+      if(palette!=="default") for(const [selector,token,fallback] of [
+        [".cm-panels","--surface-2"],[".cm-panel .cm-textfield","--surface-field","--surface"],[".cm-panel .cm-button","--surface"]
+      ]) {
+        const actual=editor.querySelector(selector);if(!actual) throw Error("missing visible SBS Find UI: "+selector);
+        const swatch=styles.getPropertyValue(token).trim() || styles.getPropertyValue(fallback).trim();
+        if (cssRGB(getComputedStyle(actual).backgroundColor)!==cssRGB(swatch)) throw Error(mode+"/"+palette+" "+selector+" "+getComputedStyle(actual).backgroundColor+" != "+swatch);
+      }
+      return [...document.querySelectorAll('.cm-content [class^="tm-"],.cm-lineNumbers .cm-gutterElement,.cm-panel input.cm-textfield,.cm-panel button.cm-button')].filter(el=>el.innerText.trim()).map(el=>{
         const ancestors=[];for(let e=el;e;e=e.parentElement)ancestors.push(e);
         g.fillStyle="#fff";g.fillRect(0,0,1,1);
         for(const e of ancestors.reverse()){g.fillStyle=getComputedStyle(e).backgroundColor;g.fillRect(0,0,1,1);}

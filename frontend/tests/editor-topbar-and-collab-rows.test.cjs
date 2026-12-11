@@ -265,8 +265,8 @@ test("LMApi.moveItems sends target_id/place for object arg and direction for str
   assert.deepEqual(calls[2].body, { ids: [11, 12], direction: "up" });
 });
 
-test("grid.js attachUniverDark disconnects MutationObserver when adapter.dispose runs", () => {
-  const source = readRepoFile("app/static/js/lanmatrix/grid.js");
+test("native workbench appearance stops listening when either viewer closes", () => {
+  const source = readRepoFile("app/static/js/lanmatrix/univer_appearance.js");
   let disconnected = 0;
   let origDisposed = 0;
   class FakeMutationObserver {
@@ -295,12 +295,10 @@ test("grid.js attachUniverDark disconnects MutationObserver when adapter.dispose
     univerAPI: { toggleDarkMode: (dark) => toggled.push(dark) },
     dispose() { origDisposed += 1; },
   };
-  window.LMUniverDark(adapter);
+  window.LMUniverAppearance.attach(adapter);
   assert.deepEqual(toggled, [true]);
-  assert.ok(adapter._darkObserver);
 
   adapter.dispose();
   assert.equal(disconnected, 1);
   assert.equal(origDisposed, 1);
-  assert.equal(adapter._darkObserver, null);
 });

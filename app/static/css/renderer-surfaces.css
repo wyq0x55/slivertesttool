@@ -1,0 +1,64 @@
+/* The native spreadsheet canvas is transparent between authored cells. Paint
+   its host, not the bitmap or workbook data. Include dialogs portalled outside
+   the grid. Print and OS high contrast retain their own colors. */
+@media screen and (forced-colors: none) {
+  html[data-color-theme]:not([data-color-theme="default"])[data-theme="light"]
+  :is([data-u-comp="workbench-layout"], #univer-popup-portal) {
+    --univer-white: var(--surface);
+    --univer-gray-50: var(--surface-2);
+    --univer-gray-100: var(--container-emphasized);
+    --univer-gray-200: var(--border);
+    --univer-gray-500: var(--text-3);
+    --univer-gray-600: var(--text-2);
+    --univer-gray-700: var(--text-2);
+    --univer-gray-800: var(--text);
+    --univer-gray-900: var(--text);
+  }
+  html[data-color-theme]:not([data-color-theme="default"])[data-theme="dark"]
+  :is([data-u-comp="workbench-layout"], #univer-popup-portal) {
+    --univer-white: var(--text);
+    --univer-gray-300: var(--text-2);
+    --univer-gray-400: var(--text-3);
+    --univer-gray-600: var(--border);
+    --univer-gray-700: var(--container-emphasized);
+    --univer-gray-800: var(--surface-2);
+    --univer-gray-900: var(--surface);
+  }
+  html[data-color-theme]:not([data-color-theme="default"])
+  :is([data-u-comp="workbench-layout"], #univer-popup-portal) {
+    --univer-primary-50: var(--brand-soft);
+    --univer-primary-100: var(--container-emphasized);
+    --univer-primary-600: var(--brand);
+  }
+  html[data-color-theme]:not([data-color-theme="default"])
+  [data-u-comp="workbench-layout"] [data-range-selector] {
+    /* The native dark utility is !important. Explicit fills still paint over this. */
+    background-color: var(--surface-field, var(--surface)) !important;
+  }
+  html[data-color-theme]:not([data-color-theme="default"])
+  :is([data-u-comp="workbench-layout"], #univer-popup-portal)
+  :is(.univer-bg-primary-600, .\!univer-bg-primary-600).univer-text-white {
+    color: var(--text-on-brand);
+  }
+
+  /* CodeMirror's Find panel has its own neutral paper and gradient buttons. */
+  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panels,
+  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-tooltip {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panel .cm-textfield {
+    background: var(--surface-field, var(--surface));
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+  }
+  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panel .cm-button {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+  }
+  html[data-color-theme]:not([data-color-theme="default"]) .lm-sbs-editor .cm-panel .cm-button:hover {
+    background: var(--container-emphasized);
+  }
+}
