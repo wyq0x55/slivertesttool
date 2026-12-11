@@ -1,12 +1,12 @@
 // DOM computed styles cannot report an interpolated background pixel. Render
-// each distinct avatar paint in Edge, then compare its actual screenshot pixels
+// each distinct identity/auth-panel paint in Edge, then compare its actual pixels
 // to the undiluted text ink (WCAG doesn't measure anti-aliased glyph edges).
-// The entire square, including gradient ends outside the circle, is tested.
+// The entire square, even gradient ends outside an avatar's circle, is tested.
 const size=128, cols=4;
-module.exports = function avatarGradientAudit(lab) {
+module.exports = function textGradientAudit(lab) {
   const cache=new Map();
   return async function measure(result) {
-    const samples=result.avatarGradientSamples;
+    const samples=result.gradientSamples;
     const key=s=>JSON.stringify([s.image,s.under,s.fg]);
     const fresh=[...new Map(samples.filter(s=>!cache.has(key(s))).map(s=>[key(s),s])).values()];
     for(let i=0;i<fresh.length;i+=16) {
@@ -48,11 +48,12 @@ module.exports = function avatarGradientAudit(lab) {
       },{paints,png,size,cols});
       paints.forEach((p,n)=>cache.set(key(p),measures[n]));
     }
-    result.gradientAvatars=samples.length;result.gradientAvatarMin=null;
+    result.gradientAvatars=0;result.gradientAvatarMin=null;result.gradientAuthText=0;result.gradientAuthMin=null;
     for(const s of samples) {
       const {min,bg}=cache.get(key(s));
-      if(!Number.isFinite(min)) throw new Error('Avatar screenshot had no backed pixels');
-      result.gradientAvatarMin=Math.min(result.gradientAvatarMin??Infinity,min);
+      if(!Number.isFinite(min)) throw new Error('Gradient screenshot had no backed pixels');
+      const [count,slotMin]=s.family==='auth'?['gradientAuthText','gradientAuthMin']:['gradientAvatars','gradientAvatarMin'];
+      result[count]++;result[slotMin]=Math.min(result[slotMin]??Infinity,min);
       result.text++;result.textMin=Math.min(result.textMin,min);
       const slot=s.limit===3?'largeMin':'normalMin';
       result[slot]=Math.min(result[slot],min);
@@ -61,6 +62,6 @@ module.exports = function avatarGradientAudit(lab) {
         if(!prev || prev.ratio>min) result.errors[id]={ratio:min,min:s.limit,fg:s.fg,bg,gradient:s.image};
       }
     }
-    delete result.avatarGradientSamples;
+    delete result.gradientSamples;
   };
 };

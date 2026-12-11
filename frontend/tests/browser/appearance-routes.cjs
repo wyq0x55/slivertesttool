@@ -6,7 +6,7 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {chromium} = require('playwright');
 const inspect = require('./appearance-route-inspect.cjs');
-const avatarGradientAudit = require('./appearance-avatar-gradients.cjs');
+const textGradientAudit = require('./appearance-text-gradients.cjs');
 const {rules,checkSurface,checkPaletteGroup} = require('./appearance-surface-gate.cjs');
 const root = path.resolve(__dirname, '../../..');
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -85,7 +85,7 @@ async function main(){
     assert.deepEqual([...new Set(pages.map(x=>x.template))].sort(),all.sort(),'Every full-page template needs a scenario');
     browser=await chromium.launch({channel:process.env.APPEARANCE_BROWSER || 'msedge'});
     const gradientLab=await browser.newPage({deviceScaleFactor:1});
-    const verifyGradients=avatarGradientAudit(gradientLab);
+    const verifyGradients=textGradientAudit(gradientLab);
     const sanity=await browser.newPage();
     await sanity.setContent(`<body class="univer-dark" style="background:white;color:black">
       <p id=bad style="color:white">Invisible label</p><p id=near style="color:#81737a">Just below 4.5</p>
@@ -114,6 +114,10 @@ async function main(){
     assert.ok(avatars.errors['text-gradient #light-ink']?.ratio<3,'White-on-bright avatar regression must fail');
     assert.ok(avatars.errors['text-gradient #middle']?.ratio<4.5,'A failing ramp interior must not be rescued by passing stops');
     assert.ok(!avatars.errors['text-gradient #dark-ink'],'Dark ink on the bright ramp passes');
+    await sanity.setContent('<aside class="login-aside" style="background:linear-gradient(150deg,#fafafa,#eee)"><div style="color:white"><span id="panel-text">Forgot password</span><span id="own-paint" style="background:#151515">Back</span></div></aside>');
+    const panel=await sanity.evaluate(inspect);await verifyGradients(panel);
+    assert.equal(panel.gradientAuthText,1,'Measure the signed-out panel through a transparent descendant, but not through an opaque one');
+    assert.ok(panel.errors['text-gradient #panel-text']?.ratio<2 && !panel.errors['text #own-paint']);
     // Near-white is not sufficient, nor is tinting every theme the same color.
     await sanity.setContent('<body><div class="tile" style="background:#d0e1c9;padding:16px">Good first card</div><div id="card" class="tile" style="background:#fefcfc;padding:16px">White second card</div></body>');
     const sample=await sanity.evaluate(inspect,{card:'.tile'});

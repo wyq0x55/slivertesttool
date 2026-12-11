@@ -45,6 +45,8 @@ Use [WCAG 2.2 SC 1.4.3](https://www.w3.org/TR/WCAG22/#contrast-minimum) for text
 
 Identity avatars on the project list, membership and administration screens are not silently omitted because their backgrounds are gradients. For each visible set of generated initials, the gate reproduces the browser's computed gradient on an isolated square in the same Edge process, using its composited backdrop. It reads **all physical pixels** of this paint and checks the lowest unrounded ratio to the specified text ink, including gradient interiors. This deliberately includes the extreme ends outside a clipped circular avatar. Known-bad witnesses include white initials on a bright mint gradient, and a ramp whose ends pass but middle fails. The report's `gradientAvatars` counts repeated visible samples and `gradientAvatarMin` records the minimum; unrelated images, arbitrary transparency effects and author-selected fills are not claimed as tested gradients.
 
+The same raster check verifies visible text on the desktop login, registration and password panels across their entire background gradients, not just the color stops or the heading. Non-transparent intermediate layers do not qualify for this approximation. Reports separate `gradientAuthText` / `gradientAuthMin` from the avatar counts. These panels are absent on the small viewport by design.
+
 The synthetic Silver and multi-book Silver task lists also require two distinct, **visible text** status labels for passed and failed rows; the colored dots are redundant (a narrow [SC 1.4.1](https://www.w3.org/TR/WCAG22/#use-of-color) witness, not a site-wide use-of-color or WCAG certification).
 
 ## Surface color is an independent acceptance condition
