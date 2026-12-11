@@ -803,7 +803,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 /* ===== PART 9 · MEMBERS ================================================== */
 .mgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
 /* Positioned so `.mcard-select` can stretch over the whole card. */
-.mcard{ position:relative; background:var(--surface-field); border:1px solid var(--border); border-radius:var(--radius);
+.mcard{ position:relative; background:var(--surface-card); border:1px solid var(--border); border-radius:var(--radius);
   padding:18px; box-shadow:var(--shadow-sm);
   transition:transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease); }
 .mcard:hover{ transform:translateY(-2px); box-shadow:var(--shadow-md); border-color:var(--border-strong); }

@@ -57,15 +57,17 @@ spacing:
 
 ## Overview
 
-The console helps engineers answer three questions quickly. What is running? What needs a decision? Where is the evidence? A neutral canvas, thin borders and compact tables give status and test data room to stand out.
+The console helps engineers answer three questions quickly. What is running? What needs a decision? Where is the evidence? A layered canvas, thin borders and compact tables give status and test data room to stand out.
 
 [design-system.css](app/static/css/design-system.css) defines the shared tokens and primitives. All application stylesheets in `app/static/css/` consume the shared color, typography, radius, elevation, and backdrop tokens, enforced by static CSS invariant tests.
 
 ## Colors
 
-Light/dark mode (`html[data-theme]`) and color family (`html[data-color-theme]`) are independent preferences. Indigo is the default. Gofun, Yuzu, Tetsusabi, Sakura, Aotake, Ayame, Asagi and Yūnagi each have an exact four-stop decorative swatch and a separate set of contrast-tested light/dark roles in [appearance-palettes.css](app/static/css/appearance-palettes.css). Pages consume roles, not swatch hex values.
+Light/dark mode (`html[data-theme]`) and color family (`html[data-color-theme]`) are independent preferences. Indigo is the default. Gofun, Yuzu, Tetsusabi, Sakura, Aotake, Ayame, Asagi and Yūnagi each have four original reference pigments and a set of contrast-tested light/dark surface and ink roles in [appearance-palettes.css](app/static/css/appearance-palettes.css). Pages consume roles, not swatch hex values. The neutral paper/white treatment belongs to default Indigo, not to all nine families.
 
-Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use the subtle `--border` for decorative dividers and `--border-strong` for meaningful boundaries such as text inputs. Keep `--backdrop` for modal and drawer scrims, and the `--shadow-*` tokens for elevation.
+Read a reference as a set of materials, not one accent over white: Gofun mixes oyster and grey sage; Yuzu olive and citrus; Tetsusabi steel and copper; Sakura blossom and lilac; Aotake bamboo and straw; Ayame iris and lavender; Asagi marine teal and mist; Yūnagi evening navy and apricot. In named presets the navigation rail uses one pigment as a broad ground and an original stop as its current-location chip. Page, card, well and field stay visibly distinct in both modes. Dark mode deepens these same materials, not a common grey over every family.
+
+Use `--bg` for the page, `--surface` for panels and `--surface-2` for quieter containers and table headers. Use `--surface-field` for text-entry faces; use `--surface-nav` with its paired rail ink inside navigation. Use the subtle `--border` for decorative dividers and `--border-strong` for meaningful boundaries such as text inputs. Keep `--backdrop` for modal and drawer scrims, and the `--shadow-*` tokens for elevation.
 
 Use `--brand` for primary actions, `--brand-text` / `--brand-text-hover` for links, and `--brand-ring` for focus. Use `--text-on-brand` for type/icons on filled brand controls; a pale dark-mode accent needs dark ink. Use `--text-on-solid` only over verified semantic fills such as `--danger-solid`.
 
@@ -95,7 +97,7 @@ Prefer the shared 4px spacing scale. Use `--radius-xs` (6px) on small tags, badg
 
 ## Accessibility and Offline Use
 
-Check normal text at 4.5:1 and large text (24px, or 18.66px bold), informative marks, control boundaries and keyboard focus at 3:1 against their actual backgrounds. Run `node --test frontend/tests/appearance-contrast.test.cjs` for the 18 palette/mode combinations, including statuses on their own fills, chart marks on selected lanes, dark logs and the original indigo. This is a numeric token gate, not a substitute for checking actual pages with data, mounted sheets and responsive layouts. Respect the saved theme and the operating-system preference used for initial display. Keep runtime fonts and other assets local.
+Check normal text at 4.5:1 and large text (24px, or 18.66px bold), informative marks, control boundaries and keyboard focus at 3:1 against their actual backgrounds. Run `node --test frontend/tests/appearance-contrast.test.cjs` for the 18 palette/mode combinations, including statuses on their own fills, chart marks on selected lanes, dark logs and the original indigo. The same test rejects near-white named surfaces and collapsed role layers using perceptual color distance. This is a numeric token gate, not a substitute for checking actual pages with data, mounted sheets and responsive layouts. Respect the saved theme and the operating-system preference used for initial display. Keep runtime fonts and other assets local.
 
 ## Implementation
 

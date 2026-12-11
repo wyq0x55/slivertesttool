@@ -25,6 +25,7 @@ function tokens(source, selector) {
 }
 function computed(id, mode) {
   return Object.assign({}, tokens(base, ":root"), tokens(base, `[data-theme="${mode}"]`),
+    id === "default" ? {} : tokens(presets, `html[data-color-theme="${id}"]`),
     id === "default" ? {} : tokens(presets, 'html[data-color-theme]:not([data-color-theme="default"])'),
     id === "default" ? {} : tokens(presets, `html[data-color-theme="${id}"][data-theme="${mode}"]`),
     tokens(curves, "#lm-curves-content"),
@@ -58,6 +59,43 @@ test("eight reference palettes plus the original indigo, each with four source s
   }
 });
 
+// This is a design regression test, not a WCAG ratio. Contrast alone rewards
+// eight indistinguishable white card faces. Compare the perceptual distance
+// between actual pigments in OKLab, independently of the ink tests below.
+function lab(hexColor) {
+  const [r,g,b] = hexColor.slice(1).match(/../g).map(pair => {
+    const v=parseInt(pair,16)/255;
+    return v <= .04045 ? v / 12.92 : ((v+.055)/1.055)**2.4;
+  });
+  const l=Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b);
+  const m=Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b);
+  const s=Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b);
+  return [.2104542553*l + .793617785*m - .0040720468*s,
+    1.9779984951*l - 2.428592205*m + .4505937099*s,
+    .0259040371*l + .7827717662*m - .808675766*s];
+}
+function distance(a,b) {
+  const target=lab(b);
+  return Math.hypot(...lab(a).map((v,i) => v-target[i]));
+}
+for (const mode of ["light", "dark"]) test('reference surfaces stay distinct in '+mode, () => {
+  const families=paletteIds.filter(id=>id!=="default");
+  for(const role of ["bg","surface","surface-2","surface-field","surface-nav"]) {
+    const rendered=families.map(id=>hex(computed(id,mode),role));
+    assert.equal(new Set(rendered).size,families.length,"recycled --"+role);
+    if(mode==="light") for(const color of rendered)
+      assert.ok(distance(color,"#ffffff") >= .035,"paper-white --"+role+": "+color);
+  }
+  for(const id of families) {
+    const c=computed(id,mode), card=hex(c,"surface-card");
+    assert.ok(distance(card,hex(c,"bg")) >= .025,id+" card disappears into page");
+    assert.ok(distance(card,hex(c,"surface-2")) >= .02,id+" well is painted like card");
+    assert.ok(distance(card,hex(c,"surface-field")) >= .015,id+" field is painted like card");
+    const stops=[1,2,3,4].map(i=>hex(c,"swatch-"+i));
+    assert.ok(stops.includes(hex(c,"nav-selected")),id+" rail lost its source pigment");
+  }
+});
+
 for (const mode of ["light", "dark"]) for (const id of paletteIds) {
   test(`readable roles and distinguishable controls: ${id}/${mode}`, () => {
     const colors = computed(id, mode);
@@ -69,11 +107,15 @@ for (const mode of ["light", "dark"]) for (const id of paletteIds) {
         if (actual < minimum) bad.push(`--${ink} ${a} / --${ground} ${b}: ${actual.toFixed(2)} < ${minimum}`);
       }
     }
-    const surfaces = ["bg","surface","surface-2","brand-soft","container-emphasized"];
+    const surfaces = ["bg","surface","surface-2","surface-field","brand-soft","container-emphasized"];
     // Cards, tabs, sidebar, page subheads, labels, placeholders, table metadata,
     // selected rows, and links across the admin, project, SILS, and UT modules.
     meets(["text","text-2","text-3","brand-text","brand-text-hover"], surfaces, 4.5);
     meets(["text-on-brand"], ["brand","brand-active","brand-hover"], 4.5);
+    if (id !== "default") {
+      meets(["nav-ink"], ["surface-nav","nav-hover"], 4.5);
+      meets(["nav-selected-ink"], ["nav-selected"], 4.5);
+    }
     if (mode === "dark" && id !== "default") meets(["text"], ["palette-depth"], 4.5);
     meets(["text-on-brand"], ["brand-highlight"], 3); // svg logo on the gradient
     meets(["text-on-solid"], ["danger-solid","ok-solid"], 4.5); // toasts / destructive confirms

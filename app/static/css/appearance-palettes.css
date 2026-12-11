@@ -11,8 +11,9 @@ html[data-color-theme]:not([data-color-theme="default"]) {
   --swatch-1:#f7f8fa; --swatch-2:#eceef9; --swatch-3:#5e6ad2; --swatch-4:#454fad;
 }
 
-[data-color-theme-preview="gofun"] {
+html[data-color-theme="gofun"], [data-color-theme-preview="gofun"] {
   --swatch-1:#f4efe1; --swatch-2:#d8d6c8; --swatch-3:#aab3af; --swatch-4:#d8dcd7;
+  --nav-selected:var(--swatch-1); --nav-selected-ink:#27332c;
 }
 html[data-color-theme="gofun"][data-theme="light"] {
   --bg:#d8dcd7; --surface:#f4efe1; --surface-2:#e1e3d9;
@@ -32,13 +33,14 @@ html[data-color-theme="gofun"][data-theme="dark"] {
   --brand-highlight:#bbc6ba; --text-on-brand:#131716;
 }
 
-[data-color-theme-preview="yuzu"] {
+html[data-color-theme="yuzu"], [data-color-theme-preview="yuzu"] {
   --swatch-1:#505638; --swatch-2:#b5b953; --swatch-3:#f0dd70; --swatch-4:#f3edc4;
+  --nav-selected:var(--swatch-3); --nav-selected-ink:#393c24;
 }
 html[data-color-theme="yuzu"][data-theme="light"] {
   --bg:#e8e2ac; --surface:#f3edc4; --surface-2:#e0e4b3;
   --container-emphasized:#ece3a1; --border:#b5b773;
-  --surface-field:#f7f1ce; --surface-nav:#505638; --nav-ink:#f3edc4; --nav-hover:#626943;
+  --surface-field:#fbf5d4; --surface-nav:#505638; --nav-ink:#f3edc4; --nav-hover:#626943;
   --brand:#646322; --brand-hover:#575721; --brand-active:#4c4b1a;
   --brand-soft:#f1e07b; --brand-text:#5c5b1f; --brand-text-hover:var(--brand-active);
   --brand-highlight:#73702b;
@@ -53,32 +55,34 @@ html[data-color-theme="yuzu"][data-theme="dark"] {
   --brand-highlight:#ebd66d; --text-on-brand:#121411;
 }
 
-[data-color-theme-preview="tetsusabi"] {
+html[data-color-theme="tetsusabi"], [data-color-theme-preview="tetsusabi"] {
   --swatch-1:#323b42; --swatch-2:#6c8285; --swatch-3:#b37f6a; --swatch-4:#e4c5aa;
+  --nav-selected:var(--swatch-4); --nav-selected-ink:#323b42;
 }
 html[data-color-theme="tetsusabi"][data-theme="light"] {
   --bg:#d6dcda; --surface:#f0dbc8; --surface-2:#dae0de;
   --container-emphasized:#e5d6ca; --border:#b4aaa0;
   --surface-field:#f5e4d5; --surface-nav:#323b42; --nav-ink:#f5e3d3; --nav-hover:#49565a;
   --brand:#82503e; --brand-hover:#6b4539; --brand-active:#633d2f;
-  --brand-soft:#ecdbd0; --brand-text:#784a39; --brand-text-hover:var(--brand-active);
+  --brand-soft:#d2e3df; --brand-text:#784a39; --brand-text-hover:var(--brand-active);
   --brand-highlight:#805646;
 }
 html[data-color-theme="tetsusabi"][data-theme="dark"] {
   --palette-depth:#272e33;
   --bg:#1a292e; --surface:#293a3d; --surface-2:#393431;
   --container-emphasized:#403934; --border:#535451;
-  --surface-field:#223136; --surface-nav:#323b42; --nav-ink:#f0decf; --nav-hover:#424c50;
+  --surface-field:#223136; --surface-nav:#19272e; --nav-ink:#f0decf; --nav-hover:#424c50;
   --brand:#dbac90; --brand-hover:#dfb69d; --brand-active:#e4c2ad;
   --brand-soft:#3d3430; --brand-text:#dcae93; --brand-text-hover:var(--brand-active);
   --brand-highlight:#d1a88f; --text-on-brand:#0e1112;
 }
 
-[data-color-theme-preview="sakura"] {
+html[data-color-theme="sakura"], [data-color-theme-preview="sakura"] {
   --swatch-1:#f5ebe2; --swatch-2:#ecc3c1; --swatch-3:#d796a5; --swatch-4:#b6a6bc;
+  --nav-selected:var(--swatch-2); --nav-selected-ink:#342937;
 }
 html[data-color-theme="sakura"][data-theme="light"] {
-  --bg:#e7d8df; --surface:#f3dcd7; --surface-2:#ebdae3;
+  --bg:#e7d8df; --surface:#f7e3db; --surface-2:#ebdae3;
   --container-emphasized:#e8d4d6; --border:#c0a6ad;
   --surface-field:#f5ebe2; --surface-nav:#b6a6bc; --nav-ink:#342937; --nav-hover:#c5b6c8;
   --brand:#944963; --brand-hover:#82435a; --brand-active:#70374b;
@@ -89,14 +93,15 @@ html[data-color-theme="sakura"][data-theme="dark"] {
   --palette-depth:#5b4151;
   --bg:#2e222b; --surface:#412d39; --surface-2:#3a3443;
   --container-emphasized:#483745; --border:#614653;
-  --surface-field:#342932; --surface-nav:#3c2b38; --nav-ink:#f5ebe2; --nav-hover:#503848;
+  --surface-field:#342932; --surface-nav:#29212f; --nav-ink:#f5ebe2; --nav-hover:#503848;
   --brand:#eab3c1; --brand-hover:#edbcc8; --brand-active:#efc7d1;
   --brand-soft:#453242; --brand-text:#ebb5c3; --brand-text-hover:var(--brand-active);
   --brand-highlight:#e8b0be; --text-on-brand:#171418;
 }
 
-[data-color-theme-preview="aotake"] {
+html[data-color-theme="aotake"], [data-color-theme-preview="aotake"] {
   --swatch-1:#285850; --swatch-2:#529a76; --swatch-3:#a6c99a; --swatch-4:#e4e2b7;
+  --nav-selected:var(--swatch-3); --nav-selected-ink:#163c34;
 }
 html[data-color-theme="aotake"][data-theme="light"] {
   --bg:#d0e1c9; --surface:#dcebd5; --surface-2:#e4e2b7;
@@ -108,28 +113,29 @@ html[data-color-theme="aotake"][data-theme="light"] {
 }
 html[data-color-theme="aotake"][data-theme="dark"] {
   --palette-depth:#1f453e;
-  --bg:#102b25; --surface:#213b30; --surface-2:#2b3d31;
+  --bg:#102b25; --surface:#213b30; --surface-2:#354433;
   --container-emphasized:#304234; --border:#4a5c48;
-  --surface-field:#172e28; --surface-nav:#1b3933; --nav-ink:#e4e2b7; --nav-hover:#294c41;
+  --surface-field:#172e28; --surface-nav:#152e2b; --nav-ink:#e4e2b7; --nav-hover:#294c41;
   --brand:#a6c99a; --brand-hover:#b1cfa6; --brand-active:#bdd7b4;
   --brand-soft:#304031; --brand-text:#a9cb9d; --brand-text-hover:var(--brand-active);
   --brand-highlight:#a6c99a; --text-on-brand:#0c1514;
 }
 
-[data-color-theme-preview="ayame"] {
+html[data-color-theme="ayame"], [data-color-theme-preview="ayame"] {
   --swatch-1:#e3dcec; --swatch-2:#b3a4d7; --swatch-3:#8062aa; --swatch-4:#432e61;
+  --nav-selected:var(--swatch-2); --nav-selected-ink:#332445;
 }
 html[data-color-theme="ayame"][data-theme="light"] {
-  --bg:#dfd5ec; --surface:#e3dcec; --surface-2:#e1dced;
+  --bg:#dfd5ec; --surface:#eee5f3; --surface-2:#dfdcef;
   --container-emphasized:#e0d4eb; --border:#b3a1c4;
-  --surface-field:#ece3f1; --surface-nav:#432e61; --nav-ink:#e9e2f2; --nav-hover:#57416f;
+  --surface-field:#e3dcec; --surface-nav:#432e61; --nav-ink:#e9e2f2; --nav-hover:#57416f;
   --brand:#68488c; --brand-hover:#593d79; --brand-active:#4f376a;
   --brand-soft:#e5daee; --brand-text:#604281; --brand-text-hover:var(--brand-active);
   --brand-highlight:#705294;
 }
 html[data-color-theme="ayame"][data-theme="dark"] {
   --palette-depth:#34244c;
-  --bg:#241b32; --surface:#362b45; --surface-2:#3a304a;
+  --bg:#241b32; --surface:#362b45; --surface-2:#403450;
   --container-emphasized:#43344e; --border:#53455f;
   --surface-field:#2c233a; --surface-nav:#37264c; --nav-ink:#e3dcec; --nav-hover:#49365d;
   --brand:#c6afe5; --brand-hover:#cdb9e8; --brand-active:#d5c4ec;
@@ -137,8 +143,9 @@ html[data-color-theme="ayame"][data-theme="dark"] {
   --brand-highlight:#c4aee4; --text-on-brand:#100f17;
 }
 
-[data-color-theme-preview="asagi"] {
+html[data-color-theme="asagi"], [data-color-theme-preview="asagi"] {
   --swatch-1:#e3eee4; --swatch-2:#97d2ce; --swatch-3:#4f959e; --swatch-4:#284a5c;
+  --nav-selected:var(--swatch-2); --nav-selected-ink:#153a48;
 }
 html[data-color-theme="asagi"][data-theme="light"] {
   --bg:#c8e1dd; --surface:#d6eae2; --surface-2:#c8e4e3;
@@ -150,7 +157,7 @@ html[data-color-theme="asagi"][data-theme="light"] {
 }
 html[data-color-theme="asagi"][data-theme="dark"] {
   --palette-depth:#1f3a48;
-  --bg:#122a32; --surface:#213b42; --surface-2:#273f47;
+  --bg:#122a32; --surface:#213b42; --surface-2:#2d4650;
   --container-emphasized:#28434a; --border:#48616a;
   --surface-field:#1a3139; --surface-nav:#1e3542; --nav-ink:#e3eee4; --nav-hover:#2d4954;
   --brand:#97d2ce; --brand-hover:#a3d7d4; --brand-active:#b2dedb;
@@ -158,25 +165,36 @@ html[data-color-theme="asagi"][data-theme="dark"] {
   --brand-highlight:#97d2ce; --text-on-brand:#0c1316;
 }
 
-[data-color-theme-preview="yunagi"] {
+html[data-color-theme="yunagi"], [data-color-theme-preview="yunagi"] {
   --swatch-1:#c7bed0; --swatch-2:#f5ac83; --swatch-3:#785b7b; --swatch-4:#212742;
+  --nav-selected:var(--swatch-2); --nav-selected-ink:#302a38;
 }
 html[data-color-theme="yunagi"][data-theme="light"] {
   --bg:#ded6e3; --surface:#f3d9ca; --surface-2:#e3dce7;
   --container-emphasized:#ecd4c8; --border:#bda8b3;
   --surface-field:#eee3e5; --surface-nav:#212742; --nav-ink:#f4d9c8; --nav-hover:#36394e;
   --brand:#735371; --brand-hover:#5e455f; --brand-active:#573f56;
-  --brand-soft:#f6d9c9; --brand-text:#6a4c68; --brand-text-hover:var(--brand-active);
+  --brand-soft:#e6dcec; --brand-text:#6a4c68; --brand-text-hover:var(--brand-active);
   --brand-highlight:#815d73;
 }
 html[data-color-theme="yunagi"][data-theme="dark"] {
   --palette-depth:#1a1e33;
-  --bg:#211f35; --surface:#322d43; --surface-2:#3b3043;
+  --bg:#211f35; --surface:#322d43; --surface-2:#443344;
   --container-emphasized:#443542; --border:#5a4757;
   --surface-field:#29273b; --surface-nav:#212742; --nav-ink:#efd5c5; --nav-hover:#343851;
   --brand:#f5ac83; --brand-hover:#f6b692; --brand-active:#f8c2a3;
   --brand-soft:#42313a; --brand-text:#f5ae87; --brand-text-hover:var(--brand-active);
   --brand-highlight:#f5ac83; --text-on-brand:#0b0e12;
+}
+
+/* These native fields/pickers are also used without an app control class.
+   Preserve their keyboard and browser behavior; change the painted face only. */
+html[data-color-theme]:not([data-color-theme="default"]) input:is([type=url],[type=date]) {
+  background-color:var(--surface-field); color:var(--text); border-color:var(--border-strong);
+}
+html[data-color-theme]:not([data-color-theme="default"]) input::file-selector-button {
+  background-color:var(--surface-field); color:var(--text); border:1px solid var(--border-strong);
+  border-radius:var(--radius-xs); font:inherit;
 }
 
 /* The rail takes a deeper (or mineral, for Gofun/Sakura) source stop. Scope
@@ -191,7 +209,17 @@ html[data-color-theme]:not([data-color-theme="default"]) .side {
 }
 html[data-color-theme]:not([data-color-theme="default"]) .nav a[aria-current="page"],
 html[data-color-theme]:not([data-color-theme="default"]) .nav a.active {
-  box-shadow:inset 3px 0 0 var(--brand-text);
+  background:var(--nav-selected); color:var(--nav-selected-ink);
+  box-shadow:inset 3px 0 0 currentColor;
+}
+/* Repeat the navigation pigment on the signed-out desktop view. Both ends
+   share a verified ink; the form remains its own lighter material. */
+html[data-theme="light"][data-color-theme]:not([data-color-theme="default"]) .login-aside {
+  color:var(--nav-ink);
+  background:linear-gradient(150deg,var(--surface-nav),var(--nav-hover));
+}
+html[data-theme="light"][data-color-theme]:not([data-color-theme="default"]) .login-aside .logo {
+  color:var(--nav-selected-ink); background:var(--nav-selected);
 }
 /* A bright dark-mode button is a small accent, not a half-screen light source.
    Give the desktop sign-in panel a darker wash from the same reference. */
