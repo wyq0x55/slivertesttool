@@ -21,10 +21,11 @@
   var requestEpoch = 0;
   var submitting = false;
   var bound = false;
+  var configEpoch = 0;
 
   function $(id) { return document.getElementById(id); }
   function stateOf(t) { return t.latest_job ? t.latest_job.state : null; }
-  function selectable(t) { return U.can("edit") && t.in_index && !U.ACTIVE[stateOf(t)]; }
+  function selectable(t) { return bound && U.can("edit") && t.in_index && !U.ACTIVE[stateOf(t)]; }
 
   function visible(t) {
     if (!(U.FILTERS[filter] || U.FILTERS[""])(stateOf(t))) return false;
@@ -48,10 +49,11 @@
     var tip = j && j.state === "approved" && j.last_verdict && j.last_verdict !== "PASS"
       ? "人工审核通过（机器判定 " + j.last_verdict + "）" : "";
     return '<tr' + (t.in_index ? "" : ' class="is-stale" title="已不在当前索引中"') + ">" +
-      '<td><input type="checkbox" data-target="' + t.id + '"' +
+      '<td class="ut-check"><input type="checkbox" aria-label="选择函数 ' + esc(t.function) + '" data-target="' + t.id + '"' +
       (selected.has(t.id) ? " checked" : "") + (selectable(t) ? "" : " disabled") + "></td>" +
       '<td class="ut-num">' + esc(t.row_no) + "</td>" +
-      "<td><code>" + esc(t.function) + "</code>" +
+      '<td class="lm-cell-testid">' + (j ? '<a href="/lanmatrix/projects/' + pid + '/tasks?job=' + j.id + '">' : "") +
+        "<code>" + esc(t.function) + "</code>" + (j ? "</a>" : "") +
         '<div class="ut-src submuted" title="' + esc(t.source_rel) + '">' + esc(t.source_name) + "</div></td>" +
       "<td>" + U.statePill(j && j.state, tip) + "</td>" +
       "<td>" + U.verdictPill(j && j.last_verdict) + "</td>" +
@@ -60,18 +62,20 @@
   }
 
   function render() {
+    var rows = targets.filter(visible);
     var counts = {};
-    targets.forEach(function (t) {
+    rows.forEach(function (t) {
       var s = stateOf(t) || "none";
       counts[s] = (counts[s] || 0) + 1;
     });
-    $("ut-counts").textContent = "共 " + targets.length + " 个函数 · 待审核 " +
+    $("ut-counts").textContent = (rows.length !== targets.length ? "显示 " + rows.length + " / " : "共 ") + targets.length + " 个函数 · 待审核 " +
       (counts.awaiting_review || 0) + " · 需人工 " + (counts.needs_human || 0) +
       " · 审核通过 " + (counts.approved || 0);
-    var rows = targets.filter(visible);
+    var focused = Number(document.activeElement?.dataset?.target);
     $("ut-rows").innerHTML = rows.length ? rows.map(row).join("") :
       '<tr><td colspan="7" class="muted">' + (targets.length ? "没有符合条件的函数" :
-        "尚未读取索引：确认项目绑定后点击「重新读取索引」") + "</td></tr>";
+        bound && U.can("edit") ? "点击「重新读取索引」加载待测函数" : "暂无待测函数") + "</td></tr>";
+    if (focused) $("ut-rows").querySelector('input[data-target="' + focused + '"]:enabled')?.focus({ preventScroll: true });
     var boxes = rows.filter(selectable);
     var checkAll = $("ut-all");
     var ticked = boxes.filter(function (t) { return selected.has(t.id); }).length;
@@ -79,6 +83,11 @@
     // mixed paint, so a full selection after a partial one keeps the dash.
     checkAll.checked = boxes.length > 0 && ticked === boxes.length;
     checkAll.indeterminate = ticked > 0 && ticked < boxes.length;
+    checkAll.disabled = boxes.length === 0;
+    $("ut-target-selection").hidden = selected.size === 0;
+    var outside = selected.size - ticked;
+    $("ut-target-summary").textContent = "已选 " + selected.size + " 个函数" +
+      (outside ? "，其中 " + outside + " 个不在当前筛选内，也会入队" : "");
     $("ut-enqueue").disabled = !bound || submitting || selected.size === 0;
     $("ut-enqueue-label").textContent = selected.size ? "加入队列（" + selected.size + "）" : "加入队列";
   }
@@ -139,7 +148,34 @@
     });
     render();
   });
-  $("ut-refresh").addEventListener("click", refresh);
+  $("ut-clear-targets").addEventListener("click", function () {
+    selected.clear();
+    render();
+    $("ut-q").focus();
+  });
+  async function refreshConfig() {
+    var epoch = ++configEpoch;
+    var message;
+    try {
+      var config = await LMApi.utGetConfig(pid);
+      if (epoch !== configEpoch) return;
+      var gaps = U.bindingGaps(config);
+      message = gaps.length ? "读取索引和入队前，请完成" + gaps.join("、") + "。" : "";
+    } catch (error) {
+      if (epoch !== configEpoch) return;
+      message = "无法读取项目绑定，请刷新重试。" + error.message;
+    }
+    bound = !message;
+    $("ut-binding-message").textContent = message;
+    $("ut-unbound").hidden = bound;
+    $("ut-import").disabled = !bound || submitting;
+    if (!bound) selected.clear();
+    render();
+  }
+  $("ut-refresh").addEventListener("click", function () {
+    refreshConfig();
+    refresh();
+  });
   $("ut-import").addEventListener("click", async function () {
     if (submitting || !bound || !U.can("edit")) return;
     submitting = true;
@@ -188,12 +224,7 @@
     $("ut-q").value = query;
     U.selectFilter($("ut-filter"), filter);
     $("ut-import").disabled = true;
-    LMApi.utGetConfig(pid).then(function (c) {
-      bound = !!(c && c.manifest_path);
-      $("ut-unbound").hidden = bound;
-      $("ut-import").disabled = !bound || submitting;
-      render();
-    }).catch(function (e) { say(e.message, true); });
+    refreshConfig();
     refresh();
   });
 })(window, document);

@@ -72,7 +72,7 @@ function harness(capabilities = { edit: true, review: true }, page = "ut_tasks.j
         return failList ? Promise.reject(new Error("list offline")) : Promise.resolve(lists.jobs || []);
       },
       utBatches: () => Promise.resolve(lists.batches || []),
-      utGetConfig: () => Promise.resolve({ manifest_path: "manifest.json" }),
+      utGetConfig: () => Promise.resolve(lists.config ?? { manifest_path: "manifest.json", product_root: "src", index_csv: "index.csv", execution_backend: "clang" }),
       utTargets: () => {
         calls.targets += 1;
         return Promise.resolve(lists.targets || [
@@ -1724,6 +1724,23 @@ test("cancelled or concurrent confirmations never submit duplicate batches", asy
   requeueRow(h, 7);
   await settle();
   assert.equal(confirmations, 2);
+});
+
+test("missing binding stops requeue before confirmation and keeps the selection", async () => {
+  let confirmations = 0;
+  const h = harness(undefined, "ut_tasks.js", {
+    jobs: [listed(1, "error", { target: { id: 7, in_index: true } })],
+    config: { manifest_path: "manifest.json", product_root: "src" },
+    confirm: () => { confirmations += 1; return true; },
+  });
+  await settle();
+  selectJob(h, 1);
+  h.click("ut-requeue");
+  await settle();
+  assert.equal(confirmations, 0);
+  assert.equal(h.batches.length, 0);
+  assert.match(h.get("ut-status").textContent, /项目绑定.*函数索引 CSV/);
+  assert.equal(h.get("ut-requeue-label").textContent, "重新入队（1）");
 });
 
 test("a rejected requeue keeps selection and shows the server error", async () => {

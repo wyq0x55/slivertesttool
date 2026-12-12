@@ -379,6 +379,7 @@ test("ut_tasks.js populates #ut-cfg-toolchain-profile from available_toolchains 
         appendChild(node) { this.children.push(node); },
         removeChild(node) { this.children.splice(this.children.indexOf(node), 1); },
         showModal() { this.open = true; },
+        focus() {},
         close() { this.open = false; },
       });
     }
@@ -472,6 +473,8 @@ test("ut_tasks.js populates #ut-cfg-toolchain-profile from available_toolchains 
   await settle();
 
   const selectEl = get("ut-cfg-toolchain-profile");
+  assert.equal(selectEl.innerHTML, "");
+  await get("ut-cfg-open").listeners.click();
   assert.match(selectEl.innerHTML, /value="default"/);
   assert.match(selectEl.innerHTML, /value="llvm-18-win64"[\s\S]*LLVM 18\.1 Win64 Qualification/);
   assert.equal(selectEl.value, "llvm-18-win64");
@@ -507,4 +510,19 @@ test("ut_tasks.js populates #ut-cfg-toolchain-profile from available_toolchains 
   assert.equal(putPayloads[1].pid, 4);
   assert.equal(putPayloads[1].values.toolchain_profile, "default");
   assert.equal(putPayloads[1].values.host_clang, "D:/CustomLLVM/bin/clang.exe");
+  await get("ut-cfg-open").listeners.click();
+  const clang = get("ut-cfg-host-clang");
+  clang.value = "D:/edited/clang.exe";
+  LMApi.utPutConfig = async () => { throw new Error("rejected path"); };
+  get("ut-cfg-save").listeners.click();
+  await settle();
+  assert.equal(clang.value, "D:/edited/clang.exe");
+  assert.equal(get("ut-cfg-save").disabled, false);
+  assert.equal(get("ut-cfg-status").textContent, "rejected path");
+  get("ut-cfg-cancel").listeners.click();
+  LMApi.utGetConfig = async () => { throw new Error("offline"); };
+  await get("ut-cfg-open").listeners.click();
+  assert.equal(get("ut-cfg-fields").hidden, true);
+  assert.equal(get("ut-cfg-save").disabled, true);
+  assert.ok(get("ut-cfg-status").textContent);
 });

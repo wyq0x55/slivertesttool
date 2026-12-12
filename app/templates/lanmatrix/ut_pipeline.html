@@ -9,14 +9,14 @@
   <div class="page-head">
     <div class="ttl">
       <h1 id="lm-ut-page-title">实施一览</h1>
-      <p>勾选待测函数加入队列，在「任务与运行」查看结果。</p>
+      <p id="ut-counts"></p>
     </div>
     <div class="head-actions">
       <button class="btn" id="ut-refresh" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg>
         刷新
       </button>
-      <button class="btn" id="ut-import" type="button"{% if not project_capabilities.edit %} hidden{% endif %}>
+      <button class="btn" id="ut-import" type="button" disabled{% if not project_capabilities.edit %} hidden{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
         重新读取索引
       </button>
@@ -29,29 +29,31 @@
   <p id="ut-status" role="status" aria-live="polite"></p>
 
   <div class="ut-banner" id="ut-unbound" hidden>
-    <span>尚未配置项目绑定，无法读取索引或入队。</span>
+    <span id="ut-binding-message" role="status"></span>
     <span class="spacer"></span>
-    <a class="btn small" href="/lanmatrix/projects/{{ project_id }}/settings/binding">前往设置</a>
+    <a class="btn small" href="/lanmatrix/projects/{{ project_id }}/settings/binding">查看项目绑定</a>
   </div>
 
-  <div class="toolbar">
+  <search class="toolbar lm-worklist-filters" aria-label="筛选函数">
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
-      <input type="search" id="ut-q" placeholder="搜索函数 / 源文件…" aria-label="搜索函数 / 源文件…" autocomplete="off">
+      <input type="search" id="ut-q" placeholder="搜索函数 / 源文件…" aria-label="搜索函数 / 源文件…" autocomplete="off" spellcheck="false">
     </div>
     {{ ut_filters(show_unrun=true, show_rejected=true) }}
-    <span class="grow"></span>
-    <span class="muted text-small" id="ut-counts"></span>
-  </div>
+  </search>
 
-  <div class="tablecard">
+  <div class="tablecard lm-worklist">
+    <div class="tc-head lm-task-batch" id="ut-target-selection" hidden>
+      <strong id="ut-target-summary" role="status"></strong>
+      <button type="button" class="btn small" id="ut-clear-targets">清空选择</button>
+    </div>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-page-title">
       <table class="dt ut-table lm-tasks-table">
         <caption class="lm-sr-only">实施任务列表</caption>
         <thead>
           <tr>
             <th scope="col" class="ut-check"><input type="checkbox" id="ut-all" title="全选/全不选（当前筛选）" aria-label="全选/全不选（当前筛选）"></th>
-            <th scope="col">No.</th>
+            <th scope="col">序号</th>
             <th scope="col">函数 <span class="submuted">· 源文件</span></th>
             <th scope="col">状态</th>
             <th scope="col">机器判定</th>

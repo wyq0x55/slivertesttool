@@ -8,7 +8,7 @@
 <div class="content lm-ut-binding" data-project="{{ project_id }}">
   {{ settings_tabs(project_id, "binding") }}
   <div class="page-head">
-    <div class="ttl"><h1>项目绑定</h1><p>配置源码位置和测试要求。保存后的更改用于新批次。</p></div>
+    <div class="ttl"><h1>项目绑定</h1><p>ut-agent 使用保存后的配置生成新批次，已有作业不受影响。</p></div>
     <div class="head-actions">
       <span id="ut-draft-state" class="ut-draft-state" role="status" aria-live="polite">正在加载…</span>
       <button class="btn" id="ut-config-reset" type="button" disabled{% if not project_capabilities.configure %} hidden{% endif %}>放弃更改</button>
@@ -17,40 +17,67 @@
   </div>
   <p id="ut-status" class="muted" role="status" aria-live="polite"></p>
   <p id="ut-binding-error" class="ut-binding-error" role="alert" tabindex="-1" hidden></p>
+  <div class="ut-binding-info">
+    <span id="ut-binding-summary" role="status"></span>
+    <a id="ut-open-targets" href="/lanmatrix/projects/{{ project_id }}/ut" hidden>查看实施一览 →</a>
+  </div>
   <div class="ut-form-grid">
     <section class="panel ut-settings-section" aria-labelledby="ut-manifest-heading">
       <div class="ut-section-head">
-        <div class="ut-section-title"><span class="ut-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7a2 2 0 0 1 2-2h3.5l2 2H18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 13h6"/></svg></span><div><h2 id="ut-manifest-heading">基本配置</h2><p>项目标识、目标平台与上传的源码位置。</p></div></div>
+        <h2 id="ut-manifest-heading">项目与源码</h2>
         <button class="btn" id="ut-manifest-import" type="button" disabled{% if not project_capabilities.configure %} hidden{% endif %}>导入 JSON</button>
       </div>
       <input id="ut-manifest-file" type="file" accept=".json,application/json" hidden disabled>
       <div class="ut-fields">
-        <div class="field"><label for="ut-m-project-id">项目标识 <span class="ut-required" aria-hidden="true">*</span></label><input id="ut-m-project-id" required autocomplete="off" placeholder="项目编号或唯一标识"></div>
-        <div class="field"><label for="ut-m-build-abi">指针宽度 <span class="ut-required" aria-hidden="true">*</span></label><select id="ut-m-build-abi" required aria-describedby="ut-build-abi-hint ut-build-abi-description"><option value="">请选择指针宽度</option></select><p class="ut-hint" id="ut-build-abi-hint">按目标平台选择 32 位或 64 位。仅无指针函数可选择不声明。</p><p class="ut-hint ut-choice-detail" id="ut-build-abi-description" aria-live="polite"></p></div>
-      </div>
-      <div class="ut-group">
-        <h3 class="ut-group-title">源码位置<span class="ut-hint">各客户端上传源码，平台保存在本项目中，不再填写服务器路径。</span></h3>
-        <div class="ut-fields">
-          <div class="field ut-field-wide"><label for="ut-source-file">源码压缩包</label><input id="ut-source-file" type="file" accept=".zip,application/zip" aria-describedby="ut-product-root-hint"{% if not project_capabilities.configure %} disabled{% endif %}><p class="ut-hint" id="ut-product-root-hint">请保留源码目录结构，系统按函数索引中的路径匹配压缩包内的文件。</p></div>
-          <div class="field ut-field-wide"><label for="ut-index-file">函数索引 CSV</label><input id="ut-index-file" type="file" accept=".csv,text/csv"{% if not project_capabilities.configure %} disabled{% endif %}><p class="ut-hint" id="ut-index-csv-hint">从索引读取待测函数。可以只替换压缩包或只替换索引。</p></div>
-          <div class="ut-source-actions"><button class="btn primary" id="ut-source-upload" type="button" disabled{% if not project_capabilities.configure %} hidden{% endif %}>上传源码</button><p id="ut-source-status" class="ut-hint" role="status" aria-live="polite">尚未上传。</p></div>
+        <div class="field"><label for="ut-m-project-id">项目标识 <span class="ut-required" aria-hidden="true">*</span></label><input id="ut-m-project-id" required autocomplete="off" spellcheck="false" placeholder="项目编号或唯一标识"></div>
+        <div class="field">
+          <label for="ut-m-build-abi">目标平台指针宽度 <span class="ut-required" aria-hidden="true">*</span></label>
+          <select id="ut-m-build-abi" required aria-describedby="ut-build-abi-description"><option value="">请选择指针宽度</option></select>
+          <p class="ut-hint ut-choice-detail" id="ut-build-abi-description" aria-live="polite"></p>
+          <details class="ut-disclosure ut-hint" id="ut-abi-details" hidden>
+            <summary>ut-agent 原始说明</summary>
+            <p id="ut-abi-reference" class="ut-choice-detail"></p>
+          </details>
         </div>
       </div>
+      <fieldset class="ut-group">
+        <legend class="ut-group-title">源码文件</legend>
+        <div class="ut-fields">
+          <div class="field">
+            <label for="ut-source-file">源码包 ZIP</label>
+            <div class="ut-file-picker">
+              <input id="ut-source-file" type="file" accept=".zip,application/zip" aria-describedby="ut-product-root-hint" disabled>
+              <span aria-hidden="true">选择文件</span><span id="ut-source-file-name" aria-hidden="true">未选择文件</span>
+            </div>
+            <p class="ut-hint" id="ut-product-root-hint">保留源码目录结构，路径需与索引一致。</p>
+          </div>
+          <div class="field">
+            <label for="ut-index-file">函数索引 CSV</label>
+            <div class="ut-file-picker">
+              <input id="ut-index-file" type="file" accept=".csv,text/csv" aria-describedby="ut-index-csv-hint" disabled>
+              <span aria-hidden="true">选择文件</span><span id="ut-index-file-name" aria-hidden="true">未选择文件</span>
+            </div>
+            <p class="ut-hint" id="ut-index-csv-hint">用于读取待测函数。两个文件可分别替换。</p>
+          </div>
+          <div class="ut-source-actions ut-field-wide"><button class="btn" id="ut-source-upload" type="button" disabled{% if not project_capabilities.configure %} hidden{% endif %}>上传文件</button><p id="ut-source-status" class="ut-hint" role="status" aria-live="polite">尚未上传。</p></div>
+        </div>
+      </fieldset>
       <div id="ut-legacy-fields" class="ut-legacy" role="status" hidden>
         <p id="ut-legacy-description">清单含有已不再支持的字段：<span id="ut-legacy-list"></span>。移除后请复核原有要求，再保存为新批次配置。</p>
         <button class="btn" id="ut-legacy-remove" type="button" aria-describedby="ut-legacy-description" disabled>移除旧版字段</button>
       </div>
     </section>
     <section id="ut-policy-section" class="panel ut-settings-section" aria-labelledby="ut-policy-heading">
-      <div class="ut-section-head"><div class="ut-section-title"><span class="ut-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><div><h2 id="ut-policy-heading">测试要求</h2><p>勾选需要生成的测试观点。</p></div></div></div>
-      <p class="ut-policy-fixed">固定包含：最小值、最大值与边界值本身。</p>
+      <div class="ut-section-head"><h2 id="ut-policy-heading">测试要求</h2><p>始终包含最小值、最大值和边界值本身。</p></div>
       <div class="field" id="ut-policy-template-field" hidden>
         <label for="ut-policy-template">测试要求模板</label>
         <select id="ut-policy-template" name="test_requirement_template" aria-describedby="ut-policy-template-hint ut-policy-template-note" disabled></select>
-        <p class="ut-hint" id="ut-policy-template-hint">选择测试基准会预填下方要求。可逐项修改，保存后生效。</p>
+        <p class="ut-hint" id="ut-policy-template-hint">选择模板后可逐项调整，保存后生效。</p>
         <p class="ut-hint" id="ut-policy-template-note" hidden></p>
       </div>
       <div class="ut-policy-list">
+        <fieldset class="ut-group">
+        <legend class="ut-group-title">边界与相邻值</legend>
         <label class="ut-check-option"><input id="ut-m-test_policy-equality_adjacent" type="checkbox" aria-describedby="ut-policy-equality-hint"><span><span class="ut-check-title">等值比较相邻值（== / != ±1）</span><span class="ut-hint" id="ut-policy-equality-hint">开启为 5 值（含 ±1）；关闭为 3 值（最小、常量、最大）。</span></span></label>
         <div class="field ut-policy-select">
           <label for="ut-m-test_policy-relational_adjacent">大小比较相邻值（&lt; / &lt;= / &gt; / &gt;=）</label>
@@ -64,11 +91,15 @@
         </div>
         <label class="ut-check-option"><input id="ut-m-test_policy-switch_adjacent" type="checkbox" aria-describedby="ut-policy-switch-hint"><span><span class="ut-check-title">switch case 相邻值（±1）</span><span class="ut-hint" id="ut-policy-switch-hint">为每个 switch case 常量增加 −1 和 +1 边界用例。</span></span></label>
         <label class="ut-check-option"><input id="ut-m-test_policy-assignment_adjacent" type="checkbox" aria-describedby="ut-policy-assignment-hint"><span><span class="ut-check-title">异型代入源端相邻值（MIN+1 / MAX−1）</span><span class="ut-hint" id="ut-policy-assignment-hint">不同类型赋值时增加源端最小值 +1 与最大值 −1 的用例。</span></span></label>
+        </fieldset>
+        <fieldset class="ut-group">
+        <legend class="ut-group-title">覆盖与运算</legend>
         <label class="ut-check-option"><input id="ut-m-test_policy-c1" type="checkbox" aria-describedby="ut-policy-c1-hint"><span><span class="ut-check-title">C1 分支覆盖</span><span class="ut-hint" id="ut-policy-c1-hint">覆盖分支的各个结果。</span></span></label>
         <label class="ut-check-option"><input id="ut-m-test_policy-mcdc" type="checkbox" aria-describedby="ut-policy-mcdc-hint"><span><span class="ut-check-title">MC/DC</span><span class="ut-hint" id="ut-policy-mcdc-hint">验证每个条件对判定结果的独立影响。</span></span></label>
         <label class="ut-check-option ut-check-child"><input id="ut-m-test_policy-combination_group" type="checkbox" aria-describedby="ut-policy-combination-hint"><span><span class="ut-check-title">用「組合せ」注释呈现 MC/DC 用例</span><span class="ut-hint" id="ut-policy-combination-hint">仅改变同组用例的呈现方式；需启用 MC/DC。</span></span></label>
         <label class="ut-check-option"><input id="ut-m-test_policy-arithmetic" type="checkbox" aria-describedby="ut-policy-arithmetic-hint"><span><span class="ut-check-title">演算式专项</span><span class="ut-hint" id="ut-policy-arithmetic-hint">增加算术与按位运算的专项用例。</span></span></label>
         <label class="ut-check-option"><input id="ut-m-test_policy-elseif_priority" type="checkbox" aria-describedby="ut-policy-elseif-hint"><span><span class="ut-check-title">if / else if 同时成立优先级</span><span class="ut-hint" id="ut-policy-elseif-hint">验证多分支条件同时成立时按先后顺序优先命中。</span></span></label>
+        </fieldset>
       </div>
       <details class="ut-rules">
         <summary>当前生效的底层用例规则
@@ -78,12 +109,12 @@
       </details>
     </section>
     <details id="ut-settings-advanced" class="panel ut-settings-section ut-settings-more">
-      <summary><span class="ut-section-title"><span class="ut-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span><span><span class="ut-more-title">高级设置</span><span class="ut-hint" id="ut-advanced-summary">编译兼容、环境保证、AI 辅助与执行工具</span></span></span></summary>
+      <summary><span class="ut-more-title">高级设置</span><span class="ut-hint" id="ut-advanced-summary">编译、预算、模型辅助与清单 JSON</span></summary>
       <div class="ut-subsection">
         <h3>源码与编译</h3>
         <div class="ut-fields">
-          <div class="field ut-field-wide"><label for="ut-m-build-profile">编译器兼容</label><select id="ut-m-build-profile" aria-describedby="ut-build-profile-description"><option value="">默认编译上下文</option></select><p class="ut-hint" id="ut-build-profile-description" aria-live="polite"></p></div>
-          <div class="field ut-field-wide"><label for="ut-m-build-exclude_directories">排除目录</label><textarea id="ut-m-build-exclude_directories" rows="3" wrap="off" autocomplete="off" spellcheck="false" placeholder="每行一个源码根目录下的相对目录"></textarea></div>
+          <div class="field"><label for="ut-m-build-profile">编译器兼容</label><select id="ut-m-build-profile" aria-describedby="ut-build-profile-description"><option value="">默认编译上下文</option></select><p class="ut-hint" id="ut-build-profile-description" aria-live="polite"></p></div>
+          <div class="field"><label for="ut-m-build-exclude_directories">排除目录</label><textarea id="ut-m-build-exclude_directories" rows="3" wrap="off" autocomplete="off" spellcheck="false" placeholder="每行一个源码根目录下的相对目录"></textarea></div>
         </div>
       </div>
       <div class="ut-subsection">
@@ -92,7 +123,10 @@
       </div>
       <div class="ut-subsection">
         <h3>生成预算</h3>
-        <div class="ut-fields"><div class="field"><label for="ut-c-function_step_limit">函数语义步数上限</label><input id="ut-c-function_step_limit" type="number" min="1" max="1000000000" step="1" placeholder="留空沿用 ut-agent 默认值"><p class="ut-hint">按义务数估算的单函数上限，写入批次快照后只对之后新建的批次生效。某函数耗尽预算即停下，批次继续生成其余函数。</p><p class="ut-hint" id="ut-budget-suggestion" aria-live="polite">正在读取历史批次样本…</p><button class="btn" id="ut-budget-fill" type="button" disabled>填入建议值</button></div><div class="ut-fields"><div class="field"><label for="ut-c-budget_stop_observations">预测早停次数</label><input id="ut-c-budget_stop_observations" type="number" min="1" max="10" step="1" placeholder="留空使用 2 次"><p class="ut-hint">在义务边界或义务内的进度检查点，连续多少次预算预估都超出上限就提前停下该函数，保留已完成用例并交给分拣。留空时，批次使用 2 次。</p></div></div></div>
+        <div class="ut-fields">
+          <div class="field"><label for="ut-c-function_step_limit">函数语义步数上限</label><input id="ut-c-function_step_limit" type="number" min="1" max="1000000000" step="1" placeholder="留空沿用 ut-agent 默认值" aria-describedby="ut-budget-help ut-budget-suggestion"><p class="ut-hint" id="ut-budget-help">单个函数耗尽预算后停止生成，同批其他函数继续。</p><p class="ut-hint" id="ut-budget-suggestion" aria-live="polite">正在读取历史批次样本…</p><button class="btn small" id="ut-budget-fill" type="button" disabled>填入建议值</button></div>
+          <div class="field"><label for="ut-c-budget_stop_observations">预测早停次数</label><input id="ut-c-budget_stop_observations" type="number" min="1" max="10" step="1" placeholder="留空使用 2 次" aria-describedby="ut-stop-help"><p class="ut-hint" id="ut-stop-help">连续预估超出预算达到指定次数时，提前停止该函数，保留已完成用例交给分拣。可填 1 到 10，默认 2 次。</p></div>
+        </div>
       </div>
       <div class="ut-subsection">
         <h3>AI 辅助</h3>
@@ -105,7 +139,7 @@
       </div>
       <details id="ut-host-controls" class="ut-advanced">
         <summary>Clang/LLVM 工具路径</summary>
-        <p class="ut-hint">通常使用服务器默认命令，仅在工具安装位置不同时修改。</p>
+        <p class="ut-hint" id="ut-host-hint"></p>
         <div class="ut-fields">
           <div class="field"><label for="ut-c-host_clang">Clang</label><input id="ut-c-host_clang" value="clang" autocomplete="off"></div>
           <div class="field"><label for="ut-c-host_llvm_cov">llvm-cov</label><input id="ut-c-host_llvm_cov" value="llvm-cov" autocomplete="off"></div>

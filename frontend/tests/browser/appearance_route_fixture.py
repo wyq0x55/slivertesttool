@@ -7,6 +7,7 @@ The fixture exits (and closes its private DB) when stop is created in that direc
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 def seed(root):
     from app.extensions import db
     from app.models import (LMUser, ProjectModel, Task, TestItemRow, TestRunRecord,
-                            UtBatch, UtJob, UtTarget)
+                            UtAttempt, UtBatch, UtJob, UtTarget)
     from app.services.lanmatrix import books_service, projects_service
 
     admin = LMUser.query.filter_by(username=os.environ["LM_ADMIN_USER"]).one()
@@ -36,13 +37,31 @@ def seed(root):
             batch = UtBatch(project_id=project.id, status="done", label="QA batch")
             target = UtTarget(project_id=project.id, row_no=1, source_name="sample.c",
                               function="sample_signal", source_rel="src/sample.c", unit_rel="sample")
-            db.session.add_all([batch, target])
+            pending = UtTarget(project_id=project.id, row_no=2, source_name="filter.c",
+                               function="apply_filter", source_rel="src/filter.c", unit_rel="filter")
+            unrun = UtTarget(project_id=project.id, row_no=3, source_name="sample.c",
+                             function="reset_signal", source_rel="src/sample.c", unit_rel="sample")
+            running = UtBatch(project_id=project.id, label="QA generation")
+            db.session.add_all([batch, target, pending, unrun, running])
             db.session.flush()
             job = UtJob(project_id=project.id, batch_id=batch.id, target_id=target.id,
-                        state=UtJob.AWAITING_REVIEW)
-            db.session.add(job)
+                        state=UtJob.AWAITING_REVIEW, last_verdict="PASS", gate_code="MACHINE_PASS")
+            active = UtJob(project_id=project.id, batch_id=running.id, target_id=pending.id,
+                           state=UtJob.GENERATING)
+            db.session.add_all([job, active])
             db.session.flush()
+            sample = root / "sample.csv"
+            sample.write_bytes(b"mod,sample.c/sample_signal,Signal,1,1\r\n"
+                               b"#COMMENT,sample.c/signal,sample.c/sample_signal@@\r\n"
+                               b";$L$,Low input\r\n,0,0\r\n;$L$,High input\r\n,1,1\r\n")
+            attempt = UtAttempt(job_id=job.id, seq=1, origin=UtAttempt.ORIGIN_GENERATOR,
+                                csv_path=str(sample), csv_sha256=hashlib.sha256(sample.read_bytes()).hexdigest(),
+                                verdict="PASS", check={"issues": []})
+            db.session.add(attempt)
+            db.session.flush()
+            job.current_attempt_id = attempt.id
             target.latest_job_id = job.id
+            pending.latest_job_id = active.id
             db.session.commit()
             continue
 

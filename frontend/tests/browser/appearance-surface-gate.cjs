@@ -13,9 +13,9 @@ const rules = {
   editor: '.lm-grid-host, .lm-sbs-editor .cm-editor',
 };
 function requiredRoles(scene, width) {
-  const modal = /(?:-create|-imports|-steps|-sbs|-toolchain)$/.test(scene);
+  const modal = /(?:-create|-imports|-steps|-sbs|-toolchain|-csv-editor|-csv-preview|-paths)$/.test(scene);
   const roles = modal ? ['popup'] : ['page'];
-  if (['login','register','password','project-create'].includes(scene)) roles.push('field');
+  if (['login','register','password','project-create','unit_test-paths'].includes(scene)) roles.push('field');
   if (scene==='project-list') roles.push('card','field');
   if (scene==='notifications') roles.push('popup');
   if (scene.endsWith('-dashboard') || scene.endsWith('-members') || scene.endsWith('-models')) roles.push('card');

@@ -9,7 +9,7 @@
   <div class="page-head">
     <div class="ttl">
       <h1>项目仪表盘</h1>
-      {% if is_ut %}<p>每个函数按最新一次作业统计。</p>{% endif %}
+      {% if is_ut %}<p>统计当前索引中每个函数的最新作业。机器通过后仍需人工审核。</p>{% endif %}
     </div>
     <div class="head-actions">
       {% if not is_ut %}<a class="btn" id="lm-history-csv" href="{{ url_for('lanmatrix_projects.test_run_history_csv', project_id=project_id) }}">下载运行历史 CSV</a>{% endif %}
@@ -72,15 +72,17 @@
     <div class="lm-chart-card">
       <div class="lm-chart-head">
         <h2>{{ "作业进度" if is_ut else "实施进度" }}</h2>
-        <span class="muted">{{ "按当前函数的最新作业统计" if is_ut else "按要实施用例统计" }}</span>
+        {% if is_ut %}<a href="/lanmatrix/projects/{{ project_id }}/ut?filter=none">查看未入队函数 →</a>
+        {% else %}<span class="muted">按要实施用例统计</span>{% endif %}
       </div>
       <div class="lm-chart-box" id="lm-chart-progress"></div>
     </div>
 
     <div class="lm-chart-card">
       <div class="lm-chart-head">
-        <h2>审核漏斗</h2>
-        <span class="muted">{{ "等人处理（审核 / 修订 / 环境）→ 已决定" if is_ut else "需审核 → 已决定" }}</span>
+        <h2>{{ "审核与处理" if is_ut else "审核漏斗" }}</h2>
+        {% if is_ut %}<a href="/lanmatrix/projects/{{ project_id }}/ut?filter=awaiting_review">查看待审核函数 →</a>
+        {% else %}<span class="muted">需审核 → 已决定</span>{% endif %}
       </div>
       <div class="lm-chart-box" id="lm-chart-review"></div>
     </div>

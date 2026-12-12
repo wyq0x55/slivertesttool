@@ -37,11 +37,24 @@ function inventory(projects) {
     project(kind,'audit','audit','/audit','#lm-audit-rows tr:has(td + td)');
     if(kind==='unit_test') {
       project(kind,'cases','ut_pipeline','/ut','#ut-rows tr:has(input)');
+      project(kind,'unrun','ut_pipeline','/ut','#ut-rows tr:has(input)',['#ut-filter [data-filter="none"]']);
       project(kind,'tasks','ut_tasks','/tasks','#ut-rows tr:has(input)');
-      project(kind,'job','ut_tasks','/tasks','#ut-detail',['#ut-rows a[data-job]']);
-      project(kind,'toolchain','ut_tasks','/tasks','dialog[open]',['#ut-cfg-open']);
-      project(kind,'binding','ut_binding','/settings/binding','#ut-draft-state.is-saved');
-      project(kind,'advanced','ut_binding','/settings/binding','#ut-draft-state.is-saved',['#ut-settings-advanced > summary']);
+      const reviewJob = '#ut-rows tr:has(.st-pending) a[data-job]';
+      const revision = '#ut-d-revision-forms > summary';
+      project(kind,'job','ut_tasks','/tasks','#ut-d-attempts tr[data-attempt]',[reviewJob]);
+      project(kind,'stages','ut_tasks','/tasks','#ut-d-progress-steps li',[reviewJob,'#ut-stage-details > summary']);
+      project(kind,'revision','ut_tasks','/tasks','#ut-d-revision-note',[reviewJob,revision]);
+      project(kind,'csv-preview','ut_tasks','/tasks','#lm-steps-dialog[open] #lm-steps-body canvas',[reviewJob,'#ut-d-preview']);
+      project(kind,'csv-editor','ut_tasks','/tasks','#lm-steps-dialog[open] #lm-steps-body canvas',[reviewJob,revision,'#ut-d-edit-sheet']);
+      project(kind,'progress','ut_tasks','/tasks','#ut-d-progress-steps [aria-current="step"]',['#ut-rows tr:has(.st-running) a[data-job]']);
+      project(kind,'batch','ut_tasks','/tasks?batch=1','#ut-batch-info');
+      project(kind,'toolchain','ut_tasks','/tasks','#ut-cfg-dialog[open] #ut-cfg-toolchain-profile:enabled',['#ut-cfg-open']);
+      project(kind,'paths','ut_tasks','/tasks','#ut-cfg-host-clang:enabled',['#ut-cfg-open','#ut-cfg-paths > summary']);
+      project(kind,'binding','ut_binding','/settings/binding','#ut-draft-state.is-unbound');
+      project(kind,'mcdc','ut_binding','/settings/binding','#ut-m-test_policy-combination_group:enabled',['#ut-m-test_policy-mcdc']);
+      project(kind,'advanced','ut_binding','/settings/binding','#ut-draft-state.is-unbound',['#ut-settings-advanced > summary']);
+      project(kind,'rules','ut_binding','/settings/binding','#ut-rule-catalog dt',['.ut-rules > summary']);
+      project(kind,'manifest','ut_binding','/settings/binding','#ut-manifest-json:enabled',['#ut-settings-advanced > summary','#ut-manifest-advanced > summary']);
       continue;
     }
     project(kind,'matrix','editor','','#lm-grid-host canvas');
@@ -66,7 +79,7 @@ function inventory(projects) {
   project('silver','policy','members','/members','#lm-rv-policy[open]',['#lm-rv-policy summary']);
   project('silver','generate','ai_drafts','/ai','#lm-ai-gen-panel',['#lm-ai-open-gen']);
   project('silver','selected','project_tasks','/tasks','.lm-task-sel:checked',['.lm-task-sel']);
-  project('unit_test','selected','ut_tasks','/tasks','#ut-rows input:checked',['#ut-rows input[data-select-job]']);
+  project('unit_test','selected','ut_tasks','/tasks','#ut-rows input:checked',['#ut-rows input[data-select-job]:enabled']);
   return pages;
 }
 
@@ -167,7 +180,7 @@ async function main(){
       try{
         const response=await page.goto(origin+scene.route);
         assert.equal(response.status(),200);
-        assert.equal(new URL(page.url()).pathname,scene.route,'Unexpected redirect');
+        assert.equal(new URL(page.url()).pathname,new URL(scene.route,origin).pathname,'Unexpected redirect');
         for(const action of scene.actions){
           if(action==='@import'){
             await page.locator('#lm-grid-host canvas').first().waitFor({timeout:12000});
@@ -188,6 +201,8 @@ async function main(){
           register: ['.optional-fields > summary', '#lm-email'],
           workspace: ['.side-user', '#lm-logout'],
           'database-sql': ['.optional-fields > summary', '#lm-db-tables tr'],
+          'unit_test-toolchain': ['#ut-cfg-paths > summary', '#ut-cfg-host-clang'],
+          'unit_test-job': ['#ut-d-revision-forms > summary', '#ut-d-revision-note'],
         }[scene.name];
         if(disclosure){
           const summary = page.locator(disclosure[0]);
@@ -199,6 +214,14 @@ async function main(){
           assert.ok(await content.isHidden());
         }
         if(scene.name==='unit_test-advanced') assert.ok(await page.locator('#ut-settings-advanced[open]').isVisible());
+        if(scene.name==='unit_test-binding') assert.ok(await page.locator('#ut-m-test_policy-combination_group').isHidden());
+        if(scene.name==='unit_test-progress') assert.ok(await page.locator('#ut-evidence-nav').isHidden());
+        if(scene.name==='unit_test-job') assert.ok(await page.locator('#ut-d-progress-steps').isHidden());
+        if(scene.name==='unit_test-cases'){
+          await page.locator('#ut-unbound').waitFor();
+          assert.ok(await page.locator('#ut-all').isDisabled());
+          assert.ok(await page.locator('#ut-enqueue').isDisabled());
+        }
         if (scene.name==='silver-tasks' || scene.name==='silver_books-tasks') {
           // SC 1.4.1 witness: status text must still communicate PASS vs FAIL
           // when the colored dots have gone. Do not accept a title/ARIA only.
@@ -214,6 +237,11 @@ async function main(){
         await page.evaluate(()=>document.fonts.ready); await page.keyboard.press('Tab');
         for(const width of widths){
           await page.setViewportSize({width,height:width>=1920?1080:800});
+          if(scene.name==='unit_test-job' && width>=1280){
+            const lines=await page.locator('#ut-d-attempts .lm-cell-time code').first().evaluate(node=>
+              node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
+            assert.ok(lines<=2.2, 'Version timestamp should fit on at most two lines');
+          }
           if(scene.template==='dashboard') await page.waitForFunction(()=>{
             const hosts=Array.from(document.querySelectorAll('[_echarts_instance_]'));
             return hosts.length>0 && hosts.every(el=>!el.clientWidth || Math.abs(window.echarts.getInstanceByDom(el).getWidth()-el.clientWidth)<=1);
@@ -239,7 +267,7 @@ async function main(){
                 fs.mkdirSync(process.env.APPEARANCE_ARTIFACTS,{recursive:true});
                 // An animation's first transparent frame is not useful visual evidence.
                 if(scene.template==='dashboard') await page.waitForFunction(()=>Array.from(document.querySelectorAll('[_echarts_instance_]')).every(el=>window.echarts.getInstanceByDom(el).getZr().animation.isFinished()),null,{timeout:10000});
-                if(/-(matrix|steps)$/.test(scene.name)) await page.waitForLoadState('networkidle');
+                if(/-(matrix|steps|csv-editor|csv-preview)$/.test(scene.name)) await page.waitForLoadState('networkidle');
                 await page.evaluate(()=>window.scrollTo(0,0));
                 await page.screenshot({fullPage:true,animations:'disabled',path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'-'+palette+'.png')});
               }

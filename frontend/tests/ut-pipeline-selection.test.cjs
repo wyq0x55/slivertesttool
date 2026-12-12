@@ -100,7 +100,7 @@ async function loadPipeline({ targets = fixtureTargets(), canEdit = true } = {})
   const api = {
     targets,
     async utTargets() { return this.targets; },
-    async utGetConfig() { return { manifest_path: "project.yaml" }; },
+    async utGetConfig() { return { manifest_path: "project.yaml", product_root: "src", index_csv: "index.csv", execution_backend: "clang" }; },
   };
   const context = vm.createContext({
     URLSearchParams,
@@ -173,6 +173,34 @@ function assertHeader(nodes, checked, indeterminate) {
   assert.equal(box.checked, checked, "header .checked");
   assert.equal(box.indeterminate, indeterminate, "header .indeterminate");
 }
+
+test("refresh checks binding prerequisites and recovers from a failed config request", async () => {
+  const { nodes, api } = await loadPipeline();
+  toggleRow(nodes, 1, true);
+  api.utGetConfig = async () => ({ manifest_path: "project.yaml", product_root: "src", execution_backend: "clang" });
+  await refresh(nodes);
+  assert.match(nodes.get("ut-binding-message").textContent, /函数索引 CSV/);
+  assert.equal(nodes.get("ut-import").disabled, true);
+  assert.equal(nodes.get("ut-enqueue").disabled, true);
+  api.utGetConfig = async () => { throw Error("offline"); };
+  await refresh(nodes);
+  assert.match(nodes.get("ut-binding-message").textContent, /offline/);
+  api.utGetConfig = async () => ({ manifest_path: "project.yaml", product_root: "src", index_csv: "index.csv", execution_backend: "clang" });
+  await refresh(nodes);
+  assert.equal(nodes.get("ut-unbound").hidden, true);
+  assert.equal(nodes.get("ut-import").disabled, false);
+});
+
+test("hidden selections are counted explicitly and can be cleared together", async () => {
+  const { nodes } = await loadPipeline();
+  toggleRow(nodes, 1, true);
+  search(nodes, "fn_2");
+  assert.match(nodes.get("ut-counts").textContent, /显示 1 \/ 5 个函数.*审核通过 0/);
+  assert.match(nodes.get("ut-target-summary").textContent, /1 个不在当前筛选内/);
+  fire(nodes.get("ut-clear-targets"), "click");
+  assert.equal(nodes.get("ut-target-selection").hidden, true);
+  assert.equal(nodes.get("ut-enqueue").disabled, true);
+});
 
 test("header checkbox reports none, partial and all over selectable rows", async () => {
   const { nodes } = await loadPipeline();

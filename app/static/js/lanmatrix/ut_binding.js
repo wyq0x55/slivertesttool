@@ -101,14 +101,19 @@
   function state() { return JSON.stringify([$("ut-manifest-json").value, KEYS.map(configValue)]); }
   function changed() {
     var dirty = loaded && state() !== savedState;
-    $("ut-draft-state").textContent = !loaded ? "正在加载…" : !LMUt.can("configure") ? "只读" : dirty ? "有未保存的更改" : "已保存";
+    var saved = loaded && !!(savedConfig && savedConfig.manifest_document);
+    $("ut-draft-state").textContent = !loaded ? "正在加载…" : !LMUt.can("configure") ? "只读" : dirty ? "有未保存的更改" :
+      saved ? "已保存" : savedConfig && savedConfig.manifest_error ? "清单无效" : "尚未绑定";
     $("ut-draft-state").classList.toggle("is-dirty", dirty);
-    $("ut-draft-state").classList.toggle("is-saved", loaded && !dirty && LMUt.can("configure"));
+    $("ut-draft-state").classList.toggle("is-saved", saved && !dirty && LMUt.can("configure"));
+    $("ut-draft-state").classList.toggle("is-unbound", loaded && !saved && !dirty);
+    $("ut-open-targets").hidden = !loaded || dirty || LMUt.bindingGaps(savedConfig).length > 0;
     $("ut-config-reset").disabled = busy || !LMUt.can("configure") || !dirty;
+    $("ut-config-reset").hidden = !LMUt.can("configure") || !dirty;
     $("ut-manifest-validation").textContent = "";
     if (loaded) {
       var active = [];
-      if (formValue("build.profile")) active.push("编译：" + formValue("build.profile"));
+      if (formValue("build.profile") && formValue("build.profile") !== "default") active.push("编译：" + formValue("build.profile"));
       if (formValue("build.exclude_directories")) active.push("已排除目录");
       if (formValue(CONTRACT_FLAG)) active.push("单次调用读值稳定");
       if (configValue("stub_mode") === "llm") active.push("模型 Stub 候选");
@@ -117,7 +122,7 @@
       if (KEYS.some(function (key) {
         return key.startsWith("host_") && configValue(key) !== (DEFAULTS[key] || "");
       })) active.push("自定义工具路径");
-      $("ut-advanced-summary").textContent = active.length ? active.join(" · ") : "编译兼容、环境保证、AI 辅助与执行工具";
+      $("ut-advanced-summary").textContent = active.length ? active.join(" · ") : "编译、预算、模型辅助与清单 JSON";
     }
     renderRuleCatalog();
   }
@@ -208,7 +213,9 @@
   function clearError() {
     $("ut-binding-error").hidden = true;
     FIELDS.forEach(function (p) { field(p).removeAttribute("aria-invalid"); });
-    $("ut-manifest-json").removeAttribute("aria-invalid");
+    ["ut-manifest-json", "ut-m-build-abi", "ut-source-file"].concat(KEYS.map(function (key) {
+      return "ut-c-" + key;
+    })).forEach(function (id) { $(id).removeAttribute("aria-invalid"); });
   }
   function fail(message, node, focus) {
     var box = $("ut-binding-error");
@@ -332,7 +339,7 @@
   function configurationDetails() {
     var build = choices && choices.build_profiles.find(function (item) { return item.id === get("build.profile"); });
     var abiValue = $("ut-m-build-abi").value, abi = pointerItem(abiValue);
-    var abiText = "请选择指针宽度。32 位或 64 位只声明指针宽度。";
+    var abiText = "按目标平台选择 32 位或 64 位。仅无指针函数可选择不声明。";
     if (abiValue === "legacy")
       abiText = "尚未单独声明指针宽度，保存时会沿用当前编译兼容配置。需要通用声明时，请改为 32 位、64 位或不声明。";
     else if (abi && Number.isInteger(abi.pointer_size))
@@ -342,7 +349,9 @@
       abiText = "已明确不声明指针宽度。涉及指针的函数仍会被阻断。";
     else if (abiValue === "custom")
       abiText = "当前指针宽度不在本机目录中，已保留原值。";
-    $("ut-build-abi-description").textContent = abiText + (abi && abi.description ? " " + abi.description : "");
+    $("ut-build-abi-description").textContent = abiText;
+    $("ut-abi-details").hidden = !abi || !abi.description;
+    $("ut-abi-reference").textContent = abi && abi.description || "";
     $("ut-build-profile-description").textContent = build ? (build.description || "") :
       get("build.profile") ? "当前编译器兼容配置不在本机目录中，已保留原值。" : "使用默认编译上下文，不附加特定编译器兼容项。";
   }
@@ -401,6 +410,7 @@
   }
   function policyView() {
     var combination = field("test_policy.combination_group"), mcdc = field("test_policy.mcdc").checked;
+    combination.parentElement.hidden = !mcdc && !combination.checked && !combination.indeterminate;
     combination.disabled = busy || !LMUt.can("configure") || (!mcdc && !combination.indeterminate);
     $("ut-policy-combination-hint").textContent = combination.indeterminate && !mcdc ?
       "此项尚未明确；点击确认不启用，或先启用 MC/DC。" : "仅改变同组用例的呈现方式；需启用 MC/DC。";
@@ -515,6 +525,11 @@
     if (get("test_policy.combination_group") && !get("test_policy.mcdc"))
       throw error("「組合せ」呈现需要启用 MC/DC。", field("test_policy.mcdc"));
   }
+  var systemAdmin = false;
+  function editablePaths() {
+    var profile = savedConfig && savedConfig.toolchain_profile;
+    return systemAdmin && (!profile || profile === "default" || profile === "custom");
+  }
   function lock(locked) {
     busy = locked;
     var readonly = !LMUt.can("configure");
@@ -522,6 +537,7 @@
     $("ut-stub-llm-controls").hidden = !llm;
     KEYS.forEach(function (k) {
       $("ut-c-" + k).disabled = locked || readonly ||
+        (k.startsWith("host_") && !editablePaths()) ||
         (!llm && k === "stub_max_rounds");
     });
     FIELDS.forEach(function (p) { field(p).disabled = locked || readonly ||
@@ -543,6 +559,8 @@
   }
   function populate(c) {
     c = c || {};
+    $("ut-host-hint").textContent = !systemAdmin ? "只有系统管理员可以修改工具路径。" :
+      editablePaths() ? "默认使用服务器命令。安装在其他位置时可填写完整路径。" : "路径由工具链预设提供，可在「任务与运行」中切换预设。";
     KEYS.forEach(function (k) {
       var value = c[k] != null ? c[k] : DEFAULTS[k] != null ? DEFAULTS[k] : "";
       if (k === "stub_mode") $("ut-c-" + k).checked = value === "llm";
@@ -575,6 +593,7 @@
         + body.samples.batches.length + " 个批次，每义务约 " + body.coefficient.steps_per_obligation
         + " 步 × 安全系数 " + body.coefficient.safety_factor + "）。需手动填入，保存后仅对新建批次生效。";
     }
+    $("ut-budget-fill").hidden = !LMUt.can("configure") || suggestion === null;
     $("ut-budget-fill").disabled = !editable() || suggestion === null;
   }
   $("ut-budget-fill").addEventListener("click", function () {
@@ -592,6 +611,8 @@
     });
   });
   function renderSource(c) {
+    var gaps = LMUt.bindingGaps(c);
+    $("ut-binding-summary").textContent = gaps.length ? "待完成 · " + gaps.join("、") : "清单、源码和函数索引已配置";
     var info = c && c.source_upload;
     var node = $("ut-source-status");
     if (info && (info.source_name || info.index_name)) {
@@ -605,12 +626,21 @@
       node.textContent = "当前仍绑定服务器上的源码路径。上传 zip 或索引后，将改用本项目保存的副本。";
       return;
     }
-    node.textContent = "尚未上传。请选择源码 zip 和函数索引 CSV。";
+    node.textContent = "上传后立即保存文件，放弃表单更改不会撤销上传。";
   }
   function rememberUploadedPaths(result) {
     savedConfig = Object.assign(savedConfig || {}, result);
     renderSource(savedConfig);
   }
+  function showSelectedFile(input) {
+    $(input.id + "-name").textContent = input.files[0]?.name || "未选择文件";
+  }
+  ["ut-source-file", "ut-index-file"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      showSelectedFile(this);
+      clearError();
+    });
+  });
   $("ut-source-upload").addEventListener("click", async function () {
     if (!editable()) return;
     clearError();
@@ -627,8 +657,10 @@
     try {
       lock(true);
       result = await LMApi.utUploadSources(pid, body);
-      $("ut-source-file").value = "";
-      $("ut-index-file").value = "";
+      ["ut-source-file", "ut-index-file"].forEach(function (id) {
+        $(id).value = "";
+        showSelectedFile($(id));
+      });
       rememberUploadedPaths(result);
       LMUt.say("源码已上传。");
     } catch (e) {
@@ -759,7 +791,9 @@
     try {
       syncForm(); required();
       var values = { manifest_document: draft };
-      KEYS.forEach(function (k) { values[k] = String(configValue(k)).trim(); });
+      KEYS.forEach(function (k) {
+        if (!k.startsWith("host_") || editablePaths()) values[k] = String(configValue(k)).trim();
+      });
       // Empty stays undeclared so ut-agent keeps its own ceiling; a declared
       // number is a plain integer, not a string the server would reject.
       var stepLimit = values.function_step_limit;
@@ -794,10 +828,15 @@
   window.addEventListener("beforeunload", function (event) {
     if (loaded && LMUt.can("configure") && state() !== savedState) { event.preventDefault(); event.returnValue = ""; }
   });
-  (window.LMReady || Promise.resolve()).then(async function () {
+  (window.LMReady || Promise.resolve()).then(async function (user) {
+    systemAdmin = !!(user && user.is_system_admin);
     lock(true);
     var results = await Promise.allSettled([LMApi.utGetConfig(pid), LMApi.utManifestOptions(pid), LMApi.utBudgetSuggestion(pid)]);
-    if (results[0].status !== "fulfilled") { fail(results[0].reason.message); return; }
+    if (results[0].status !== "fulfilled") {
+      $("ut-draft-state").textContent = "读取失败";
+      fail(results[0].reason.message);
+      return;
+    }
     var optionError;
     try {
       if (results[1].status !== "fulfilled") throw results[1].reason;

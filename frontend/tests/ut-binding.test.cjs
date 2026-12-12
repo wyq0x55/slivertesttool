@@ -91,7 +91,7 @@ function harness(configure = true, config = { manifest_document: manifest() }, s
       const body = opts.body ? JSON.parse(opts.body) : null;
       requests.push({ url, ...opts, body });
       let data;
-      if (url.endsWith("/auth/me")) data = { csrf_token: "csrf-test", user: {} };
+      if (url.endsWith("/auth/me")) data = { csrf_token: "csrf-test", user: { is_system_admin: settings.admin ?? true } };
       else if (url.endsWith("/manifest/options")) {
         if (settings.catalogError) throw new Error(settings.catalogError);
         data = settings.catalog || catalog();
@@ -102,9 +102,11 @@ function harness(configure = true, config = { manifest_document: manifest() }, s
       return { status: apiError ? 422 : 200, text: async () => JSON.stringify(
         apiError ? { success: false, error: apiError } : { success: true, data }) };
     } });
-  for (const filename of ["api.js", "ut_binding.js"]) {
+  for (const filename of ["api.js", "pill.js", "ut_common.js", "ut_binding.js"]) {
     vm.runInContext(fs.readFileSync(path.join(base, "app/static/js/lanmatrix", filename), "utf8"), context);
     context.LMApi = window.LMApi;
+    context.LMPill = window.LMPill;
+    if (filename === "ut_common.js") context.LMUt.bindingGaps = window.LMUt.bindingGaps;
   }
   window.LMApi.setToken("csrf-test");
   function emit(id, type) { const n = get(id); return n.listeners[type].call(n); }
@@ -276,6 +278,8 @@ test("pointer width saves with default automated stubs and no interface declarat
   h.input("ut-m-build-abi", "32", "change");
   assert.match(h.get("ut-build-abi-description").textContent, /32 位/);
   assert.match(h.get("ut-build-abi-description").textContent, /不证明结构体布局/);
+  assert.equal(h.get("ut-abi-details").hidden, false);
+  assert.equal(h.get("ut-abi-reference").textContent, "只声明 4 字节指针宽度");
   await h.emit("ut-manifest-validate", "click");
   assert.equal(Object.hasOwn(h.validations[0].manifest_document, "interfaces"), false);
   await h.save();
@@ -398,6 +402,33 @@ test("catalog text is displayed as text and never inserted as markup", async () 
   assert.match(h.get("ut-m-build-profile").children[1].textContent, /<img src=x onerror="alert\(1\)">/);
   h.input("ut-m-build-profile", "typed32", "change");
   assert.match(h.get("ut-build-profile-description").textContent, /<script>bad\(\)<\/script>/);
+});
+
+test("binding distinguishes a fresh project, partial uploads and a complete configuration", async () => {
+  const fresh = harness(true, null);
+  const partial = harness(true, { product_root: "tree", execution_backend: "clang" });
+  const ready = harness(true, { manifest_document: manifest(), manifest_path: "manifest.json",
+    product_root: "tree", index_csv: "functions.csv", execution_backend: "clang" });
+  await settle();
+  assert.equal(fresh.get("ut-draft-state").textContent, "尚未绑定");
+  assert.equal(fresh.get("ut-open-targets").hidden, true);
+  assert.equal(partial.get("ut-binding-summary").textContent, "待完成 · 项目清单、函数索引 CSV");
+  assert.equal(ready.get("ut-open-targets").hidden, false);
+  ready.input("ut-m-project-id", "modified");
+  assert.equal(ready.get("ut-open-targets").hidden, true);
+  ready.emit("ut-config-reset", "click");
+  assert.equal(ready.get("ut-open-targets").hidden, false);
+});
+
+test("binding leaves managed tool paths untouched for members and preset users", async () => {
+  for (const [admin, profile] of [[false, "default"], [true, "managed"]]) {
+    const h = harness(true, { manifest_document: manifest(), toolchain_profile: profile, host_clang: "custom-clang" }, { admin });
+    await settle();
+    assert.equal(h.get("ut-c-host_clang").disabled, true);
+    assert.equal(h.get("ut-c-host_clang").value, "custom-clang");
+    await h.save();
+    assert.equal(Object.keys(h.writes[0]).some(key => key.startsWith("host_")), false);
+  }
 });
 
 test("saving uses numeric limits, CSRF and the document contract while keeping Clang", async () => {
@@ -532,18 +563,21 @@ test("template selector respects read-only access and permits older catalogs", a
   assert.equal(oldCatalog.get("ut-m-test_policy-c1").disabled, false);
   assert.equal(readOnly.get("ut-policy-template-field").hidden, false);
   assert.equal(readOnly.get("ut-policy-template").disabled, true);
+  assert.equal(readOnly.get("ut-m-test_policy-combination_group").parentElement.hidden, false);
 });
 
 test("turning MC/DC off clears and disables its presentation option without restoring it on reenable", async () => {
   const h = harness(true, { manifest_document: { ...manifest(), test_policy: { ...policy(), combination_group: true } } });
   await settle();
   h.input("ut-m-test_policy-mcdc", false, "change");
+  assert.equal(h.get("ut-m-test_policy-combination_group").parentElement.hidden, true);
   assert.equal(h.get("ut-m-test_policy-combination_group").checked, false);
   assert.equal(h.get("ut-m-test_policy-combination_group").disabled, true);
   await h.save();
   assert.equal(h.writes[0].manifest_document.test_policy.combination_group, false);
   assert.equal(h.writes[0].manifest_document.test_policy.mcdc, false);
   h.input("ut-m-test_policy-mcdc", true, "change");
+  assert.equal(h.get("ut-m-test_policy-combination_group").parentElement.hidden, false);
   assert.equal(h.get("ut-m-test_policy-combination_group").disabled, false);
   assert.equal(h.get("ut-m-test_policy-combination_group").checked, false);
 });

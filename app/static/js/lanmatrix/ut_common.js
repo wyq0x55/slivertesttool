@@ -95,12 +95,12 @@
   var esc = LMPill.esc;
 
   function statePill(state, tip) {
-    if (!state) return LMPill.html("notask", "未执行");
+    if (!state) return LMPill.html("notask", "未入队");
     var m = STATE[state] || ["notask", state];
     return LMPill.html(m[0], m[1], tip);
   }
   function applyState(el, state) {
-    var m = STATE[state] || ["notask", state || "未执行"];
+    var m = STATE[state] || ["notask", state || "未入队"];
     LMPill.apply(el, m[0], m[1]);
   }
   function verdictPill(verdict) {
@@ -198,7 +198,18 @@
     };
   }
 
+  function bindingGaps(config) {
+    var gaps = [];
+    if (!config || !config.manifest_path) gaps.push("项目清单");
+    else if (config.manifest_error) gaps.push("清单校验");
+    if (!config || !config.product_root) gaps.push("源码包");
+    if (!config || !config.index_csv) gaps.push("函数索引 CSV");
+    if (config && config.execution_backend && config.execution_backend !== "clang") gaps.push("Clang/LLVM 配置");
+    return gaps;
+  }
+
   window.LMUt = {
+    bindingGaps: bindingGaps,
     STATE: STATE, VERDICT: VERDICT, ORIGIN: ORIGIN, ACTIVE: ACTIVE, GATES: GATES,
     FILTERS: FILTERS, jobState: jobState, actionable: actionable, GATE: GATE, gateInfo: gateInfo, esc: esc, statePill: statePill, applyState: applyState,
     verdictPill: verdictPill, time: time, say: say, can: can, selectFilter: selectFilter,

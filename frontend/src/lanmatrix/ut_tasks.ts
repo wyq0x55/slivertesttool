@@ -348,6 +348,10 @@ export interface UtJobItem {
   function renderRows() {
     var rows = jobs.filter(visible);
     renderActions(rows);
+    const active = rows.filter(item => !item.superseded_by && U.ACTIVE[item.state]).length;
+    const waiting = rows.filter(item => !item.superseded_by && item.state === "awaiting_review").length;
+    $("ut-job-counts").textContent = loadedBatch === batchId
+      ? `显示 ${rows.length} 个作业 · 进行中 ${active} · 待审核 ${waiting}` : "";
     var old = jobs.filter(function (j) { return j.superseded_by; }).length;
     // Export follows the batch filter; one function counts once.
     var approved = {};
@@ -426,6 +430,11 @@ export interface UtJobItem {
     renderRows();
     $("ut-d-requeue").disabled = true;
     try {
+      const gaps = U.bindingGaps(await LMApi.utGetConfig(pid));
+      if (gaps.length) {
+        say("重新入队前，请在「设置 → 项目绑定」中完成" + gaps.join("、") + "。", true);
+        return;
+      }
       var ok = await LMUI.confirm({
         title: "重新入队",
         body: "将按当前项目配置重新生成并执行 " + unique.length +
@@ -778,8 +787,8 @@ export interface UtJobItem {
       : !job ? "正在加载作业状态。"
       : !detailFresh ? "状态待同步。"
       : U.ACTIVE[job.state] ? (document.hidden ? "页面隐藏，自动刷新已暂停。" : "每 3 秒自动刷新。")
-      : "当前无需自动刷新，可手动刷新。";
-    $("ut-d-sync").textContent = mode + " " + last;
+      : "";
+    $("ut-d-sync").textContent = mode ? mode + " " + last : last;
     $("ut-d-progress").classList.toggle("is-stale", !detailFresh);
   }
 
@@ -885,6 +894,12 @@ export interface UtJobItem {
     if (job.superseded_by) summary = "历史作业，已被 #" + job.superseded_by + " 取代。" + summary;
     $("ut-d-progress").hidden = false;
     $("ut-d-progress-summary").textContent = summary;
+    $("ut-d-progress-summary").hidden = !active && !job.superseded_by && !generation?.summary;
+    const stagesPanel = $("ut-stage-details");
+    if (stagesPanel.dataset.job !== String(job.id)) {
+      stagesPanel.dataset.job = String(job.id);
+      stagesPanel.open = active;
+    }
     var stages = [
       ["排队调度", state === "queued" ? "等待调度" : "已入队"],
       ["用例生成", state === "generating" ? "当前阶段" : generated ? "已产出基准版本"
@@ -1196,7 +1211,14 @@ export interface UtJobItem {
     witnessTimer = setTimeout(refresh, 3000);
   }
 
+  function showEvidence(visible: boolean) {
+    $("ut-evidence-nav").hidden = !visible;
+    $("ut-attempt-panel").hidden = !visible;
+    $("ut-issues-panel").hidden = !visible;
+  }
+
   function renderJob() {
+    showEvidence(!!job.attempts?.length || !U.ACTIVE[job.state]);
     renderActions();
     renderProgress();
     renderWitness();
@@ -1206,7 +1228,6 @@ export interface UtJobItem {
     var shown = U.jobState(job);
     $("ut-d-title").textContent = t.function || ("作业 #" + job.id);
     U.applyState($("ut-d-hstate"), shown);
-    U.applyState($("ut-d-state"), shown);
     var banner = $("ut-d-superseded");
     banner.hidden = !job.superseded_by;
     if (job.superseded_by) {
@@ -1217,8 +1238,6 @@ export interface UtJobItem {
     }
     $("ut-d-sub").textContent = "作业 #" + job.id + " · " + (t.source_rel || "");
     $("ut-d-verdict").innerHTML = U.verdictPill(job.last_verdict);
-    $("ut-d-function").textContent = t.function || "";
-    $("ut-d-source").textContent = t.source_rel || "";
     var b = job.batch || {};
     var prov = b.provenance || {};
     var requirements = coverageRequirements(b.constraints || {});
@@ -1226,12 +1245,12 @@ export interface UtJobItem {
     $("ut-d-batch").textContent = "#" + job.batch_id +
       (prov.test_rules_ref ? " · " + prov.test_rules_ref : "") +
       (prov.generator_commit ? " · " + String(prov.generator_commit).slice(0, 8) : "");
-    $("ut-d-requirements").textContent = requirements || "—";
-    $("ut-d-gen").textContent = job.generation_status || "—";
+    $("ut-d-requirements").textContent = requirements || "";
+    $("ut-d-gen").textContent = job.generation_status || "";
     $("ut-d-rounds").textContent = job.repair_rounds + " / " + job.max_repair_rounds;
     $("ut-d-review").textContent = job.reviewed_at
       ? "审核人 #" + job.reviewed_by + " · " + U.time(job.reviewed_at) +
-        (job.review_note ? " · " + job.review_note : "") : "—";
+        (job.review_note ? " · " + job.review_note : "") : "";
     var trace = job.review_trace, machine = trace && trace.machine;
     if (machine && machine.attempt_id === job.current_attempt_id) {
       $("ut-d-review").textContent += (trace.human_override ? " · 人工覆盖" : "") +
@@ -1241,9 +1260,10 @@ export interface UtJobItem {
         " · 期望值来源：" + (machine.expected_value_source || "UNKNOWN");
     }
     $("ut-d-updated").textContent = U.time(job.updated_at);
-    $("ut-d-reason").textContent = job.reason || "—";
+    $("ut-d-reason").textContent = job.reason || "";
     var info = U.gateInfo(job);
-    $("ut-d-gate-code").hidden = !info;
+    $("ut-d-gate-code").hidden = !info || job.gate_code === "MACHINE_PASS";
+    $("ut-d-explanation").hidden = $("ut-d-gate-code").hidden && !job.reason;
     $("ut-d-gate-code").textContent = info ? info[0] : "";
     var resumable = job.state === "blocked" || job.state === "error" || job.state === "stopped";
     $("ut-d-retry").hidden = !U.can("edit") || !resumable || !!job.superseded_by;
@@ -1254,8 +1274,9 @@ export interface UtJobItem {
 
     var decided = job.state === "approved" || job.state === "rejected";
     $("ut-d-gate-hint").textContent = gate
-      ? (info ? info[1] + " " : job.state === "stopped" ? U.GATE.STOPPED[1] + " " : "") +
-        "审核的是当前版本。机器判定未通过时，通过必须填写意见。"
+      ? job.gate_code === "MACHINE_PASS" ? "请核对当前版本的 TestCSV 和校验结果。驳回时须填写意见。"
+        : (info ? info[1] + " " : job.state === "stopped" ? U.GATE.STOPPED[1] + " " : "") +
+          "审核的是当前版本。驳回或在机器判定未通过时批准，均须填写意见。"
       : job.superseded_by ? "已被更新的作业取代，只读。"
       : job.stop_requested ? "已请求停止：当前调用结束后停止，已得到的结果会保留。"
       : decided
@@ -1264,7 +1285,7 @@ export interface UtJobItem {
         : "作业仍在流水线中，结束后才能审核。";
     $("ut-d-gate-forms").hidden = !gate || (!U.can("review") && !U.can("edit"));
     $("ut-d-review-forms").hidden = !U.can("review");
-    $("ut-d-revision-forms").hidden = !U.can("edit");
+    $("ut-d-revision-forms").hidden = !canRevise();
     if (gate && !U.can("review") && !U.can("edit")) {
       $("ut-d-gate-hint").textContent = "等待有权限的成员审核或修订。你可以查看版本和校验证据。";
     }
@@ -1273,6 +1294,7 @@ export interface UtJobItem {
     var dl = $("ut-d-download");
     var current = (job.attempts || []).find(function (a) { return a.id === job.current_attempt_id; });
     dl.hidden = !(current && current.has_csv);
+    $("ut-d-preview").hidden = dl.hidden;
     if (!dl.hidden) dl.href = LMApi.utAttemptUrl(pid, job.id, job.current_attempt_id);
 
     var revisable = canRevise();
@@ -2124,8 +2146,8 @@ export interface UtJobItem {
           ' <span class="ut-tab-n">' + groupCount(g, completeness) + "</span></button>";
       }).join("") + "</div>" : "";
     box.innerHTML = requirements + ruleSummary + (a.check && a.has_csv ?
-      '<p class="ut-diagnostic-tools"><button class="btn small ghost" type="button" data-diagnostic="' +
-      a.id + '">下载本地 AI 排查包</button><span class="muted">包含本版本全部输入行、精确列、诊断与候选回复契约</span></p>' : '') +
+      '<details class="ut-disclosure"><summary>本地诊断包</summary><p class="ut-diagnostic-tools"><button class="btn small" type="button" data-diagnostic="' +
+      a.id + '">下载诊断包</button><span class="muted">包含本版本全部输入行、精确列、诊断与候选回复契约</span></p></details>' : '') +
       (omittedGaps > 0 ? '<p class="ut-issue-text">共 ' + completeness.unresolved_count + ' 项未解决测试要求，本报告只提供前 ' +
         shownGaps + ' 项明细；另有 ' + omittedGaps + ' 项未提供。请重新生成／校验取得完整清单，不能视为已解决。</p>' : '') +
       (omittedPending > 0 ? '<p class="ut-issue-text">共 ' + completeness.output_pending_count + ' 项期望值待回填，本报告只提供 ' +
@@ -2231,7 +2253,14 @@ export interface UtJobItem {
     detailFresh = false;
     detailSyncedAt = null;
     detailSyncFailed = false;
+    showEvidence(false);
     $("ut-d-progress").hidden = true;
+    $("ut-stage-details").dataset.job = "";
+    $("ut-d-revision-forms").open = false;
+    $("ut-d-host").hidden = true;
+    $("ut-d-witness").hidden = true;
+    $("ut-d-gate-code").hidden = true;
+    $("ut-d-stop").hidden = true;
     $("ut-d-review-section").hidden = true;
     hideCoverage();
     setActionBusy(true);
@@ -2243,11 +2272,11 @@ export interface UtJobItem {
     $("ut-d-retry").hidden = true;
     $("ut-d-requeue").hidden = true;
     $("ut-d-download").hidden = true;
+    $("ut-d-preview").hidden = true;
     renderActions();
     $("ut-d-sub").textContent = "";
     U.applyState($("ut-d-hstate"), null);
-    U.applyState($("ut-d-state"), null);
-    ["verdict", "function", "source", "batch", "gen", "rounds", "review", "updated",
+    ["verdict", "batch", "requirements", "gen", "rounds", "review", "updated",
      "reason", "issues", "issues-title", "issues-sum", "gate-hint", "attempts"].forEach(function (key) {
       $("ut-d-" + key).textContent = "";
     });
@@ -2546,6 +2575,9 @@ export interface UtJobItem {
     var id = job.id;
     act(function () { return LMApi.utRetry(pid, id); }, "已重新开始");
   });
+  $("ut-d-preview").addEventListener("click", function () {
+    if (job && job.current_attempt_id) openSheet(job.current_attempt_id);
+  });
   $("ut-d-requeue").addEventListener("click", function () {
     if (job && requeueable(job)) requeueTargets([job.target.id]);
   });
@@ -2660,6 +2692,8 @@ export interface UtJobItem {
 
     var editable = canEditConfig();
     var rawEditable = editable && isSystemAdmin() && !isPreset;
+    $("ut-cfg-hint").textContent = isPreset ? "由所选工具链提供，路径只读。" :
+      rawEditable ? "默认使用服务器命令。安装在其他位置时可填写完整路径。" : "只有系统管理员可以修改工具路径。";
 
     var clangEl = $("ut-cfg-host-clang");
     var covEl = $("ut-cfg-host-llvm-cov");
@@ -2701,17 +2735,8 @@ export interface UtJobItem {
     applyToolchainProfile(activeId, loadedUtConfig);
   }
 
-  async function loadToolchainConfig(): Promise<UtPipelineConfigData | UtPipelineConfigEnvelope | null> {
-    if (typeof LMApi === "undefined" || !LMApi || typeof LMApi.utGetConfig !== "function") {
-      return null;
-    }
-    var cfg = await LMApi.utGetConfig(pid, { include_toolchains: "1" });
-    populateToolchainConfig(cfg);
-    return cfg;
-  }
-
   async function saveToolchainConfig(): Promise<void> {
-    if (cfgSaving || !canEditConfig() || typeof LMApi === "undefined" || !LMApi || typeof LMApi.utPutConfig !== "function") {
+    if (cfgSaving || !loadedUtConfig || !canEditConfig()) {
       return;
     }
     var selEl = $("ut-cfg-toolchain-profile");
@@ -2728,9 +2753,12 @@ export interface UtJobItem {
       if (rtEl) payload.host_profile_runtime = String(rtEl.value || "").trim();
     }
     var statusEl = $("ut-cfg-status");
-    if (statusEl) statusEl.textContent = "";
+    statusEl.textContent = "正在保存…";
     cfgSaving = true;
-    applyToolchainProfile(profileId, loadedUtConfig);
+    $("ut-cfg-fields").disabled = true;
+    $("ut-cfg-save").disabled = true;
+    $("ut-cfg-cancel").disabled = true;
+    $("ut-cfg-open").disabled = true;
     try {
       var saved = await LMApi.utPutConfig(pid, payload);
       populateToolchainConfig(saved || Object.assign({}, loadedUtConfig || {}, payload));
@@ -2747,8 +2775,11 @@ export interface UtJobItem {
       say(msg, true);
     } finally {
       cfgSaving = false;
-      var curId = String((selEl && selEl.value) || profileId);
-      applyToolchainProfile(curId, loadedUtConfig);
+      $("ut-cfg-fields").disabled = false;
+      $("ut-cfg-save").disabled = !canEditConfig();
+      $("ut-cfg-toolchain-profile").disabled = !canEditConfig();
+      $("ut-cfg-cancel").disabled = false;
+      $("ut-cfg-open").disabled = false;
     }
   }
 
@@ -2759,17 +2790,27 @@ export interface UtJobItem {
   }
   if ($("ut-cfg-open")) {
     $("ut-cfg-open").addEventListener("click", async function () {
-      var statusEl = $("ut-cfg-status");
-      if (statusEl) statusEl.textContent = "";
+      const opener = $("ut-cfg-open");
+      if (opener.disabled || !canEditConfig()) return;
+      opener.disabled = true;
+      loadedUtConfig = null;
+      const dialog = $("ut-cfg-dialog");
+      $("ut-cfg-status").textContent = "正在读取工具链…";
+      $("ut-cfg-fields").hidden = true;
+      $("ut-cfg-save").disabled = true;
+      $("ut-cfg-paths").open = false;
+      dialog.showModal();
       try {
-        await loadToolchainConfig();
-      } catch (e: any) {
-        if (statusEl) statusEl.textContent = (e && e.message) || "加载配置失败";
-      }
-      var dlg = $("ut-cfg-dialog");
-      if (dlg) {
-        if (typeof dlg.showModal === "function") dlg.showModal();
-        else dlg.hidden = false;
+        const config = await LMApi.utGetConfig(pid, { include_toolchains: "1" });
+        if (!dialog.open) return;
+        populateToolchainConfig(config);
+        $("ut-cfg-fields").hidden = false;
+        $("ut-cfg-status").textContent = "";
+        $("ut-cfg-toolchain-profile").focus();
+      } catch (error) {
+        $("ut-cfg-status").textContent = error instanceof Error ? error.message : "工具链读取失败，请关闭后重试。";
+      } finally {
+        opener.disabled = false;
       }
     });
   }
@@ -2812,7 +2853,6 @@ export interface UtJobItem {
     }
     $("ut-q").value = query;
     U.selectFilter($("ut-filter"), filter);
-    loadToolchainConfig().catch(function () {});
     var deep = window.LMUrl ? Number(LMUrl.get("job")) : 0;
     refresh().then(function () { if (deep) openJob(deep, { push: false }); });
   });

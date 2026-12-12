@@ -14,7 +14,7 @@
         返回我的工作台
       </a>
       <h1 id="lm-ut-tasks-title">任务与运行</h1>
-      <p>机器校验结束后，打开作业审核结果。</p>
+      <p id="ut-job-counts"></p>
     </div>
     <div class="head-actions">
       {# The hand-off after approval: each function's approved CSV plus a
@@ -39,7 +39,7 @@
   </div>
   <p id="ut-status" role="status" aria-live="polite"></p>
 
-  <div class="toolbar lm-worklist-filters" role="group" aria-label="筛选作业">
+  <search class="toolbar lm-worklist-filters" aria-label="筛选作业">
     <div class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
       <input type="search" id="ut-q" placeholder="搜索函数 / 源文件…" aria-label="搜索函数 / 源文件…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
@@ -51,7 +51,7 @@
     <label class="ut-old-toggle" id="ut-old-wrap" hidden>
       <input type="checkbox" id="ut-show-old"> 显示已被取代的 <span id="ut-old-n"></span> 个
     </label>
-  </div>
+  </search>
   <div class="ut-batch-info" id="ut-batch-info" hidden></div>
   <div class="lm-batch-scope" role="group" aria-label="当前批次操作">
     <span class="mform-cap">当前批次</span>
@@ -139,6 +139,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         <span id="ut-d-retry-label">重试</span>
       </button>
+      <button class="btn small" type="button" id="ut-d-preview" hidden>查看 TestCSV</button>
       <a class="btn small" id="ut-d-download" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
         下载当前版本
@@ -148,40 +149,41 @@
   </div>
   <p id="ut-detail-status" role="status" aria-live="polite"></p>
   <p class="ut-superseded" id="ut-d-superseded" hidden></p>
-  <nav class="row wrap" aria-label="作业证据">
-    <a class="btn small" href="#ut-d-issues-title">查看校验问题</a>
-    <a class="btn small" href="#lm-ut-attempts-title">版本与 TestCSV</a>
+  <nav id="ut-evidence-nav" class="ut-evidence-links" aria-label="作业证据" hidden>
+    <a href="#lm-ut-attempts-title">版本历史</a>
+    <a href="#ut-d-host">主机执行与覆盖率</a>
+    <a href="#ut-d-issues-title">校验问题</a>
   </nav>
 
   <div class="detail-grid">
     <div class="panel">
-      <h4>概览</h4>
+      <h2>作业信息</h2>
       <dl class="meta">
-        <dt>状态</dt><dd><span class="pill st-notask" id="ut-d-state"><span class="dot"></span></span></dd>
         <dt>机器判定</dt><dd id="ut-d-verdict">—</dd>
-        <dt>函数</dt><dd id="ut-d-function"></dd>
-        <dt>源文件</dt><dd id="ut-d-source"></dd>
         <dt>批次</dt><dd id="ut-d-batch"></dd>
         <dt>测试要求</dt><dd id="ut-d-requirements">—</dd>
         <dt>生成状态</dt><dd id="ut-d-gen"></dd>
         <dt>模型修正</dt><dd id="ut-d-rounds"></dd>
         <dt>审核</dt><dd id="ut-d-review">—</dd>
         <dt>更新时间</dt><dd id="ut-d-updated"></dd>
-        <dt>说明</dt><dd><span class="ut-gate-code" id="ut-d-gate-code" hidden></span><p class="ut-reason" id="ut-d-reason">—</p></dd>
+        <dt>说明</dt><dd id="ut-d-explanation"><span class="ut-gate-code" id="ut-d-gate-code" hidden></span><p class="ut-reason" id="ut-d-reason"></p></dd>
       </dl>
     </div>
     <div class="panel ut-review">
       <section id="ut-d-progress" class="ut-progress" aria-labelledby="ut-d-progress-title" hidden>
-        <div class="panel-bar"><h4 id="ut-d-progress-title">运行进度</h4></div>
+        <h2 id="ut-d-progress-title">运行进度</h2>
         <p id="ut-d-progress-summary" class="ut-progress-summary" role="status" aria-live="polite"></p>
+        <details id="ut-stage-details" class="ut-disclosure">
+        <summary>运行阶段与用时</summary>
         {# Each stage carries its own duration and folded step timings. #}
         <ol id="ut-d-progress-steps" class="ut-progress-steps" aria-label="作业流程"></ol>
         <p id="ut-d-timing-note" class="ut-timing-note"></p>
+        </details>
         <p id="ut-d-sync" class="ut-progress-sync"></p>
       </section>
       {# Budget-exhaustion handoff: an observation of generation, not job state. #}
       <section id="ut-d-witness" class="ut-witness" aria-labelledby="ut-d-witness-title" hidden>
-        <div class="panel-bar"><h4 id="ut-d-witness-title">预算耗尽分拣</h4></div>
+        <h2 id="ut-d-witness-title">预算耗尽分拣</h2>
         <p id="ut-d-witness-state" class="ut-witness-state" role="status" aria-live="polite"></p>
         <dl class="ut-witness-facts" id="ut-d-witness-facts" hidden></dl>
         <div class="ut-witness-actions">
@@ -195,22 +197,23 @@
         <p class="ut-witness-note" id="ut-d-witness-note"></p>
       </section>
       <div id="ut-d-review-section" hidden>
-      <h4>审核</h4>
+      <h2>人工审核</h2>
       <p class="muted" id="ut-d-gate-hint"></p>
       {# Review controls remain at the human gate beneath the workflow. #}
       <div id="ut-d-gate-forms">
       <div id="ut-d-review-forms">
-      <textarea id="ut-d-note" aria-label="审核意见" placeholder="审核意见（驳回必填；机器判定未通过时通过也必填）"></textarea>
+      <label for="ut-d-note">审核意见</label>
+      <textarea id="ut-d-note" aria-describedby="ut-d-gate-hint" placeholder="请说明审核依据，驳回时必填"></textarea>
       <div class="row">
         <button class="btn danger" id="ut-d-reject" type="button">驳回</button>
         <button class="btn primary" id="ut-d-approve" type="button">通过当前版本</button>
       </div>
       </div>
-      <div id="ut-d-revision-forms">
-      <hr class="ut-sep">
-      <h4>人工修订</h4>
-      <p class="muted">在表格中直接修改当前版本，或导入外部修改好的 CSV（CP932）。提交后重新执行与校验；人工修订未通过时回到人工，不再交给模型。</p>
-      <input id="ut-d-revision-note" aria-label="修订说明" placeholder="修订说明">
+      <details id="ut-d-revision-forms" class="ut-disclosure">
+      <summary>人工修订或导入 CSV</summary>
+      <p class="muted" id="ut-revision-help">可编辑当前表格或导入 CP932 编码的 CSV。提交后重新执行与校验，未通过时仍由人工处理。</p>
+      <label for="ut-d-revision-note">修订说明</label>
+      <input id="ut-d-revision-note" aria-describedby="ut-revision-help" placeholder="记录修改内容">
       <input id="ut-d-import-file" type="file" accept=".csv,text/csv" hidden>
       <div class="row">
         <button class="btn" id="ut-d-import" type="button">
@@ -222,14 +225,14 @@
           在表格中修订
         </button>
       </div>
-      </div>
+      </details>
       </div>
       </div>
     </div>
   </div>
 
-  <div class="panel mt-5">
-    <div class="panel-bar"><h4 id="lm-ut-attempts-title" tabindex="-1">版本历史 <span class="submuted">· 每个候选的来源、执行与机器判定</span></h4></div>
+  <div id="ut-attempt-panel" class="panel mt-5" hidden>
+    <h2 id="lm-ut-attempts-title" tabindex="-1">版本历史</h2>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-ut-attempts-title">
       <table class="dt ut-table ut-attempts lm-tasks-table">
         <caption class="lm-sr-only">版本历史</caption>
@@ -242,7 +245,7 @@
   {# One host panel: execution result, its coverage report, and the stub
      evidence folded away. None of it counts as target or delivery evidence. #}
   <div class="panel ut-host-evidence mt-5" id="ut-d-host" hidden>
-    <div class="panel-bar"><h4>主机执行与覆盖率 <span class="submuted">· Clang/LLVM，HOST_EXECUTION</span></h4></div>
+    <h2>主机执行与覆盖率 <span class="submuted">· Clang/LLVM，HOST_EXECUTION</span></h2>
     <div id="ut-d-host-summary"></div>
     <p class="ut-hint">PASS 仅表示主机观测比较通过，不计入目标执行或正式交付验收。审核通过保留候选及机器判定。</p>
     <div class="ut-coverage" id="ut-d-coverage" hidden>
@@ -254,40 +257,45 @@
       <div id="ut-d-host-artifacts"></div>
     </details>
   </div>
-  <div class="panel mt-5">
-    <div class="panel-bar">
-      <h4><span id="ut-d-issues-title" tabindex="-1">校验问题</span> <span class="submuted" id="ut-d-issues-sum"></span></h4>
-    </div>
+  <div id="ut-issues-panel" class="panel mt-5" hidden>
+    <h2><span id="ut-d-issues-title" tabindex="-1">校验问题</span> <span class="submuted" id="ut-d-issues-sum"></span></h2>
     <div id="ut-d-issues" class="ut-issues"></div>
   </div>
 </section>
 <dialog id="ut-cfg-dialog" class="lm-dialog" aria-labelledby="ut-cfg-dlg-title">
   <form id="ut-cfg-form" method="dialog" class="dialog-form">
-    <h3 id="ut-cfg-dlg-title" class="dialog-title">单元测试工具链与编译配置</h3>
-    <div class="ut-fields">
+    <h3 id="ut-cfg-dlg-title" class="dialog-title">工具链配置</h3>
+    <fieldset class="ut-group" id="ut-cfg-fields">
+      <legend class="lm-sr-only">Clang/LLVM 工具链</legend>
       <div class="field">
-        <label for="ut-cfg-toolchain-profile">工具链配置档</label>
+        <label for="ut-cfg-toolchain-profile">Clang/LLVM 工具链</label>
         <select id="ut-cfg-toolchain-profile">
           <option value="default">默认工具链 (PATH)</option>
         </select>
       </div>
+      <details class="ut-disclosure" id="ut-cfg-paths">
+      <summary>工具路径</summary>
+      <p class="ut-hint" id="ut-cfg-hint"></p>
+      <div class="ut-fields">
       <div class="field">
-        <label for="ut-cfg-host-clang">Clang 编译器路径 (host_clang)</label>
+        <label for="ut-cfg-host-clang">Clang 编译器</label>
         <input id="ut-cfg-host-clang" type="text" autocomplete="off" spellcheck="false" placeholder="clang">
       </div>
       <div class="field">
-        <label for="ut-cfg-host-llvm-cov">LLVM Coverage 路径 (host_llvm_cov)</label>
+        <label for="ut-cfg-host-llvm-cov">覆盖率工具 llvm-cov</label>
         <input id="ut-cfg-host-llvm-cov" type="text" autocomplete="off" spellcheck="false" placeholder="llvm-cov">
       </div>
       <div class="field">
-        <label for="ut-cfg-host-llvm-profdata">LLVM Profdata 路径 (host_llvm_profdata)</label>
+        <label for="ut-cfg-host-llvm-profdata">数据合并工具 llvm-profdata</label>
         <input id="ut-cfg-host-llvm-profdata" type="text" autocomplete="off" spellcheck="false" placeholder="llvm-profdata">
       </div>
       <div class="field">
-        <label for="ut-cfg-host-profile-runtime">Profile Runtime 路径 (host_profile_runtime)</label>
+        <label for="ut-cfg-host-profile-runtime">Profile Runtime（可选）</label>
         <input id="ut-cfg-host-profile-runtime" type="text" autocomplete="off" spellcheck="false" placeholder="可选 libclang_rt.profile 路径">
       </div>
-    </div>
+      </div>
+      </details>
+    </fieldset>
     <p id="ut-cfg-status" class="muted" role="status" aria-live="polite"></p>
     <menu class="dialog-actions">
       <button type="button" value="cancel" id="ut-cfg-cancel" class="btn">取消</button>
