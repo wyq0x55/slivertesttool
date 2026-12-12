@@ -1,5 +1,7 @@
 # Native Japanese SILS procedure handoff
 
+**Shared sequences:** After checking local Qwen outputs for two or more new cases and before writing the individual steps, use [sils-shared-lib](../.claude/skills/sils-shared-lib/SKILL.md) to extract identical process sequences. It verifies the expanded runner documents and recorded signal order. New libraries must be authorized and read back before any refactored case patch is released.
+
 For a new objective, [derive its external stimulus, independent expectation, observation and required boundary first](sils-surface-analysis.md), even with an empty SBS. Include its checked pair with `--surface-handoff DIR --surface-prompt ORIGINAL_PROMPT`. Unsupported or unresolved actions are not placeholders to save.
 
 For example, in a wholly fictional fixture whose independent requirement asks for a level of at least 8 within 30 ms of applying a selected setting of 3, a single native row can have `inputs:["3"]`, `expecteds:[">= 8"]`, `timing:"30 ms 以内"` with the respective verified header columns. The input is applied before the check on that row. The same numbers with `30 ms 維持` would test a different requirement. These are examples of platform grammar, not templates for company cases.
