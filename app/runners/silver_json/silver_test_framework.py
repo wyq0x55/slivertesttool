@@ -319,7 +319,11 @@ def _run_subcall(ctx: TestContext, sub: SubCall):
     back out-of-band via ``ctx.sub_ok``.
     """
     steps = ctx.resolve_subroutine(sub.name)
+    # A finished process is not a finished test. Restore cleanup ownership
+    # only on normal return; a suspended/aborted child is still the active step.
+    caller = ctx.test_python_over, ctx.test_step_no, ctx.current_step
     yield from run_subroutine(ctx, sub.name, steps, sub.args)
+    ctx.test_python_over, ctx.test_step_no, ctx.current_step = caller
 
 
 def _dispatch_action(ctx: TestContext, action):

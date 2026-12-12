@@ -112,6 +112,43 @@ def test_param_binding_does_not_leak_after_subroutine():
     assert ctx.test_result == -1        # step 2 compared FLAG(7) == 7, not 585
 
 
+def test_subcall_returns_cleanup_ownership_to_waiting_caller_and_later_steps(caplog):
+    fw = _load_framework()
+    for same_step in (True, False):
+        store = {"currentTime": 0.0, "modelStepSize": 0.001}
+        ctx, _ = _make_ctx(fw, store)
+        _register_settime(fw, ctx)
+        call = fw.Step(no=11, actions=[fw.SubCall("SetTime", [585])])
+        waiting = call if same_step else fw.Step(no=24)
+        waiting.checks = [fw.Check("FLAG", "flag", "1", 1, "")]
+        gen = fw.run_test(ctx, [call] if same_step else [call, waiting])
+        assert next(gen) is None
+        assert ctx.current_step is waiting and ctx.test_step_no == waiting.no
+        caplog.clear()
+        with caplog.at_level(logging.INFO):
+            fw.run_cleanup(ctx, 0.005)
+        assert "The test was suspended !!!" in caplog.text
+        assert f"Test is failed in Step{waiting.no}!!!!" in caplog.text
+        gen.close()
+
+
+def test_nested_process_keeps_active_step_until_return_and_propagates_failure():
+    fw = _load_framework()
+    store = {"currentTime": 0.0, "modelStepSize": 0.001}
+    ctx, _ = _make_ctx(fw, store)
+    child = fw.Step(no=8, checks=[fw.Check("FLAG", "flag", "1", 1, "")], timeout=0.001)
+    outer = fw.Step(no=4, actions=[fw.SubCall("Child")])
+    top = fw.Step(no=13, actions=[fw.SubCall("Outer")])
+    ctx.register_subroutine("Child", [child])
+    ctx.register_subroutine("Outer", [outer])
+    gen = fw.run_test(ctx, [top])
+    assert next(gen) is None and ctx.current_step is child and ctx.test_python_over == -1
+    store["currentTime"] = 0.001
+    list(gen)
+    assert ctx.current_step is top and ctx.test_step_no == 13
+    assert ctx.test_result == 13 and ctx.sub_ok is False and ctx.test_python_over == 0
+
+
 if __name__ == "__main__":
     test_caller_arg_is_bound_to_subroutine_param()
     test_missing_arg_falls_back_to_default()
