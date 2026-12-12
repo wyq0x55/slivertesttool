@@ -234,7 +234,7 @@ html[data-color-theme]:not([data-color-theme="default"]) input::file-selector-bu
    keep their ordinary role pairings. Its active chip uses the companion
    selection color, with a shape indicator as well as a change of ground. */
 html[data-color-theme]:not([data-color-theme="default"]) .side {
-  --surface:var(--surface-nav); --surface-2:var(--nav-hover);
+  --surface:var(--surface-nav); --surface-2:var(--nav-hover); --surface-hover:var(--nav-hover);
   --text:var(--nav-ink); --text-2:var(--nav-ink); --text-3:var(--nav-ink);
   --brand-ring:var(--nav-ink); --border-strong:var(--nav-ink);
   --border:color-mix(in srgb, var(--surface-nav) 62%, var(--nav-ink));

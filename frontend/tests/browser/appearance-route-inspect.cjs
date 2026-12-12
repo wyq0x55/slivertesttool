@@ -2,7 +2,7 @@
  * Gradients/images, native control internals and author-controlled canvas content
  * are deliberately not treated as solid backgrounds. See the verification notes. */
 module.exports = async function inspect(surfaceRules = {}) {
-  const surface = document.querySelector('dialog[open]') || document.body;
+  const surface = document.querySelector('dialog[open], #lm-appearance:popover-open') || document.body;
   const css = e => getComputedStyle(e);
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently:true});
   const cache = new Map();
@@ -168,7 +168,7 @@ module.exports = async function inspect(surfaceRules = {}) {
   // Probe one *representative* page action and one form input, arbitrating
   // adjacent colors in the layer that will actually show the ring. Browser
   // keyboard modality is set before evaluation; focus() does not submit data.
-  const zone=surface.localName==='dialog'?surface:(document.querySelector('main') || surface);
+  const zone=surface===document.body?(document.querySelector('main') || surface):surface;
   for (const selector of ['button:not([tabindex="-1"]),a[href]', 'input:not([type=hidden]),select,textarea']) {
     const el=[...zone.querySelectorAll(selector)].find(e=>{
       if (!visible(e) || e.closest('[data-u-comp="workbench-layout"],#univer-popup-portal') || e.disabled) return false;

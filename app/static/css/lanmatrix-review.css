@@ -73,13 +73,13 @@
 }
 .lm-notif-content:not(:last-child) { padding-right: 40px; }
 .lm-notif-item:last-child { border-bottom: 0; }
-.lm-notif-item:hover { background: var(--surface-2); }
+.lm-notif-item:hover { background: var(--surface-hover); }
 
 /* Unread is marked with a left rule *and* weight, not colour alone: a colour
    difference this small is invisible to a chunk of users. */
 .lm-notif-item.unread {
-  box-shadow: inset 2px 0 0 var(--brand);
-  background: var(--brand-soft);
+  box-shadow: inset 2px 0 0 var(--brand-text);
+  background: var(--surface-selected);
 }
 .lm-notif-item.unread .lm-notif-title { font-weight: 600; }
 

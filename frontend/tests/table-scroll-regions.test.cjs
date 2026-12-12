@@ -87,7 +87,7 @@ test(".table-scroll draws an inset focus ring so .tablecard overflow:hidden does
   const match = css.match(/\.table-scroll:focus-visible\s*\{([^}]*)\}/);
   assert.ok(match, "design-system.css must define .table-scroll:focus-visible");
   const body = match[1];
-  assert.match(body, /outline\s*:\s*\d+(?:\.\d+)?px\s+solid\s+var\(--brand\)/, "expected a visible outline on .table-scroll:focus-visible");
+  assert.match(body, /outline\s*:\s*2px\s+solid\s+var\(--brand-ring\)/, "expected the theme focus ring on .table-scroll:focus-visible");
   assert.match(body, /outline-offset\s*:\s*-\d+px/, "outline-offset must be negative so clipping ancestors cannot cut off the ring");
   assert.match(body, /box-shadow\s*:\s*none/, "outward box-shadow must be cleared so it is not clipped");
 });

@@ -23,6 +23,7 @@ function inventory(projects) {
   add('workspace-review','home','home','#lm-pane-reviews',['#lm-tab-reviews']);
   add('workspace-projects','home','home','#lm-pane-projects',['#lm-tab-projects']);
   add('project-list','projects','projects','#lm-project-rows > *');
+  add('appearance-picker','projects','projects','#lm-appearance:popover-open',['#lm-appearance-trigger']);
   add('project-create','projects','projects','dialog[open]',['#lm-new-project']);
   for(const tab of ['users','tasks','ai','license'])
     add('admin-'+tab,'admin','admin','[data-pane="'+tab+'"]',['#lm-admin-tab-'+tab]);
@@ -181,6 +182,7 @@ async function main(){
         const response=await page.goto(origin+scene.route);
         assert.equal(response.status(),200);
         assert.equal(new URL(page.url()).pathname,new URL(scene.route,origin).pathname,'Unexpected redirect');
+        if(scene.name==='workspace-selected') await page.locator('#lm-h-rows input[type=checkbox]:enabled').first().waitFor();
         for(const action of scene.actions){
           if(action==='@import'){
             await page.locator('#lm-grid-host canvas').first().waitFor({timeout:12000});
@@ -256,6 +258,23 @@ async function main(){
               },[mode,palette]);
               await page.waitForFunction(([mode,color])=>document.documentElement.dataset.theme===mode &&
                 document.documentElement.dataset.colorTheme===color && !document.documentElement.classList.contains('lm-appearance-changing'),[mode,palette]);
+              if(scene.name==='workspace-selected' && width>=1280){
+                const row=page.locator('#lm-h-rows tr:has(input:checked)').first();
+                const disabled=page.locator('#lm-h-batch-bar button:disabled').first();
+                const paint=locator=>locator.evaluate(async el=>{
+                  await Promise.all(el.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished));
+                  const style=getComputedStyle(el);
+                  return [style.backgroundColor,style.borderColor,style.color,style.opacity];
+                });
+                const selected=await paint(row);
+                await row.hover();
+                assert.deepEqual(await paint(row),selected,'Hover must preserve the selected row');
+                assert.notEqual(await row.locator('td:first-child').evaluate(el=>getComputedStyle(el).boxShadow),'none');
+                const inactive=await paint(disabled);
+                await disabled.hover();
+                assert.deepEqual(await paint(disabled),inactive,'Disabled controls must ignore hover');
+                await page.mouse.move(0,0);
+              }
               const audit=await page.evaluate(inspect,rules);
               await verifyGradients(audit);
               assert.ok(audit.text>0,'empty text sample: '+scene.name);

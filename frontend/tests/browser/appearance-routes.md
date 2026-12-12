@@ -29,7 +29,7 @@ Environment variables for investigation:
 | Surface | Real interaction or data |
 | --- | --- |
 | Anonymous and account | Login, registration, password change, personal tokens and notification panel. Keyboard checks open and close optional registration fields and the account menu. |
-| Workspace and projects | Workspace tasks with and without selection, reviews, projects tab, list and create dialog with all three actual project types. |
+| Workspace and projects | Workspace tasks with and without selection, reviews, projects tab, appearance picker, list and create dialog with all three actual project types. |
 | Administration | Accounts, task management, license/concurrency, AI settings, database browser with and without a selected table and SQL console with a keyboard check for its table list. |
 | All project types | Dashboards, audit and membership under ordinary Silver, multi-book Silver and unit test. |
 | Both Silver types | Actual Univer matrix, its Data ribbon to the import dialog, seeded task table, hover row then open real Univer procedure drawer, model manager, upload window, field settings, execution settings, AI drafts, trash. Multi-book registry contains a real synthetic book. |
@@ -39,6 +39,8 @@ Environment variables for investigation:
 The DOM probe composites CSS foreground, alpha layers and ancestor backgrounds before measuring luminance. It checks rendered direct text, placeholders and selected option text against 4.5:1 (3:1 for large text), visible text-field boundaries and selected native accent fills against 3:1, plus representative keyboard-focused controls against 3:1. Disabled or visually hidden content is not treated as an active label. Reports count measurements, not unique features or users. Whole-document horizontal overflow and modal viewport bounds fail the check. Local scroll inside wide matrices/tables is intentional. An unexpected redirect, absent canvas, missing raw-data table or unopenable UI is a failure, not a skipped pass.
 
 Separate tests cover painted chart elements and the picker: `appearance-renderers.cjs`, `appearance-picker.cjs`, and `frontend/tests/appearance-contrast.test.cjs`. This route gate does **not** infer the color of glyph pixels on gradients/images or canvas pixels from CSS, test arbitrary user-authored spreadsheet colors, exercise every permission combination, or certify WCAG conformance. It includes normal application states and selected meaningful open/checked states; it is not a simulation of all possible CRUD, alerts, OS controls or hardware. Where a solid-color contrast cannot be determined, the result records an unresolved count instead of fabricating a ratio.
+
+Desktop checks sample the active palette, MC/DC option, displayed job version and selected workspace rows. The workspace selection must stay at least 0.02 OKLab units from the header and 0.04 from the panel. These product thresholds keep selected rows distinct from the header tint and the lighter hover wash. Pointer checks also verify that a selected row retains its fill and edge marker, and disabled batch actions keep their appearance on hover.
 
 ### What the WCAG results mean
 

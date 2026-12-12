@@ -30,8 +30,11 @@ html.lm-appearance-changing *::after { transition: none !important; }
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--surface-field); color: var(--text); font-size: var(--font-sm); line-height: 1.4; cursor: pointer;
 }
-.lm-appearance-choice:hover { background: var(--surface-2); }
-.lm-appearance-choice:has(:checked) { background: var(--brand-soft); border-color: var(--brand-text); }
+.lm-appearance-choice:hover { background: var(--surface-hover); border-color: var(--brand-text); }
+.lm-appearance-choice:has(:checked) {
+  background: var(--surface-selected); border-color: var(--brand-text); color: var(--brand-text);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 .lm-appearance-choice:has(:focus-visible), .lm-appearance .iconbtn:focus-visible,
 #lm-appearance-trigger:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
 /* The small palette control carries the companion pigment even on a phone

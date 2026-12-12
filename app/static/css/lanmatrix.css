@@ -149,9 +149,8 @@ button[data-u-command^="lm.menu."] {
 .lm-grid thead th.lm-selcol { z-index: 3; }
 .lm-grid .lm-rownum { min-width: 40px; text-align: right; color: var(--brand-text); background: var(--surface);
   position: sticky; left: 30px; cursor: pointer; user-select: none; }
-.lm-grid tbody tr.lm-row-selected > td { background: var(--brand-soft); }
-.lm-grid tbody tr.lm-row-selected > .lm-selcol,
-.lm-grid tbody tr.lm-row-selected > .lm-rownum { background: var(--brand-soft); }
+.lm-grid tbody tr.lm-row-selected > td { background: var(--surface-selected); }
+.lm-grid tbody tr.lm-row-selected > .lm-selcol { box-shadow: inset 3px 0 0 var(--brand-text); }
 .lm-row-sel, .lm-sel-all { cursor: pointer; }
 .lm-cell { white-space: pre-wrap; word-break: break-word; }
 .lm-cell[contenteditable]:focus { outline: 2px solid var(--brand); background: var(--brand-soft); }
@@ -174,7 +173,7 @@ select.lm-cell-control[multiple] { min-height: 46px; }
 .lm-queue-list { max-height: 46dvh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .lm-queue-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-weight: 500; }
 .lm-queue-row:last-child { border-bottom: none; }
-.lm-queue-row:hover { background: var(--brand-soft); }
+.lm-queue-row:hover { background: var(--surface-hover); }
 .lm-queue-row input[type=checkbox] { margin-top: 3px; }
 .lm-queue-row .lm-queue-tid { font-family: var(--mono); color: var(--brand-text); font-weight: 600; }
 .lm-queue-row .lm-queue-desc { color: var(--text-2); font-size: var(--font-sm); }
@@ -213,7 +212,7 @@ select.lm-cell-control[multiple] { min-height: 46px; }
   min-width: 168px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
   box-shadow: var(--shadow-lg); font-size: var(--font-sm); }
 .lm-ctxmenu li { padding: 7px 16px; cursor: pointer; white-space: nowrap; }
-.lm-ctxmenu li:hover { background: var(--surface-2); }
+.lm-ctxmenu li:hover { background: var(--surface-hover); }
 .lm-ctxmenu li.lm-disabled { color: var(--text-3); cursor: not-allowed; background: none; }
 
 /* --- Per-row actions + step-table editor (v2.7.2) --------------------- */
@@ -461,8 +460,6 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-db-tnav-btn { width: 100%; display: flex; justify-content: space-between; align-items: center;
   gap: 8px; border: none; background: none; padding: 8px 14px; cursor: pointer; text-align: left;
   font-size: var(--font-sm); border-bottom: 1px solid var(--border); }
-.lm-db-tnav-btn:hover { background: var(--brand-soft); }
-.lm-db-tnav-btn.is-active { background: var(--brand-soft); font-weight: 600; }
 .lm-db-tnav-name { font-family: var(--mono); word-break: break-all; }
 .lm-db-tnav-rows { color: var(--text-3); font-size: var(--font-xs); }
 
@@ -509,7 +506,6 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .lm-grow { flex: 1; min-width: 200px; }
 .btn-danger { border-color: var(--danger-soft); color: var(--danger-text); }
-.btn-danger:hover { background: var(--danger-soft); }
 .lm-row-actions { white-space: nowrap; }
 .lm-row-actions .btn { margin: 0 2px; }
 

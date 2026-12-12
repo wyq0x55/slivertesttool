@@ -9,14 +9,16 @@ const rules = {
   field: '.search input, input:not([type]), input:is([type=text],[type=password],[type=search],[type=email],[type=url],[type=number]), select, textarea',
   'table-head': 'table.dt thead th',
   'table-body': 'table.dt tbody td',
-  popup: 'dialog[open] .dialog-form, dialog[open] .lm-modal-panel, dialog[open] .lm-steps-drawer-card, dialog[open] .lm-card, .lm-notif-pop, dialog[open]',
+  selection: '#lm-h-rows tr:has(input:checked) td:first-child, .ut-policy-list .ut-check-option:has(input:checked), #ut-d-attempts tr.is-shown td:first-child, #lm-appearance:popover-open .lm-appearance-palette:has(input:checked)',
+  popup: 'dialog[open] .dialog-form, dialog[open] .lm-modal-panel, dialog[open] .lm-steps-drawer-card, dialog[open] .lm-card, .lm-notif-pop, dialog[open], #lm-appearance:popover-open',
   editor: '.lm-grid-host, .lm-sbs-editor .cm-editor',
 };
 function requiredRoles(scene, width) {
   const modal = /(?:-create|-imports|-steps|-sbs|-toolchain|-csv-editor|-csv-preview|-paths)$/.test(scene);
-  const roles = modal ? ['popup'] : ['page'];
+  const roles = modal || scene==='appearance-picker' ? ['popup'] : ['page'];
   if (['login','register','password','project-create','unit_test-paths'].includes(scene)) roles.push('field');
   if (scene==='project-list') roles.push('card','field');
+  if (width>=1280 && ['workspace-selected','unit_test-mcdc','unit_test-job','appearance-picker'].includes(scene)) roles.push('selection');
   if (scene==='notifications') roles.push('popup');
   if (scene.endsWith('-dashboard') || scene.endsWith('-members') || scene.endsWith('-models')) roles.push('card');
   if (scene.endsWith('-tasks') || scene.endsWith('-audit') || scene.endsWith('-cases')) roles.push('table-head','table-body');
@@ -51,6 +53,11 @@ const toRGB=h=>h.match(/../g).map(x=>parseInt(x,16)).join(',');
 function checkSurface({scene,width,mode,palette,surfaces,surfacePaints},errors) {
   for(const role of requiredRoles(scene,width)) if(!surfaces[role])
     errors['surface missing '+role]={role,scene};
+  if(scene==='workspace-selected' && surfaces.selection && surfaces['table-head'] && surfaces.panel){
+    const row=surfaces.selection.rgb;
+    if(distance(row,surfaces['table-head'].rgb)<.02 || distance(row,surfaces.panel.rgb)<.04)
+      errors['indistinct selected row']={row,head:surfaces['table-head'].rgb,panel:surfaces.panel.rgb};
+  }
   if(palette==='default') return; // Preserve the default Indigo design.
   if(scene==='project-list' && mode==='light' && width>=1024 && surfaces.card && surfaces.nav){
     const anchors=reference[palette].map(toRGB);

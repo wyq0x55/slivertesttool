@@ -74,6 +74,8 @@
   --surface-page:var(--bg);
   --surface-card:var(--surface);
   --surface-field:var(--surface); --surface-nav:var(--surface);
+  --surface-hover:color-mix(in srgb, var(--brand-text) 5%, var(--surface));
+  --surface-selected:color-mix(in srgb, var(--brand-text) 10%, var(--surface));
   --neutral-fill:var(--n-100); --track-fill:var(--n-150);
   --container-subdued:var(--surface-2);
   --container-default:var(--surface);
@@ -133,6 +135,7 @@
   --container-emphasized:#1f2227;
   --backdrop:rgba(0,0,0,.62);
   --brand-soft:#20223a; --brand-ring:var(--brand-text);
+  --surface-selected:color-mix(in srgb, var(--brand-text) 12%, var(--surface));
   --ok-soft:#12241a; --warn-soft:#2a2113; --danger-soft:#2c1717; --run-soft:#14202c;
   --ok:#3bb775; --warn:#d79a43; --danger:#fa6d76; --run:#69ade0;
   --ok-text:#72cf94; --warn-text:#e2af66; --danger-text:#ff929a;
@@ -296,7 +299,7 @@ code{
   background:var(--surface); color:var(--text-2); display:grid; place-items:center; cursor:pointer;
   transition:background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
-.iconbtn:hover{ background:var(--surface-2); color:var(--text); border-color:var(--border-strong); }
+.iconbtn:hover:not(:disabled){ background:var(--surface-hover); color:var(--text); border-color:var(--border-strong); }
 .iconbtn svg{ width:17px; height:17px; }
 
 .content{ width:100%; max-width:1440px; margin:0 auto; padding:24px 28px 48px; }
@@ -320,23 +323,21 @@ code{
     transform var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .btn svg{ width:15px; height:15px; }
-.btn:hover{ background:var(--surface-2); border-color:var(--border-strong); text-decoration:none; }
-.btn:active{ transform:scale(.98); }
+.btn:hover:where(:not(:disabled,[disabled])){ background:var(--surface-hover); border-color:var(--brand-ring); text-decoration:none; }
+.btn:active:where(:not(:disabled,[disabled])){ transform:scale(.98); }
 .btn.primary,.btn-primary{ background:var(--brand); border-color:var(--brand); color:var(--text-on-brand); box-shadow:var(--shadow-sm); }
-.btn.primary:hover,.btn-primary:hover{ background:var(--brand-hover); border-color:var(--brand-hover); }
-.btn.primary:active,.btn-primary:active{ background:var(--brand-active); }
+:is(.btn.primary,.btn-primary):hover:where(:not(:disabled,[disabled])){ background:var(--brand-hover); border-color:var(--brand-hover); }
+:is(.btn.primary,.btn-primary):active:where(:not(:disabled,[disabled])){ background:var(--brand-active); }
 .btn.danger,.btn-danger{ color:var(--danger-text); }
-.btn.danger:hover,.btn-danger:hover{ background:var(--danger-soft); border-color:var(--danger); }
+:is(.btn.danger,.btn-danger):hover:where(:not(:disabled,[disabled])){ background:var(--danger-soft); border-color:var(--danger); }
 .btn.ghost,.btn-ghost{ border-color:transparent; background:transparent; }
-.btn.ghost:hover,.btn-ghost:hover{ background:var(--surface-2); border-color:var(--border); }
+:is(.btn.ghost,.btn-ghost):hover:where(:not(:disabled,[disabled])){ background:var(--surface-hover); border-color:var(--border); }
 .btn.small,.btn-sm{ height:30px; padding:0 11px; font-size:var(--font-sm); }
 .btn-sm svg{ width:14px; height:14px; }
-.btn:disabled,.btn[disabled]{ opacity:.5; cursor:not-allowed; }
-/* Without this, :hover above still repaints a disabled button, so it reads as
-   clickable. The retired .lm-btn dialect had the reset and .btn did not; it is
-   kept here so the merged primitive is a strict superset of both. */
-.btn:disabled:hover,.btn[disabled]:hover{ background:var(--surface); border-color:var(--border-strong); }
-.btn.primary:disabled:hover,.btn-primary:disabled:hover{ background:var(--brand); border-color:var(--brand); }
+.btn:is(:disabled,[disabled]){
+  background:var(--container-emphasized); color:var(--text-3); border-color:var(--border);
+  box-shadow:none; cursor:not-allowed;
+}
 
 .search{ position:relative; display:inline-flex; align-items:center; }
 .search svg{ position:absolute; left:11px; width:15px; height:15px; color:var(--text-3); pointer-events:none; }
@@ -366,12 +367,8 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
   white-space:nowrap;
   padding:5px 12px; border-radius:var(--radius-xs); cursor:pointer; transition:background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
-.segmented button:hover{ color:var(--text); }
-.segmented button.on{ background:var(--brand-soft); color:var(--brand-text); box-shadow:inset 0 0 0 1px var(--brand-text); }
-
-.selbox{ font:inherit; font-size:var(--font-base); padding:7px 30px 7px 11px; border-radius:var(--radius-sm);
-  border:1px solid var(--border); background:var(--surface-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371757e' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;
-  color:var(--text); cursor:pointer; -webkit-appearance:none; appearance:none; }
+.segmented button:hover:where(:enabled){ background:var(--surface); color:var(--text); }
+.segmented button.on{ background:var(--surface-selected); color:var(--brand-text); box-shadow:inset 0 0 0 1px var(--brand-text); }
 
 /* ===== PART 5 · PILLS / DOTS / TAGS ====================================== */
 .pill{ display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:var(--radius-pill);
@@ -504,7 +501,7 @@ input::placeholder,textarea::placeholder{ color:var(--text-3); }
   gap:12px; padding:12px 16px; border-bottom:1px solid var(--border);
   transition:background var(--dur) var(--ease); }
 .trow:last-child{ border-bottom:none; }
-.trow:hover{ background:var(--surface-2); }
+.trow:hover{ background:var(--surface-hover); }
 .trow.head{ background:var(--surface-2); font-size:var(--font-xs); font-weight:600; letter-spacing:.03em;
   text-transform:uppercase; color:var(--text-3); }
 .trow.head:hover{ background:var(--surface-2); }
@@ -580,7 +577,10 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .lm-selection-copy span:empty{ display:none; }
 .lm-worklist :is(.ut-check,.lm-col-check){ text-align:center; }
 .lm-worklist input[type=checkbox]{ accent-color:var(--brand); }
-.lm-worklist tbody tr:has(td:first-child input:checked){ background:var(--brand-soft); }
+.lm-worklist tbody tr:has(td:first-child input:checked){
+  --row-surface:var(--surface-selected); background:var(--row-surface);
+}
+.lm-worklist tbody tr > td:first-child:has(input:checked){ box-shadow:inset 3px 0 0 var(--brand-text); }
 @media (max-width:720px){
   .lm-worklist .toolbar-batch{ margin-inline-start:0; }
 }
@@ -680,7 +680,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .lm-tasks-table .lm-row-actions{ width:0; padding:0 !important; border:0; }
 .lm-tasks-table .row-acts{ position:absolute; top:0; right:8px; height:100%;
   align-items:center; padding-left:36px; pointer-events:none;
-  background:linear-gradient(to right, transparent, var(--surface-2) 36px); }
+  background:linear-gradient(to right, transparent, var(--row-surface,var(--surface)) 36px); }
 .lm-tasks-table tbody tr:is(:hover,:focus-within) .row-acts{ pointer-events:auto; }
 /* Touch has no hover to reveal the overlay. Keep actions in their own cell,
    inside the local scroller, so a tap cannot hit a hidden/overlaid button. */
@@ -729,7 +729,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
   border-bottom:1px solid var(--border); white-space:nowrap; }
 .dt tbody td{ padding:12px 16px; border-bottom:1px solid var(--border); color:var(--text); }
 .dt tbody tr{ transition:background var(--dur) var(--ease); }
-.dt tbody tr:hover{ background:var(--surface-2); }
+.dt tbody tr:hover{ --row-surface:var(--surface-hover); background:var(--row-surface); }
 .dt tbody tr:last-child td{ border-bottom:none; }
 .dt .row-acts{ display:flex; gap:4px; opacity:0; transition:opacity var(--dur) var(--ease); }
 .dt tbody tr:hover .row-acts,
@@ -746,7 +746,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 .dt.dt--compact tbody td{ padding:var(--space-2) var(--space-3); font-size:var(--font-sm); }
 /* Contain absolute row actions and visually hidden column headers in the local scrollport. */
 .table-scroll{ position:relative; max-inline-size:100%; overflow-x:auto; }
-.table-scroll:focus-visible{ outline:2px solid var(--brand); outline-offset:-2px; box-shadow:none; border-radius:0; }
+.table-scroll:focus-visible{ outline:2px solid var(--brand-ring); outline-offset:-2px; box-shadow:none; border-radius:0; }
 .col-actions{ width:1%; }
 .lm-col-check{ width:36px; }
 /* A sortable header is a real <button>, not a bare clickable cell: the cell
@@ -1148,9 +1148,6 @@ dialog::backdrop, .lm-dialog::backdrop{ background:var(--backdrop); backdrop-fil
 .main .lm-editor{ height:auto; min-height:0; flex:1 1 auto; }
 .lm-card{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
   box-shadow:var(--shadow-sm); padding:20px; }
-/* The `.lm-btn` dialect was merged into `.btn` (PART 4). Its two behaviours
-   that `.btn` lacked -- the disabled-hover reset and `text-decoration:none` --
-   were folded into `.btn` first, so this deletion is not a downgrade. */
 /* `.lm-table` retired in favour of `.dt` (PART 9). Compact / bordered editor
    and DB-admin tables specialize `.dt` directly below. */
 .dt.lm-preview{ border:1px solid var(--border); border-radius:var(--radius-sm);
@@ -1171,7 +1168,6 @@ dialog::backdrop, .lm-dialog::backdrop{ background:var(--backdrop); backdrop-fil
 .lm-toolbar{ background:var(--surface-2); border-color:var(--border); color:var(--text-2); }
 .lm-sheet-tab{ background:var(--surface-2); color:var(--text-2); border-color:var(--border); }
 .lm-sheet-tab.active{ background:var(--surface); color:var(--text); box-shadow:inset 0 2px 0 var(--brand); }
-.lm-db-tnav-btn.is-active{ background:var(--brand-soft); color:var(--brand-text); }
 .lm-drag-handle{ color:var(--text-3); }
 
 /* テスト区分 pager docked in Univer's footer. lanmatrix.css hard-codes it light
@@ -1238,8 +1234,8 @@ dialog::backdrop, .lm-dialog::backdrop{ background:var(--backdrop); backdrop-fil
 .lm-db-tablelist-head{ color:var(--text-2); border-bottom:1px solid var(--border);
   background:var(--surface-2); }
 .lm-db-tnav-btn{ color:var(--text); border-bottom:1px solid var(--border); }
-.lm-db-tnav-btn:hover{ background:var(--brand-soft); }
-.lm-db-tnav-btn.is-active{ background:var(--brand-soft); font-weight:600; }
+.lm-db-tnav-btn:hover{ background:var(--surface-hover); }
+.lm-db-tnav-btn.is-active{ background:var(--surface-selected); color:var(--brand-text); font-weight:600; box-shadow:inset 3px 0 0 currentColor; }
 .lm-db-tnav-rows{ color:var(--text-3); }
 .lm-db-tableview-head{ border-bottom:0; }
 .lm-db-tableview-head:has(.lm-db-prompt){ margin:auto; }
@@ -1280,7 +1276,7 @@ dialog::backdrop, .lm-dialog::backdrop{ background:var(--backdrop); backdrop-fil
 .dt.lm-db-grid thead th.lm-db-sortable{ padding:0; }
 .lm-db-grid-wrap:focus-visible,
 .lm-db-tables-wrap:focus-visible,
-.lm-db-result-wrap:focus-visible{ outline:2px solid var(--brand); outline-offset:-2px; box-shadow:none; }
+.lm-db-result-wrap:focus-visible{ outline:2px solid var(--brand-ring); outline-offset:-2px; box-shadow:none; }
 .lm-null{ color:var(--text-3); font-style:italic; }
 
 /* --- Row-edit dialog fields (scoped to beat legacy `.lm-card input[type]`) - */
@@ -1364,7 +1360,7 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
   min-width:0; padding:12px 14px; text-align:left; font:inherit; overflow-wrap:anywhere;
   background:var(--surface); border:0; border-radius:0; }
 button.kpi-tile:enabled{ cursor:pointer; }
-button.kpi-tile:enabled:hover{ background:var(--brand-soft); }
+button.kpi-tile:enabled:hover:where(:not(.on)){ background:var(--surface-hover); }
 button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offset:-3px; }
 .kpi-tile:disabled{ cursor:default; }
 .kpi-tile .sub{ font-size:var(--font-xs); }
@@ -1381,7 +1377,7 @@ button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offs
 .kpi-tile.is-zero .v{ color:var(--text-3); }
 /* Selected tile mirrors the segmented control's active state, so "this filter
    is on" looks the same wherever the user turned it on. */
-.kpi-tile.on{ background:var(--brand-soft); box-shadow:inset 0 -3px var(--brand); }
+.kpi-tile.on{ background:var(--surface-selected); box-shadow:inset 0 -3px var(--brand-text); }
 
 /* Section heading — lighter than .page-head, for stacked sections on one page. */
 .lm-sec-head{ display:flex; align-items:center; justify-content:space-between;
@@ -1500,12 +1496,6 @@ button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offs
   padding-right:8px; margin-right:4px;
   border-right:1px solid var(--border);
 }
-/* A disabled row button must still read as a button, not as body text: the    */
-/* point of greying out (rather than hiding) is that the control stays visible */
-/* and its tooltip explains what is missing.                                   */
-.lm-rowtools .btn[disabled]{ opacity:.45; cursor:not-allowed; }
-.lm-rowtools .btn[disabled]:hover{ background:transparent; border-color:var(--border); }
-
 /* Narrow viewports: the group wraps instead of pushing 导入/导出 off-screen. */
 @media (max-width: 900px){
   .lm-rowtools{ flex-wrap:wrap; row-gap:4px; }
@@ -1663,6 +1653,10 @@ button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offs
    is the user's selection/accent color, so it stands out from the
    CanvasText borders drawn around controls. */
 @media (forced-colors: active){
+  .segmented button.on,.kpi-tile.on,.lm-db-tnav-btn.is-active,
+  .lm-worklist tbody tr > td:first-child:has(input:checked){
+    outline:2px solid Highlight; outline-offset:-2px;
+  }
   :where(input,select,textarea,button,a,[tabindex]):focus-visible,
   .search input:focus,
   input:focus,select:focus,textarea:focus,
