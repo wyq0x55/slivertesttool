@@ -1623,6 +1623,11 @@ test("one checkbox per row drives both exports and requeue with independent elig
   const all = h.get("ut-select-all"), stub = h.get("ut-selected-stub-export");
   assert.match(rows[4], /data-select-job="15"[^>]* disabled/);
   assert.equal(stub.disabled, true);
+  assert.equal(h.get("ut-selection-bar").hidden, true);
+  selectJob(h, 11);
+  assert.equal(h.get("ut-selection-bar").hidden, false);
+  selectJob(h, 11, false);
+  assert.equal(h.get("ut-selection-bar").hidden, true);
   selectJob(h, 11);
   assert.equal(all.indeterminate, true);
   assert.equal(h.get("ut-selected-csv-export").textContent, "下载 TestCSV（1）");

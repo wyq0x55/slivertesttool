@@ -20,20 +20,21 @@ The default matrix is **every registered scenario × all nine presets × light a
 Environment variables for investigation:
 - `APPEARANCE_SCENES`: regular expression on scenario names (e.g. `^silver-(matrix|imports|steps|curves|sbs)$`).
 - `APPEARANCE_WIDTHS`, `APPEARANCE_MODES`, `APPEARANCE_COLORS`: comma-separated subsets.
-- `APPEARANCE_ARTIFACTS`: optional output folder for real desktop/light and phone/dark PNGs, sampled in the default palette. Set `APPEARANCE_CAPTURE_COLORS=yuzu,sakura,aotake,asagi` to compare those actual presets side by side from identical routes; `APPEARANCE_CAPTURE_SCENES` optionally restricts screenshots (but not the tests) to a scene-name regex. `APPEARANCE_REPORT` saves the exact scene, width, mode, palette and measured ratios/colors for failed selectors.
+- `APPEARANCE_ARTIFACTS` sets the output folder for full-page PNGs. The default samples desktop/light and phone/dark. Set `APPEARANCE_CAPTURE_ALL=1` to capture every requested width and mode, for example `APPEARANCE_WIDTHS=1280,1920` with `APPEARANCE_COLORS=default` for a desktop review. Viewports at least 1920 px wide use a height of 1080 px. Smaller widths use 800 px.
+- `APPEARANCE_CAPTURE_COLORS=yuzu,sakura,aotake,asagi` selects presets for screenshots (default `default`). `APPEARANCE_CAPTURE_SCENES` restricts screenshots to a scene-name regex without limiting the checks. `APPEARANCE_REPORT` saves the exact scene, width, mode, palette and measured ratios/colors for failed selectors.
 - For parallel local development only, `APPEARANCE_FIXTURE` may point to a **private directory from the fixture** (not a URL). Only its localhost origin is accepted. Its rendezvous file contains a temporary password. Do not publish it. When managing a separate fixture, create a `stop` file in its directory to shut it down. Normal runs start/stop their own fixture.
 
 ## Inventory and interpretation
 
 | Surface | Real interaction or data |
 | --- | --- |
-| Anonymous and account | Login, registration, password change, personal tokens and notification panel. |
-| Workspace and projects | Workspace tasks, reviews, projects tab; list and create dialog with all three actual project types. |
-| Administration | Accounts, task management, license/concurrency, AI settings, database administration. |
+| Anonymous and account | Login, registration, password change, personal tokens and notification panel. Keyboard checks open and close optional registration fields and the account menu. |
+| Workspace and projects | Workspace tasks with and without selection, reviews, projects tab, list and create dialog with all three actual project types. |
+| Administration | Accounts, task management, license/concurrency, AI settings, database browser with and without a selected table and SQL console with a keyboard check for its table list. |
 | All project types | Dashboards, audit and membership under ordinary Silver, multi-book Silver and unit test. |
 | Both Silver types | Actual Univer matrix, its Data ribbon to the import dialog, seeded task table, hover row then open real Univer procedure drawer, model manager, upload window, field settings, execution settings, AI drafts, trash. Multi-book registry contains a real synthetic book. |
-| Silver detail | Synthetic output.csv and judge log enable the trace canvas and populated raw-data tab; bundle text opens the real SBS/CodeMirror editor. Shared checkbox selection is exercised on a real task. |
-| Unit test | Seeded implementation/function index, task table, task detail, toolchain dialog, binding/settings, selected job. WinAMS is a target/toolchain within this workflow, not an extra project type. |
+| Silver detail | Synthetic output.csv and judge log enable the trace canvas and populated raw-data tab. Bundle text opens the SBS/CodeMirror editor. Additional scenes select a task and open model creation, upload options, audit filters, review policy and draft generation. |
+| Unit test | Seeded implementation/function index, task table, task detail, toolchain dialog, basic and advanced binding settings, selected job. WinAMS is a target/toolchain within this workflow, not an extra project type. |
 
 The DOM probe composites CSS foreground, alpha layers and ancestor backgrounds before measuring luminance. It checks rendered direct text, placeholders and selected option text against 4.5:1 (3:1 for large text), visible text-field boundaries and selected native accent fills against 3:1, plus representative keyboard-focused controls against 3:1. Disabled or visually hidden content is not treated as an active label. Reports count measurements, not unique features or users. Whole-document horizontal overflow and modal viewport bounds fail the check. Local scroll inside wide matrices/tables is intentional. An unexpected redirect, absent canvas, missing raw-data table or unopenable UI is a failure, not a skipped pass.
 

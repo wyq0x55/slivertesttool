@@ -104,6 +104,7 @@
         picked.forEach((j) => selectedJobs.add(j.id));
       }
       const all = $("ut-select-all");
+      $("ut-selection-bar").hidden = count === 0;
       all.disabled = eligible.length === 0;
       all.checked = count > 0 && count === eligible.length;
       all.indeterminate = count > 0 && count < eligible.length;

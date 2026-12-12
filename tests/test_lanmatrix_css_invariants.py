@@ -15,6 +15,7 @@ TEMPLATE_DIR = ROOT / "app" / "templates" / "lanmatrix"
 
 # Properties written at runtime rather than declared in a stylesheet.
 RUNTIME_CSS_VARS = {
+    "--avatar-hue": "identity hue set by projects.js, members.js and admin_console.js",
     "--p": "license ring progress set by admin_console.js",
     "--lm-collab-color": "per-peer collaboration colour set by grid.js",
 }

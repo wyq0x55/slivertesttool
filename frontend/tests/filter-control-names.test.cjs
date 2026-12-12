@@ -105,7 +105,7 @@ for (const { file, tag, id, label } of CONTROLS.filter((c) => c.id !== "lm-db-sq
 test("admin_db.html: #lm-db-sql keeps its placeholder as the example hint", () => {
   const open = openingTag(read("admin_db.html"), "textarea", "lm-db-sql");
   assert.equal(attr(open, "title"), null, "#lm-db-sql must not add a title");
-  assert.equal(attr(open, "placeholder"), "SELECT * FROM lm_project LIMIT 50;");
+  assert.equal(attr(open, "placeholder"), "SELECT * FROM lm_projects LIMIT 50;");
   assert.match(open, /spellcheck="false"/, "#lm-db-sql must keep spellcheck off");
 });
 

@@ -278,6 +278,7 @@ test("both Silver worklists show counts only for eligible selected runs", async 
   ]) {
     if (h.start) h.start();
     await settle();
+    assert.equal(h.get(prefix + "bar").hidden, true);
     for (const verb of ["download", "cancel", "retest", "delete"]) {
       assert.equal(h.get(prefix + verb).disabled, true);
     }
@@ -285,10 +286,14 @@ test("both Silver worklists show counts only for eligible selected runs", async 
     all.checked = true;
     all.fire("change");
     assert.match(h.get(prefix + "status").textContent, /已选 2/);
+    assert.equal(h.get(prefix + "bar").hidden, false);
     for (const verb of ["download", "cancel", "retest"]) {
       assert.equal(h.get(prefix + verb).disabled, false);
       assert.equal(h.get(prefix + verb + "-count").textContent, "（1）");
     }
     assert.equal(h.get(prefix + "delete").disabled, true);
+    all.checked = false;
+    all.fire("change");
+    assert.equal(h.get(prefix + "bar").hidden, true);
   }
 });

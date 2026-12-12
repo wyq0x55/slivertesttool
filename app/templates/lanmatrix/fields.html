@@ -10,7 +10,7 @@
   <div class="page-head">
     <div class="ttl">
       <h1>字段配置</h1>
-      <p>{{ "定义测试项的动态字段，拖拽调整顺序，编辑器列顺序随之更新" if manage else "查看测试矩阵使用的字段。只有项目管理员可以更改字段和排列顺序。" }}</p>
+      <p>{{ "字段顺序决定测试矩阵的列顺序。" if manage else "只有项目管理员可以更改字段和排列顺序。" }}</p>
     </div>
     {% if manage %}<div class="head-actions">
       <button class="btn primary" id="lm-add-field">

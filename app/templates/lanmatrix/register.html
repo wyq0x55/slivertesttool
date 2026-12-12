@@ -2,34 +2,17 @@
 {% block title %}注册{% endblock %}
 {% block content %}
 <div class="login-wrap">
-  <aside class="login-aside">
-    <div class="la-brand">
-      <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-4.5 8A2 2 0 0 0 7.3 20h9.4a2 2 0 0 0 1.8-2.9L14 9V3"/></svg></span>
-      <span>Test Platform</span>
-    </div>
-    <div class="la-mid">
-      <h2>加入团队<br>开启协同测试</h2>
-      <p>创建平台账号，参与测试平台的编辑、评审与自动化判定。</p>
-    </div>
-  </aside>
+  {% include "lanmatrix/_auth_panel.html" %}
   <main class="login-main">
     <form id="lm-register-form" class="login-card">
       <h1>注册新账号</h1>
-      <p class="sub">局域网离线部署 · 创建平台账号</p>
+      {% if needs_approval %}<p class="sub">管理员审核通过后即可登录。</p>{% endif %}
       <div class="login-err" id="lm-register-error" role="alert"></div>
       <div class="login-err login-ok" id="lm-register-ok" role="status"></div>
       <div class="field">
         <label for="lm-username">用户名</label>
         <input type="text" name="username" id="lm-username" required autofocus autocomplete="username" spellcheck="false" autocorrect="off" autocapitalize="off"
                pattern="[A-Za-z0-9_.\-]{3,64}" title="3-64 位，允许字母、数字、下划线、点、连字符" placeholder="3-64 位">
-      </div>
-      <div class="field">
-        <label for="lm-display-name">显示名称（可选）</label>
-        <input type="text" name="display_name" id="lm-display-name" maxlength="120" autocomplete="name" placeholder="张三">
-      </div>
-      <div class="field">
-        <label for="lm-email">邮箱（可选）</label>
-        <input type="email" name="email" id="lm-email" maxlength="255" autocomplete="email" spellcheck="false" placeholder="you@example.com">
       </div>
       <div class="field">
         <label for="lm-password">密码</label>
@@ -39,6 +22,17 @@
         <label for="lm-password2">确认密码</label>
         <input type="password" name="password2" id="lm-password2" required minlength="{{ password_min_len }}" autocomplete="new-password" placeholder="再次输入密码">
       </div>
+      <details class="optional-fields">
+        <summary>显示名称和邮箱（可选）</summary>
+        <div class="field">
+          <label for="lm-display-name">显示名称</label>
+          <input type="text" name="display_name" id="lm-display-name" maxlength="120" autocomplete="name" placeholder="张三">
+        </div>
+        <div class="field">
+          <label for="lm-email">邮箱</label>
+          <input type="email" name="email" id="lm-email" maxlength="255" autocomplete="email" spellcheck="false" placeholder="you@example.com">
+        </div>
+      </details>
       <button type="submit" class="btn primary">注册</button>
       <p class="alt">已有账号？<a href="{{ url_for('lanmatrix_pages.login') }}">返回登录</a></p>
     </form>

@@ -16,8 +16,8 @@
   <div class="page-head">
     <div class="ttl">
       <h1>执行配置</h1>
-      <p>项目级的执行与生成默认值。改动立即保存到项目，之后从<a
-        href="{{ url_for('lanmatrix_pages.editor', project_id=project_id) }}">矩阵编辑</a>入队的测试都会沿用这里的设置。</p>
+      <p>更改自动保存，对之后从<a
+        href="{{ url_for('lanmatrix_pages.editor', project_id=project_id) }}">测试矩阵</a>入队的任务生效。</p>
     </div>
   </div>
 
@@ -27,11 +27,10 @@
   <div class="lm-card" aria-labelledby="lm-exec-clean-room-title">
     <label class="lm-check-inline" for="lm-clean-room-toggle">
       <input type="checkbox" id="lm-clean-room-toggle" aria-describedby="lm-clean-room-help" disabled{% if project.default_clean_room %} checked{% endif %}>
-      车规洁净室
+      每次运行使用独立的 Silver 实例
     </label>
     <p class="lm-muted" id="lm-clean-room-help">
-      强制冷启动全新 Silver 实例并在跑完后立即销毁，满足 ASPICE SWE.4-SWE.6 零跨用例污染要求。
-      开启后，矩阵编辑页入队的测试会在任务上带上 <code>clean_room</code>；关闭则使用常驻实例。
+      开启后，每次测试冷启动并在结束后销毁实例，避免用例间互相影响。关闭时使用常驻实例。
     </p>
     <p class="lm-muted" id="lm-clean-room-status" role="status" aria-live="polite"></p>
   </div>
@@ -41,8 +40,7 @@
   </div>
   <div class="lm-card" aria-labelledby="lm-exec-signal-list-title">
     <p class="lm-muted">
-      项目默认的观测信号白名单（<code>default_signal_list</code>），每次生成测试模板时作为可选信号的来源。
-      留空表示不限。
+      限定测试模板中可选的观测信号，留空表示不限。
     </p>
     {% if project_capabilities.configure %}
     <button class="btn btn-sm" id="lm-signal-list-btn" type="button"
@@ -59,8 +57,7 @@
   </div>
   <div class="lm-card" aria-labelledby="lm-exec-ai-title">
     <p class="lm-muted">
-      指定已保存的测试行，生成手顺草稿供人工审核。矩阵编辑页没有网格选择时，在这里直接填写行 ID；
-      服务器读取真实行内容及版本，权限与草稿审核流程不变。
+      输入已保存的测试行 ID，生成待审核的手顺草稿。
     </p>
     {% if project_capabilities.edit and project.is_editable %}
     <div class="lm-exec-fields">

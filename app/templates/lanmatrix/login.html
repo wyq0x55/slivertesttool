@@ -2,25 +2,10 @@
 {% block title %}登录{% endblock %}
 {% block content %}
 <div class="login-wrap">
-  <aside class="login-aside">
-    <div class="la-brand">
-      <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-4.5 8A2 2 0 0 0 7.3 20h9.4a2 2 0 0 0 1.8-2.9L14 9V3"/></svg></span>
-      <span>Test Platform</span>
-    </div>
-    <div class="la-mid">
-      <h2>局域网测试平台<br>协同编辑与自动评审</h2>
-      <p>在线表格编辑、字段配置、模型上传与自动化判定，为团队提供一致、可追溯的测试工作流。</p>
-      <div class="la-feats">
-        <div class="f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>多人实时协同编辑</span></div>
-        <div class="f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>自动化任务与判定</span></div>
-        <div class="f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>完整审计与权限管理</span></div>
-      </div>
-    </div>
-  </aside>
+  {% include "lanmatrix/_auth_panel.html" %}
   <main class="login-main">
     <form id="lm-login-form" class="login-card">
-      <h1>欢迎回来</h1>
-      <p class="sub">局域网离线部署 · 请使用平台账号登录</p>
+      <h1>登录测试平台</h1>
       <div class="login-err" id="lm-login-error" role="alert"></div>
       <div class="field">
         <label for="lm-username">用户名</label>

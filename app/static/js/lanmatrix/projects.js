@@ -125,8 +125,6 @@
     const st = String(p.status || "draft");
     const stZh = STATUS_ZH[p.status] || st;
     const hasDesc = (p.description || "").trim().length > 0;
-    const defaultDesc = isUt ? "暂无描述 · 点击进入实施一览" : "暂无描述 · 点击进入在线编辑";
-    const desc = hasDesc ? String(p.description) : defaultDesc;
     const mainHref = isUt ? `/lanmatrix/projects/${p.id}/ut` : `/lanmatrix/projects/${p.id}`;
     const nameStr = p.name == null ? "" : String(p.name);
     const codeStr = p.code == null ? "" : String(p.code);
@@ -223,7 +221,7 @@
           ]),
         ]),
         el("h3", { text: nameStr }),
-        el("p", { className: hasDesc ? "desc" : "desc empty", text: desc }),
+        ...(hasDesc ? [el("p", { className: "desc", text: String(p.description) })] : []),
       ]),
       middleZone,
       el("a", {

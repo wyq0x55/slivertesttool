@@ -362,6 +362,7 @@
   function updateBatchBar() {
     const picked = allTasks.filter((task) => selected.has(task.task_id));
     const n = picked.length;
+    $("lm-batch-bar").hidden = n === 0;
     LMTaskRow.paintBatchControls($, "lm-batch-", picked, () => capabilities.delete);
     const summary = n ? `已选 ${n} 个运行` : "未选择运行";
     if ($("lm-batch-status").textContent !== summary) $("lm-batch-status").textContent = summary;

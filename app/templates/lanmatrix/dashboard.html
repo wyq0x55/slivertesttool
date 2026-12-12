@@ -9,7 +9,7 @@
   <div class="page-head">
     <div class="ttl">
       <h1>项目仪表盘</h1>
-      <p>{% if is_ut %}当前索引中的函数入队、机器判定与人工审核进度；每个函数取最新作业{% else %}用例覆盖、执行趋势、版本对比与审核进度{% endif %}</p>
+      {% if is_ut %}<p>每个函数按最新一次作业统计。</p>{% endif %}
     </div>
     <div class="head-actions">
       {% if not is_ut %}<a class="btn" id="lm-history-csv" href="{{ url_for('lanmatrix_projects.test_run_history_csv', project_id=project_id) }}">下载运行历史 CSV</a>{% endif %}
@@ -25,7 +25,7 @@
   {# Numbers first, charts second. The counters are the answer; the charts are
      a reading aid. This ordering is also why a missing chart bundle costs the
      visualisation and not the data. #}
-  <div class="kpis" id="lm-dash-kpi">
+  <div class="lm-kpi" id="lm-dash-kpi" role="group" aria-label="项目概览">
     <button class="kpi-tile" type="button" disabled>
       <span class="k">{{ "待测函数" if is_ut else "总用例" }}</span><span class="v" data-v="total">–</span>
     </button>

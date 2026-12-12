@@ -6,7 +6,6 @@
   <div class="page-head">
     <div class="ttl">
       <h1 id="lm-db-title">数据库管理</h1>
-      <p>直接浏览与维护 PostgreSQL 数据表，或在 SQL 控制台执行查询</p>
     </div>
     <div class="head-actions">
       <span class="pill lm-badge-admin">系统管理员</span>
@@ -33,7 +32,7 @@
       </aside>
       <section class="lm-db-tableview">
         <div class="lm-db-tableview-head" id="lm-db-tv-head">
-          <span class="lm-muted">← 请选择左侧的表</span>
+          <span class="lm-muted lm-db-prompt">从左侧选择数据表，查看列和记录</span>
         </div>
         <div class="lm-error" id="lm-db-tv-error" role="alert"></div>
         <div class="lm-db-grid-wrap" tabindex="0" role="region" aria-label="数据表内容">
@@ -58,14 +57,16 @@
       <div class="lm-db-section">
         <div id="lm-db-info" class="lm-db-info lm-muted">加载中…</div>
 
-        <h3 class="lm-db-subhead" id="lm-db-tables-heading">数据表 <span class="lm-muted" id="lm-db-tblcount"></span></h3>
-        <div class="lm-db-tables-wrap" tabindex="0" role="region" aria-labelledby="lm-db-tables-heading">
-          <table class="dt lm-db-tables">
-            <caption class="lm-sr-only">数据表列表</caption>
-            <thead><tr><th scope="col">模式</th><th scope="col">表名</th><th scope="col" class="num">估计行数</th><th scope="col" class="num">占用空间</th><th scope="col"><span class="lm-sr-only">操作</span></th></tr></thead>
-            <tbody id="lm-db-tables"></tbody>
-          </table>
-        </div>
+        <details class="optional-fields">
+          <summary><h3 class="lm-db-subhead" id="lm-db-tables-heading">数据表 <span class="lm-muted" id="lm-db-tblcount"></span></h3></summary>
+          <div class="lm-db-tables-wrap" tabindex="0" role="region" aria-labelledby="lm-db-tables-heading">
+            <table class="dt lm-db-tables">
+              <caption class="lm-sr-only">数据表列表</caption>
+              <thead><tr><th scope="col">模式</th><th scope="col">表名</th><th scope="col" class="num">估计行数</th><th scope="col" class="num">占用空间</th><th scope="col"><span class="lm-sr-only">操作</span></th></tr></thead>
+              <tbody id="lm-db-tables"></tbody>
+            </table>
+          </div>
+        </details>
       </div>
     </section>
 
@@ -81,7 +82,7 @@
           只读模式（仅允许 SELECT/WITH/SHOW/EXPLAIN，执行后回滚）
         </label>
         <textarea id="lm-db-sql" class="lm-db-sql" spellcheck="false" aria-label="SQL 语句"
-                  placeholder="SELECT * FROM lm_project LIMIT 50;"></textarea>
+                  placeholder="SELECT * FROM lm_projects LIMIT 50;"></textarea>
         <div class="lm-db-write-warn" id="lm-db-write-warn" hidden>
           ⚠ 写模式已开启：语句将<strong>直接提交</strong>到数据库，请谨慎操作（建议先备份）。
         </div>

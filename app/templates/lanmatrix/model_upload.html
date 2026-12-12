@@ -6,7 +6,7 @@
 <div class="content" data-project-id="{{ project_id }}">
   <div class="page-head"><div class="ttl">
     <h1>上传模型</h1>
-    <p>文件从这个标签页发送。你可以立即切回原页面工作；收到服务器回执前，请勿关闭、刷新或离开这个上传页。</p>
+    <p>可以切换标签页。收到服务器回执前，请勿刷新、关闭或跳转此页。</p>
   </div></div>
   <form id="lm-model-upload-form" data-project-id="{{ project_id }}" class="addbar mforms">
     <div>
@@ -17,8 +17,8 @@
         <label class="filepick">PDB<input name="pdb" id="lm-bundle-pdb" type="file" accept=".pdb" required></label>
       </div>
     </div>
-    <details>
-      <summary>可选：已有 .sil、子模块、名称和版本<span id="lm-upload-extra-state" class="muted text-small"></span></summary>
+    <details class="optional-fields">
+      <summary>已有 .sil、子模块、名称和版本（可选）<span id="lm-upload-extra-state" class="muted text-small"></span></summary>
       <p>不提供 .sil 时，服务器会在接收文件后生成它。</p>
       <p id="lm-bundle-extra-help">子模块的 DLL 和配套 PDB 可分开选择，每栏支持多选。两个列表会一起上传。</p>
       <div class="row wrap">

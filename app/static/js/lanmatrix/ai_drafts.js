@@ -106,14 +106,13 @@
       rows = loaded;
     } catch (ex) {
       if (requestId !== listRequest) return;
-      document.getElementById("lm-ai-empty").hidden = true;
       tbody.innerHTML = '<tr><td colspan="7" class="lm-err">草稿加载失败：' +
         esc(ex.message) + "</td></tr>";
       return;
     }
-    document.getElementById("lm-ai-empty").hidden = rows.length > 0;
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="muted">暂无草稿</td></tr>';
+      var message = state.scenario || state.status ? "没有符合筛选条件的草稿" : "暂无草稿";
+      tbody.innerHTML = '<tr><td colspan="7" class="muted"><span role="status">' + message + '</span></td></tr>';
       return;
     }
     tbody.innerHTML = rows.map(function (d) {

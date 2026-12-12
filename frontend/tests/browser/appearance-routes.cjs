@@ -19,6 +19,7 @@ function inventory(projects) {
   add('password','password','password','form');
   add('tokens','tokens','tokens','main button');
   add('workspace','home','home','#lm-home-body');
+  add('workspace-selected','home','home','.lm-task-batch',['#lm-h-check-all']);
   add('workspace-review','home','home','#lm-pane-reviews',['#lm-tab-reviews']);
   add('workspace-projects','home','home','#lm-pane-projects',['#lm-tab-projects']);
   add('project-list','projects','projects','#lm-project-rows > *');
@@ -26,6 +27,8 @@ function inventory(projects) {
   for(const tab of ['users','tasks','ai','license'])
     add('admin-'+tab,'admin','admin','[data-pane="'+tab+'"]',['#lm-admin-tab-'+tab]);
   add('database-admin','admin_db','admin/db','#lm-db-tablenav li');
+  add('database-table','admin_db','admin/db','#lm-db-grid-head th',['.lm-db-tnav-btn[data-t="lm_projects"]']);
+  add('database-sql','admin_db','admin/db','#lm-db-sql',['#lm-db-tab-sql']);
   const project = (kind,name,template,suffix,ready,actions=[])=>add(kind+'-'+name,template,
     'projects/'+projects[kind]+suffix,ready,actions);
   for(const kind of Object.keys(projects)) {
@@ -37,7 +40,8 @@ function inventory(projects) {
       project(kind,'tasks','ut_tasks','/tasks','#ut-rows tr:has(input)');
       project(kind,'job','ut_tasks','/tasks','#ut-detail',['#ut-rows a[data-job]']);
       project(kind,'toolchain','ut_tasks','/tasks','dialog[open]',['#ut-cfg-open']);
-      project(kind,'binding','ut_binding','/settings/binding','main h1');
+      project(kind,'binding','ut_binding','/settings/binding','#ut-draft-state.is-saved');
+      project(kind,'advanced','ut_binding','/settings/binding','#ut-draft-state.is-saved',['#ut-settings-advanced > summary']);
       continue;
     }
     project(kind,'matrix','editor','','#lm-grid-host canvas');
@@ -56,6 +60,11 @@ function inventory(projects) {
   project('silver','curve-data','project_tasks','/tasks','#cv-raw tbody tr',['.lm-task-open','#lm-curves-tab','#cv-lower-tab-raw']);
   add('notifications','home','home','#lm-notif-pop',['#lm-notif-btn']);
   project('silver','sbs','models','/models','#lm-sbs-editor .cm-content',['.lm-model-sbs']);
+  project('silver','model-add','models','/models','#lm-model-add',['#lm-model-toggle']);
+  project('silver','upload-options','model_upload','/models/upload','details[open]',['#lm-model-upload-form summary']);
+  project('silver','audit-filters','audit','/audit','#lm-audit-extra[open]',['#lm-audit-extra summary']);
+  project('silver','policy','members','/members','#lm-rv-policy[open]',['#lm-rv-policy summary']);
+  project('silver','generate','ai_drafts','/ai','#lm-ai-gen-panel',['#lm-ai-open-gen']);
   project('silver','selected','project_tasks','/tasks','.lm-task-sel:checked',['.lm-task-sel']);
   project('unit_test','selected','ut_tasks','/tasks','#ut-rows input:checked',['#ut-rows input[data-select-job]']);
   return pages;
@@ -175,6 +184,21 @@ async function main(){
           }else{ const control=page.locator(action).first(); if(action==='.lm-task-steps') await control.locator('xpath=ancestor::tr').hover(); await control.click({timeout:12000}); }
         }
         await page.locator(scene.ready).first().waitFor({state:'visible',timeout:14000});
+        const disclosure = {
+          register: ['.optional-fields > summary', '#lm-email'],
+          workspace: ['.side-user', '#lm-logout'],
+          'database-sql': ['.optional-fields > summary', '#lm-db-tables tr'],
+        }[scene.name];
+        if(disclosure){
+          const summary = page.locator(disclosure[0]);
+          const content = page.locator(disclosure[1]).first();
+          assert.ok(await content.isHidden());
+          await summary.press('Enter');
+          await content.waitFor({state:'visible',timeout:12000});
+          await summary.press('Space');
+          assert.ok(await content.isHidden());
+        }
+        if(scene.name==='unit_test-advanced') assert.ok(await page.locator('#ut-settings-advanced[open]').isVisible());
         if (scene.name==='silver-tasks' || scene.name==='silver_books-tasks') {
           // SC 1.4.1 witness: status text must still communicate PASS vs FAIL
           // when the colored dots have gone. Do not accept a title/ARIA only.
@@ -189,7 +213,7 @@ async function main(){
         if(scene.name==='admin-ai') await page.locator('#lm-ai-config-fields:not(:disabled)').waitFor();
         await page.evaluate(()=>document.fonts.ready); await page.keyboard.press('Tab');
         for(const width of widths){
-          await page.setViewportSize({width,height:800});
+          await page.setViewportSize({width,height:width>=1920?1080:800});
           if(scene.template==='dashboard') await page.waitForFunction(()=>{
             const hosts=Array.from(document.querySelectorAll('[_echarts_instance_]'));
             return hosts.length>0 && hosts.every(el=>!el.clientWidth || Math.abs(window.echarts.getInstanceByDom(el).getWidth()-el.clientWidth)<=1);
@@ -210,11 +234,14 @@ async function main(){
               const record={scene:scene.name,width,mode,palette,...audit};
               checkSurface(record,record.errors); modeRecords.push(record); result.push(record);
               if(Object.keys(record.errors).length) failures.push(record);
-              if(process.env.APPEARANCE_ARTIFACTS && (!process.env.APPEARANCE_CAPTURE_SCENES || new RegExp(process.env.APPEARANCE_CAPTURE_SCENES).test(scene.name)) && (process.env.APPEARANCE_CAPTURE_COLORS || 'default').split(',').includes(palette) && ((width===320 && mode==='dark') || (width===1280 && mode==='light'))){
+              const capture=process.env.APPEARANCE_CAPTURE_ALL==='1' || (width===320 && mode==='dark') || (width===1280 && mode==='light');
+              if(process.env.APPEARANCE_ARTIFACTS && capture && (!process.env.APPEARANCE_CAPTURE_SCENES || new RegExp(process.env.APPEARANCE_CAPTURE_SCENES).test(scene.name)) && (process.env.APPEARANCE_CAPTURE_COLORS || 'default').split(',').includes(palette)){
                 fs.mkdirSync(process.env.APPEARANCE_ARTIFACTS,{recursive:true});
                 // An animation's first transparent frame is not useful visual evidence.
                 if(scene.template==='dashboard') await page.waitForFunction(()=>Array.from(document.querySelectorAll('[_echarts_instance_]')).every(el=>window.echarts.getInstanceByDom(el).getZr().animation.isFinished()),null,{timeout:10000});
-                await page.screenshot({path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'-'+palette+'.png')});
+                if(/-(matrix|steps)$/.test(scene.name)) await page.waitForLoadState('networkidle');
+                await page.evaluate(()=>window.scrollTo(0,0));
+                await page.screenshot({fullPage:true,animations:'disabled',path:path.join(process.env.APPEARANCE_ARTIFACTS,scene.name+'-'+width+'-'+mode+'-'+palette+'.png')});
               }
             }
             const diversity=checkPaletteGroup(modeRecords);

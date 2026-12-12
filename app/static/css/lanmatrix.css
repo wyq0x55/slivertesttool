@@ -539,7 +539,8 @@ tr.lm-dragging { opacity: 0.5; background: var(--brand-soft); }
 .lm-audit-extra summary, .lm-audit td > details > summary {
   cursor: pointer; padding-block: 4px; overflow-wrap: anywhere;
 }
-.lm-audit-extra[open] .row { margin-block-start: 6px; }
+.lm-audit .lm-filters { align-items: flex-end; }
+.lm-audit-extra[open] .row { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 6px; }
 /* Label-above-control grouping used by the audit filter bar. */
 .lm-filter { display: flex; flex-direction: column; gap: 3px; }
 .lm-filter > label { font-size: var(--font-xs); color: var(--text-3); }

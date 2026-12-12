@@ -350,6 +350,7 @@
   function updateBatchBar() {
     const picked = selectedTasks();
     const n = picked.length;
+    $("lm-h-batch-bar").hidden = n === 0;
     TR.paintBatchControls($, "lm-h-batch-", picked, (task) => canDeleteIn(task.project_id));
     const st = $("lm-h-batch-status");
     const summary = n ? `已选 ${n} 个 Silver 运行` : "未选择运行";

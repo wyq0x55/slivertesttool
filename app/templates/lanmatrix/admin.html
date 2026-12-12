@@ -6,43 +6,22 @@
   <div class="page-head">
     <div class="ttl">
       <h1>系统管理台</h1>
-      <p>以系统管理员账户登录</p>
     </div>
   </div>
 
-  <div class="kpis">
-    <div class="kpi">
-      <div class="k-top">
-        <span class="ico ic-b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></span>
-        <span class="trend flat" id="lm-kpi-users-trend">—</span>
-      </div>
-      <div class="v" id="lm-kpi-users">—</div>
-      <div class="k">平台账号</div>
+  <div class="lm-kpi" role="group" aria-label="平台概览">
+    {% for label, value, trend in [
+      ("平台账号", "users", "users"),
+      ("占用许可", "inuse", "lic"),
+      ("执行中 Silver 任务", "running", "run"),
+      ("项目总数", "projects", "proj")
+    ] %}
+    <div class="kpi-tile">
+      <span class="k">{{ label }}</span>
+      <span class="v" id="lm-kpi-{{ value }}">—</span>
+      <span class="trend flat" id="lm-kpi-{{ trend }}-trend">—</span>
     </div>
-    <div class="kpi">
-      <div class="k-top">
-        <span class="ico ic-g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/></svg></span>
-        <span class="trend flat" id="lm-kpi-lic-trend">—</span>
-      </div>
-      <div class="v" id="lm-kpi-inuse">—</div>
-      <div class="k">占用许可</div>
-    </div>
-    <div class="kpi">
-      <div class="k-top">
-        <span class="ico ic-o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v6l4 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"/></svg></span>
-        <span class="trend flat" id="lm-kpi-run-trend">—</span>
-      </div>
-      <div class="v" id="lm-kpi-running">—</div>
-      <div class="k">执行中 Silver 任务</div>
-    </div>
-    <div class="kpi">
-      <div class="k-top">
-        <span class="ico ic-p"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
-        <span class="trend flat" id="lm-kpi-proj-trend">—</span>
-      </div>
-      <div class="v" id="lm-kpi-projects">—</div>
-      <div class="k">项目总数</div>
-    </div>
+    {% endfor %}
   </div>
 
   <div class="tabs" role="tablist" aria-label="管理员控制台分区">

@@ -240,9 +240,10 @@
           return buildRow(e, canRestore, canPurge);
         }));
       }
-      setInfo(summaryText(data));
+      setInfo(entries.length ? summaryText(data) : "");
       setNotice(entries);
       if (bulkBtn) {
+        bulkBtn.hidden = !last.total;
         bulkBtn.disabled = !(last.total > 0);
         bulkBtn.title = last.total
           ? "将永久删除当前筛选下的 " + last.total + " 项"

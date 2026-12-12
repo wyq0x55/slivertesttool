@@ -3,8 +3,8 @@
 {% from "lanmatrix/_crumb.html" import project_crumb %}
 {% from "lanmatrix/_ut_filters.html" import ut_filters %}
 {% block styles %}<link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-ut.css') }}">{% endblock %}
-{% block title %}任务/运行{% endblock %}
-{% block crumb %}{{ project_crumb(project_id, "任务 / 运行") }}{% endblock %}
+{% block title %}任务与运行{% endblock %}
+{% block crumb %}{{ project_crumb(project_id, "任务与运行") }}{% endblock %}
 {% block content %}
 <div class="content lm-ut-tasks" data-project="{{ project_id }}">
   <div class="page-head">
@@ -13,8 +13,8 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         返回我的工作台
       </a>
-      <h1 id="lm-ut-tasks-title">任务/运行</h1>
-      <p>单元测试作业：生成、Clang/LLVM 执行与覆盖率校验、模型补例，最终停在人工审核</p>
+      <h1 id="lm-ut-tasks-title">任务与运行</h1>
+      <p>机器校验结束后，打开作业审核结果。</p>
     </div>
     <div class="head-actions">
       {# The hand-off after approval: each function's approved CSV plus a
@@ -76,7 +76,7 @@
   </div>
 
   <div class="tablecard lm-worklist">
-    {% call selection_bar("所选作业的批量操作") %}
+    {% call selection_bar("所选作业的批量操作", id="ut-selection-bar") %}
       <div class="lm-selection-copy" role="status">
         <strong id="ut-selection-count">未选择作业</strong>
         <span id="ut-selection-hint">勾选第一列后可批量操作</span>
