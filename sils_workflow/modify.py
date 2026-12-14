@@ -1,0 +1,284 @@
+"""Conservative role evidence for modified ports. No device or project I/O."""
+
+from __future__ import annotations
+
+import re
+import struct
+from decimal import Decimal
+from pathlib import Path
+
+from .evidence import IDENT, NON_CODE, digest, load
+from .local_procedure import MODIFY_SURFACE, blobhash
+from .matrix import MATRIX
+from .native_procedure import need
+
+SCHEMA = "sils-workflow.modify-trace/1"
+DIRECTIONS = {"m", "modify", "modified"}
+TYPES = {f"{prefix}{bits}": bits for prefix in ("int", "uint") for bits in (8, 16, 32)}
+TYPES.update(float32=32, float64=64)
+
+
+def modified(fields):
+    return fields["direction"].lower() in DIRECTIONS
+
+
+def options(parser):
+    for key in ("matrix", "deployed-sbs", "modify-trace"):
+        parser.add_argument("--" + key, type=Path)
+
+
+def _record(rows, i):
+    need(type(i) is int and 1 <= i <= len(rows), "unknown modify evidence ID")
+    return rows[i - 1]
+
+
+def _span(f):
+    need(f["type"] in TYPES and re.fullmatch(r"0x[0-9a-fA-F]{1,16}", f.get("address", "")),
+         "missing alias type or byte address")
+    start = int(f["address"], 16)
+    end = start + TYPES[f["type"]] // 8
+    need(0 < start < end <= 2**64, "invalid storage interval")
+    return start, end
+
+
+def _endpoint(records, trace, spec):
+    need(set(spec) == {"record", "line"} and type(spec["line"]) is int, "invalid modified endpoint")
+    rec = _record(records, spec["record"])
+    f = rec["fields"]
+    meta = rec.get("scalar", {})
+    need(rec["source"]["sha256"] == trace["registry_sha256"] and f["scope"] == "global"
+         and IDENT.fullmatch(f["source_symbol"]) and meta.get("unit") and meta.get("encoding") == "IDENTITY",
+         "need a pinned typed scalar, unit, encoding and canonical storage")
+    start, end = _span(f)
+    for other in records:
+        if other is rec:
+            continue
+        g = other["fields"]
+        need(g["native_path"] != f["native_path"] and g["source_symbol"] != f["source_symbol"],
+             "ambiguous modified path or unqualified source")
+        if g["module"] == f["module"]:
+            a, b = _span(g)
+            need(end <= a or b <= start, "overlapping alias in the exported module")
+    return rec
+
+
+def _directives(data):
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp932")
+    # A deliberately small positional dialect; do not run the preprocessor.
+    out = {}
+    for i, line in enumerate(text.splitlines(), 1):
+        line = line.partition("//")[0].strip()
+        if not line:
+            continue
+        m = re.fullmatch(r"(\w+)\s*\(([^()]+)\)\s*;?", line)
+        need(m and m[1] in {"modify", "input", "output", "task_periodic", "replace", "sub_module_connection",
+                           "run_in_modify", "sub_module"}, "unsupported or incomplete deployment schedule")
+        out[i] = m[1], [x.strip() for x in m[2].split(",")]
+    return out
+
+
+def _port(sbs, spec, rec, kinds):
+    f = rec["fields"]
+    name = f["source_symbol"]
+    if ("sub_module", [f["module"]]) in sbs.values():
+        name = Path(f["module"]).stem + "::" + name
+    kind, args = sbs[spec["line"]]
+    need(kind in kinds and len(args) in (2, 4) and args[0] == f["native_path"]
+         and args[1] == name and args[2:] in ([], ["1", "0"])
+         and sum(v[0] in {"modify", "input", "output"} and v[1][0] == args[0] for v in sbs.values()) == 1,
+         "modified alias, storage, deployment direction or scaling mismatch")
+    return args[1]
+
+
+def _access(code, read, publish, task, consumer, effect):
+    """Check literal anchors, not reachability. The independent schedule review owns alias completeness."""
+    source = _record(code, read["code"])
+    other = _record(code, publish["code"])
+    a, b = read["line"], publish["line"]
+    need(all(type(i) is int for i in (a, b)) and source["path"] == other["path"]
+         and source["line_start"] <= a <= source["line_end"] and other["line_start"] <= b <= other["line_end"]
+         and a < b, "missing or out-of-order consumer and publication")
+    lines = {}
+    for item in code:
+        if item["path"] == source["path"]:
+            need(item["sha256"] == source["sha256"], "mixed code revisions")
+            for i, text in enumerate(item["excerpt"].split("\n"), item["line_start"]):
+                need(lines.setdefault(i, text) == text, "conflicting code windows")
+    start = a
+    while start - 1 in lines:
+        start -= 1
+    need(all(i in lines for i in range(a, b+1)), "missing lines between consume and publish")
+    body = NON_CODE.sub(lambda m: "\n" * m[0].count("\n"), "\n".join(lines[i] for i in range(start, b+1)))
+    signature = list(re.finditer(r"\b" + re.escape(task) + r"\s*\(\s*(?:void)?\s*\)\s*\{", body))
+    need(len(signature) == 1 and body.count("\n", 0, signature[0].end()) <= a - start,
+         "consumer must run inside the declared task or replacement")
+    # Deliberately small straight-line witness. Merely naming a storage in the
+    # task (or writing an unrelated value on a later line) is not data flow.
+    chunk = body.split("\n")
+    local = re.fullmatch(r"\s*(?:[a-zA-Z_]\w*\s+)+([a-zA-Z_]\w*)\s*=\s*" + re.escape(consumer)
+                         + r"\s*;\s*", chunk[a-start])
+    assignment = re.fullmatch(r"\s*" + re.escape(effect) + r"\s*=\s*([^;{}#]+);\s*", chunk[b-start])
+    routine = body[signature[0].end():].strip()
+    need(local and assignment and local[1] not in (consumer, effect)
+         and re.search(r"\b" + re.escape(local[1]) + r"\b", assignment[1])
+         and not re.search(r"(?:^|[^!<>=])=(?!=)|\+\+|--|[a-zA-Z_]\w*\s*\(", assignment[1])
+         and routine == "\n".join(chunk[a-start:b-start+1]).strip() and not any(
+             x.strip() for x in chunk[a-start+1:b-start]), "missing consume/publication or possible overwrite")
+
+
+def prepare(args, design, packet, *, replay=None):
+    """Verify separately supplied static evidence. Only its digest enters the blind prompt."""
+    matrix, path, file = (getattr(args, k, None) for k in ("matrix", "deployed_sbs", "modify_trace"))
+    if not (matrix or path or file or replay):
+        return None
+    need(matrix and path and (file or replay) and packet["schema"] == MODIFY_SURFACE
+         and design.get("basis") == "VERIFIED_MATRIX_PAIR",
+         "modified trace needs matrix, deployed SBS, and modified registry")
+    need((replay or file.stat().st_size <= 16384) and path.is_file() and not path.is_symlink()
+         and path.suffix.lower() == ".sbs" and path.stat().st_size <= 1 << 20, "invalid trace or deployment file")
+    m, t = load(matrix), replay or load(file)
+    model = m["model"]
+    need(m.get("schema") == MATRIX and m["integrity_sha256"] == packet["source_pins"]["matrix_sha256"]
+         == digest({k: v for k, v in m.items() if k != "integrity_sha256"})
+         and m["model_files_verified"] is True and m["changed_source_files"] == []
+         and digest(m["model_files"]) == model["sha256"] and model == packet["source_pins"]["model"],
+         "stale or unverified modify trace matrix")
+    data = path.read_bytes()
+    member = {"name": path.name, "sha256": blobhash(data)}
+    need(set(t) == {"schema", "project_id", "design_packet_id", "model", "deployment", "registry_sha256",
+                    "review_ref", "schedule_ref", "coverage", "stimulus", "observation", "events"}
+         and t["schema"] == SCHEMA and t["model"] == model
+         and t["project_id"] == packet["project_id"] == m["project_id"]
+         and t["design_packet_id"] == design["packet_id"] and t["deployment"] == member
+         and member in m["model_files"] and member["sha256"] != packet["structure_only"]["reference_sha256"],
+         "modified deployment or design scope mismatch")
+    need(t["coverage"] == "ALL_WRITES_AND_ALIASES"
+         and all(isinstance(t[k], str) and 0 < len(t[k].strip()) <= 256 for k in ("review_ref", "schedule_ref")),
+         "independent complete alias and event coverage is required")
+    records = packet["target_exports"]
+    src, dst = [_endpoint(records, t, t[k]) for k in ("stimulus", "observation")]
+    a, b = src["fields"], dst["fields"]
+    need(src is not dst and (modified(a) or modified(b)) and (modified(a) or a["direction"].lower() in {"input", "in"})
+         and (modified(b) or b["direction"].lower() in {"output", "out"}), "incompatible modified role")
+    sbs = _directives(data)
+    inbound = _port(sbs, t["stimulus"], src, {"modify", "input"} if modified(a) else {"input"})
+    _port(sbs, t["observation"], dst, {"modify", "output"} if modified(b) else {"output"})
+    events = t["events"]
+    need(isinstance(events, list) and [e["op"] for e in events] in (
+        ["INJECT", "READ", "PUBLISH", "OBSERVE"], ["INJECT", "BRIDGE", "READ", "PUBLISH", "OBSERVE"]),
+        "missing event, overwrite or ambiguous event order")
+    inject = events[0]
+    read, publish, observe = events[-3:]
+    need(inject == {"op": "INJECT", "task": "runner", "storage": a["address"]}
+         and observe == {"op": "OBSERVE", "task": "runner", "storage": b["address"]},
+         "runner events do not use the deployed storage")
+    task = read["task"]
+    for event in (read, publish):
+        need(set(event) == {"op", "task", "storage", "code", "line", "task_line"}
+             and type(event["task_line"]) is int and event["task_line"] == read["task_line"]
+             and event["task"] == task and IDENT.fullmatch(task), "missing exact task order")
+    kind, task_args = sbs[read["task_line"]]
+    need(kind == "task_periodic" and task_args[0] == task and 2 <= len(task_args) <= 5
+         and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", task_args[1]) and Decimal(task_args[1]) > 0
+         and all(re.fullmatch(r"(?:" + name + r"=)?[0-9]+", arg) for name, arg in
+                 zip(("priority", "coreNumber", "delay"), task_args[2:]))
+         and sum(k == kind and v[0] == task for k, v in sbs.values()) == 1, "missing periodic task")
+    links = [v for k, v in sbs.values() if k == "sub_module_connection"]
+    modules = [v for k, v in sbs.values() if k == "sub_module"]
+    need(not modules or modules == [[a["module"]]] and a["module"] != b["module"],
+         "only one explicitly loaded producer submodule is supported")
+    consumer = a
+    if len(events) == 5:
+        bridge = events[1]
+        need(set(bridge) == {"op", "task", "storage", "record", "line", "connection_line"}
+             and type(bridge["connection_line"]) is int and bridge["task"] == task, "invalid bridge schedule")
+        spec = {k: bridge[k] for k in ("record", "line")}
+        target = _endpoint(records, t, spec)
+        consumer = target["fields"]
+        name = _port(sbs, spec, target, {"modify", "input"})
+        need(modules and target is not dst and links == [[name, inbound, task]]
+             and sbs[bridge["connection_line"]] == ("sub_module_connection", links[0])
+             and (modified(consumer) or consumer["direction"].lower() in {"input", "in"})
+             and consumer["type"] == a["type"] and target["scalar"] == src["scalar"]
+             and bridge["storage"] == consumer["address"], "unverified destination-before-task bridge")
+    else:
+        need(not links, "bridge requires an ordered connection event")
+    need(consumer["module"] == b["module"] and read["storage"] == consumer["address"]
+         and publish["storage"] == b["address"], "read or publish storage mismatch")
+    members = {f["name"] for f in m["model_files"] if Path(f["name"]).suffix.lower() in {".dll", ".sil", ".so"}}
+    need({a["module"], b["module"]} <= members, "modified storage belongs to a different model member")
+    replacements = [v for k, v in sbs.values() if k == "replace"]
+    if replacements:
+        need(len(replacements) == 1 and len(replacements[0]) == 2 and replacements[0][0] == task
+             and IDENT.fullmatch(replacements[0][1]) and replacements[0][1] != task, "ambiguous task replacement")
+        task = replacements[0][1]
+    _access(packet["code"], read, publish, task, consumer["source_symbol"], b["source_symbol"])
+    row, = [r for r in m["rows"] if r["objective_id"] == design["objective_id"]]
+    need(row["objective_sha256"] == design["objective_sha256"] and all(
+         r in row["signal_refs"] for r in packet["current_role_evidence"]), "foreign objective or role evidence")
+    current = (row["testability"] == design["testability"] == "TESTABLE" and row["review_state"] == "TEXT_CHECKED"
+               and not row["reason_codes"] and bool(design.get("bench_observation")))
+    if replay:
+        need(current and packet.get("modify_current_scope") is True, "modified role requires a reviewed current bench")
+    elif current:
+        packet["modify_current_scope"] = True
+    return t
+
+
+def _fits(value, typ):
+    if value is None or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
+        return False
+    n, bits = Decimal(value), TYPES[typ]
+    if typ.startswith("float"):
+        fmt = "f" if bits == 32 else "d"
+        try:
+            return Decimal(struct.unpack(fmt, struct.pack(fmt, float(n)))[0]) == n
+        except OverflowError:
+            return False
+    low = 0 if typ.startswith("u") else -(2 ** (bits-1))
+    return n == n.to_integral_value() and low <= n < low + 2**bits
+
+
+def adjudicate(p, trace, semantic, bindings):
+    """Join after blind generation. A checked static path is never itself a live capability."""
+    from .native_surface import token_present
+    audit = bindings["modify_path"] = {"sha256": digest(trace), "state": "TRACE_NOT_MATCHED"}
+    bindings["capability"] = "NOT_ALL_ROLES_PROVED"
+    reqs = {x["role"]: x for x in bindings["requirements"]}
+    if (len(semantic["inputs"]) != 1 or len(semantic["observations"]) != 1
+            or semantic["scope"] == "UNRESOLVED" or semantic["guard_clauses"]):
+        return
+    inp, out = semantic["inputs"][0], semantic["observations"][0]
+    if inp["level"] != "EXTERNAL_BOUNDARY" or inp.get("transition") or inp["bypasses_requested_scope"]:
+        return
+    live = []
+    for role, operand, event, value, kind in (
+            ("stimulus", inp, trace["events"][-3], inp, "runtime_write"),
+            ("observation", out, trace["events"][-2], out["predicate"], "runtime_read")):
+        req = reqs[role]
+        rec = req["export"]
+        claim = p["claims"][operand["claim"]-1]
+        if (not rec or rec["id"] != trace[role]["record"] or event["code"] not in req["code_refs"]
+                or req["state"] not in {"MODIFY_VISIBLE_ONLY", "TARGET_EXPORT_FOUND_NEEDS_FORM_OR_RUNTIME",
+                                       "CURRENT_ROLE_PROVED"}):
+            return
+        boundary = rec["boundary"]
+        if (operand["point"] != rec.get("design_name") or not operand["point"]
+                or not token_present(operand["point"], claim["quote"]) or rec["scalar"]["unit"] != value.get("unit")
+                or not _fits(value.get("value"), rec["fields"]["type"])
+                or boundary.get("boundary_level") not in ("EXTERNAL", "EXTERNAL_BOUNDARY")
+                or not boundary.get("boundary_kind") or role == "stimulus" and boundary["boundary_kind"] != inp["kind"]):
+            return
+        live.append([x for x in p["current_role_evidence"]
+                     if x.get("role") == role and x.get("evidence_kind") == kind and x.get("availability") == "SUPPORTED"
+                     and x.get("path") == rec["fields"]["native_path"] and x.get("evidence_ref")
+                     and x.get("claim_evidence_ref") and all(x.get(k) == claim[k] for k in ("field", "ref", "quote"))])
+    ready = p.get("modify_current_scope") is True and all(len(v) == 1 for v in live)
+    audit["state"] = "CURRENT_ROLE_PROVED" if ready else "MODIFY_STATIC_PATH"
+    for role, evidence in zip(("stimulus", "observation"), live):
+        reqs[role].update(state=audit["state"], runtime_paths=[evidence[0]["path"]] if ready else [],
+                          runtime_evidence_refs=[evidence[0]["evidence_ref"]] if ready else [])
+    bindings["capability"] = "ALL_LISTED_ROLES_PROVED" if ready else "NOT_ALL_ROLES_PROVED"

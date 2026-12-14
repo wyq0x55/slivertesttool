@@ -135,7 +135,7 @@ def structure(project):
             for k in SHEETS}}
 
 
-def interface_records(root, manifest, design, target):
+def interface_records(root, manifest, design, target, *, complete_registry=False):
     if not manifest:
         need(root is None,"interface root requires a manifest")
         return []
@@ -164,6 +164,8 @@ def interface_records(root, manifest, design, target):
         lines=raw.splitlines()
         a,b=f.get("line_start"),f.get("line_end")
         need(type(a) is int and type(b) is int and 1<=a<=b<=len(lines) and b-a<160,"invalid evidence line range")
+        if complete_registry and p.suffix.lower()==".csv":
+            need(a==1 and b==len(lines),"partial registry could hide storage aliases")
         out.append({"id":i,"kind":f["kind"],"path":rel,"sha256":f["sha256"],"line_start":a,"line_end":b,
                     "excerpt":"\n".join(lines[a-1:b])})
     return out
@@ -301,7 +303,7 @@ def bind_design(args,design,snap,test_id):
             "matrix_sha256":m["integrity_sha256"],"field_handoff_sha256":digest(h)}
 
 
-def load_surface(args, design, snap):
+def load_surface(args, design, snap, interface_evidence=()):
     """Attach the two outputs of one checked local inference; a proposal is not a live resource."""
     folder=getattr(args,"surface_handoff",None)
     if not folder:
@@ -324,17 +326,27 @@ def load_surface(args, design, snap):
          a.get("objective_id")==b.get("objective_id")==design["objective_id"] and
          a.get("test_id")==b.get("test_id") and a["test_id"] in (None,test),"surface pair belongs to a different design, project or case")
     replay=b.get("replay")
-    need(isinstance(replay,dict) and set(replay)=={"packet_header","reply"} and isinstance(replay["packet_header"],dict)
+    need(isinstance(replay,dict) and set(replay) in ({"packet_header","reply"},{"packet_header","reply","modify_trace"})
+         and isinstance(replay["packet_header"],dict)
          and not (set(replay["packet_header"])&{"claims","code","purpose_ja"}),"missing private replay from surface check; recheck the saved response")
     doc={**replay["packet_header"],**{k:design[k] for k in ("claims","code","purpose_ja")}}
     # An original observed byte sequence is necessary; sorted/reformatted JSON alone is not a wire receipt.
     wire_file=getattr(args,"surface_prompt",None)
     need(wire_file and wire_file.is_file() and wire_file.stat().st_size<=256*1024,"supply the original --surface-prompt for independent replay")
     verify_receipt_bytes(doc,replay["reply"],{},receipt,wire_file.read_bytes())
-    ss,bb=replay_surface(doc,replay["reply"])
+    trace=replay.get("modify_trace")
+    ss,bb=replay_surface(doc,replay["reply"],trace)
     need(all(a.get(k)==v for k,v in ss.items()) and all(b.get(k)==v for k,v in bb.items()),
          "linked surface data does not replay from the verified model response")
-    return {"semantic_sha256":a["sha256"],"bindings_sha256":b["sha256"],"semantic_state":a["semantic_state"],
+    if trace:
+        from . import modify
+        from .native_surface import exports
+        modify.prepare(args, design, doc, replay=trace)
+        need(exports(interface_evidence)==doc["target_exports"], "reopen the same modified registry and scope")
+        need(bb["modify_path"]["state"]=="CURRENT_ROLE_PROVED" and not ss["gaps"],
+             "unresolved modified role or semantic gap")
+    return {**({"modify_sha256":digest(trace)} if trace else {}),
+            "semantic_sha256":a["sha256"],"bindings_sha256":b["sha256"],"semantic_state":a["semantic_state"],
             "scope":a["scope"],"inputs":a["inputs"],"observations":a["observations"],"guard_clauses":a["guard_clauses"],
             "bindings":[{"role":v["role"],"index":v["index"],"state":v["state"],
                          "native_path":(v["export"]["fields"]["native_path"] if v.get("export") else
@@ -348,6 +360,9 @@ def linked_gate(h, events, consts):
         return []
     if h.get("semantic_state")!="DERIVED_FROM_DESIGN":
         return ["INCOMPLETE_SEMANTIC_CASE"]
+    if "modify_sha256" in h and ([e["role"] for e in events] != ["stimulus","observation"]
+                                  or events[0]["frame"] != events[1]["frame"]):
+        return ["MODIFY_EVENT_SCHEDULE_DIFFERS"]
     issues=set(); seen=set()
     def value(v):
         if isinstance(v,str) and v in consts:
@@ -447,7 +462,7 @@ def prepare_packet(args):
          "skill_sha256":hashlib.sha256(skill).hexdigest(),"contract_sha256":hashlib.sha256(contract).hexdigest()}
     if binding:
         p["row_binding"]=binding
-    linked=load_surface(args,design,snap)
+    linked=load_surface(args,design,snap,p["interface_evidence"])
     if linked:
         p["semantic_handoff"]=linked
     p["packet_id"]=digest(p)
@@ -647,6 +662,7 @@ def static_directions(pkt):
     """Where an independent native export supplies an explicit direction, never reverse it."""
     import csv
     import io
+    from .modify import DIRECTIONS
     out={}
     for ev in pkt.get("interface_evidence",[]):
         if ev["kind"]!="interface" or Path(ev["path"]).suffix.lower()!=".csv":
@@ -660,6 +676,10 @@ def static_directions(pkt):
             roles={"input":{"stimulus","observation"},"output":{"observation"},"in":{"stimulus","observation"},"out":{"observation"},
                    "write":{"stimulus"},"read":{"observation"},"write_only":{"stimulus"},"read_only":{"observation"},
                    "inout":{"stimulus","observation"},"bidirectional":{"stimulus","observation"}}
+            if role in DIRECTIONS:
+                handoff=pkt.get("semantic_handoff") or {}
+                roles[role]={x["role"] for x in handoff.get("bindings",[]) if handoff.get("modify_sha256")
+                             and x["state"]=="CURRENT_ROLE_PROVED" and x["native_path"]==path}
             if path and role in roles:
                 if path in out:
                     need(out[path]==roles[role],"independent interface direction is inconsistent")
@@ -878,6 +898,7 @@ def main(argv=None):
     pack.add_argument("--interface-manifest",type=Path,help="Independent current Build/interface artifact manifest; never derived from reference rows")
     pack.add_argument("--interface-root",type=Path)
     pack.add_argument("--matrix",type=Path,help="Original stage-2 matrix for a verified design with no platform ID")
+    pack.add_argument("--deployed-sbs",type=Path,help="Reopen the current deployment member for a verified modified path")
     pack.add_argument("--field-handoff",type=Path,help="Canonical prepared field_handoff whose validation_id equals the captured test ID")
     pack.add_argument("--surface-handoff",type=Path,help="Directory holding the matched semantic.json and binding-needs.json from surface check")
     pack.add_argument("--surface-prompt",type=Path,help="Original byte-exact local Pi surface prompt, not a reserialization")

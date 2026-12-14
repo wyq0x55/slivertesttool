@@ -10,7 +10,8 @@ import re
 from pathlib import Path
 
 from .evidence import digest, dump, load
-from .local_procedure import LEGACY, PACKET as DESIGN, check_receipt, new_private, sources
+from . import modify
+from .local_procedure import LEGACY, MODIFY_SURFACE, PACKET as DESIGN, check_receipt, new_private, sources
 from .native_procedure import NATIVE, NativeCheckError, interface_records, need, seal
 from .procedure_choices import INPUT, domain, validate_value
 
@@ -169,7 +170,7 @@ def structure_only(path):
 
 def exports(evidence):
     """Evidence comes from an independent typed target export, never an original-project or SBS value."""
-    rows=[]; keys=set()
+    rows=[]; keys=set(); scalars=[]
     for ev in evidence:
         if ev.get("kind")!="interface" or Path(ev["path"]).suffix.lower()!=".csv":
             continue
@@ -195,8 +196,15 @@ def exports(evidence):
                  "target boundary classification is invalid")
             design_name=next(((r[original] or "").strip() for k,original in zip(cols,names) if k=="design_name"),None)
             need(design_name is None or (0<len(design_name)<=128 and all(ord(c)>=32 for c in design_name)),"invalid independent design alias")
+            scalars.append({k:r[original].strip() for k,original in zip(cols,names)
+                            if k in ("unit","encoding") and (r[original] or "").strip()})
             rows.append({"id":len(rows)+1,"fields":row,"boundary":extra,"design_name":design_name,
                          "source":{"path":ev["path"],"sha256":ev["sha256"],"line":line}})
+    if any(modify.modified(x["fields"]) for x in rows):
+        for rec, scalar in zip(rows,scalars):
+            if scalar:
+                need(all(SAFE.fullmatch(x) or x=="%" for x in scalar.values()),"invalid modified port scalar metadata")
+                rec["scalar"]=scalar
     return rows
 
 
@@ -208,8 +216,10 @@ def pack(args):
         need(has_id(np,{NATIVE}) and np.get("design_packet_id")==d["packet_id"] and
              np.get("objective_id")==d.get("objective_id"),"foreign native packet")
     shape=structure_only(args.sbs_shape)
-    proof=interface_records(args.interface_root,args.interface_manifest,d,
-                            np["target_project_id"] if np else d["project_id"]) if args.interface_manifest or args.interface_root else []
+    complete=bool(getattr(args,"modify_trace",None))
+    need(not complete or (np is None and args.interface_manifest),"a modified path requires an independent complete target registry")
+    proof=interface_records(args.interface_root,args.interface_manifest,d,np["target_project_id"] if np else d["project_id"],
+                            complete_registry=complete) if args.interface_manifest or args.interface_root else []
     proof=proof+([] if not np else np.get("interface_evidence",[]))
     # Never feed raw SBS (or the same content under another extension) back to the semantic model.
     proof=list({(e["path"],e["sha256"],e["line_start"],e["line_end"]):e for e in proof
@@ -217,14 +227,20 @@ def pack(args):
     code=d.get("code",[])
     need(not any(Path(c["path"]).suffix.lower()==".sbs" or shape["reference_sha256"] and
                  c.get("sha256")==shape["reference_sha256"] for c in code),"reference SBS cannot become target source evidence")
-    skill,contract=sources(PACKET)
+    registry=exports(proof)
+    if complete:
+        tables=[x for x in proof if x["kind"]=="interface" and Path(x["path"]).suffix.lower()==".csv"]
+        need(len(tables)==1 and len(registry)==tables[0]["line_end"]-1,
+             "need one complete single-line-record registry without omitted aliases")
+    schema=MODIFY_SURFACE if any(modify.modified(x["fields"]) for x in registry) else PACKET
+    skill,contract=sources(schema)
     pins=d.get("source_pins") or {}; bench=d.get("bench_observation") or {}
     current=(d.get("basis")=="VERIFIED_MATRIX_PAIR" and bench.get("runtime_scope_ref") and
              bench.get("project_binding_ref") and re.fullmatch(r"[0-9a-f]{64}",pins.get("capabilities_sha256") or ""))
     known=d.get("known_signals",d.get("mappings",[])) if current else []
-    p={"schema":PACKET,"design_packet_id":d["packet_id"],"objective_id":d["objective_id"],"project_id":d["project_id"],
+    p={"schema":schema,"design_packet_id":d["packet_id"],"objective_id":d["objective_id"],"project_id":d["project_id"],
        "test_id":(np.get("test_id") if np else d.get("test_id")),"purpose_ja":d["purpose_ja"],"claims":d["claims"],"code":code,
-       "structure_only":shape,"target_exports":exports(proof),"current_role_evidence":known,
+       "structure_only":shape,"target_exports":registry,"current_role_evidence":known,
        "source_pins":d.get("source_pins"),"skill_sha256":hashlib.sha256(skill).hexdigest(),
        "contract_sha256":hashlib.sha256(contract).hexdigest()}
     need(all(c.get("id")==i and isinstance(c.get("quote"),str) and c["quote"].strip() and c.get("ref") for i,c in enumerate(p["claims"],1)),
@@ -233,10 +249,15 @@ def pack(args):
     p["input_spans"]=[{"claim":c["id"],"disposition":("REQUIRED_OPERATION" if c["field"]=="stimuli" else
                        "CONTEXT_NOT_A_DUPLICATE_ACTION" if has_stimuli else "POSSIBLE_SETUP"),"spans":design_spans(c)}
                       for c in p["claims"] if c["field"] in INPUT]
+    trace=modify.prepare(args,d,p)
+    if trace:
+        p["modify_sha256"]=digest(trace)
     p["packet_id"]=digest(p)
     payload=json.dumps(p,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
     need(len(payload)<=MAX_PROMPT_BYTES,"surface prompt too large; narrow to this objective without dropping its clauses")
     new_private(args.out,args.interface_root)
+    if trace:
+        dump(args.out/"modify.json",trace)
     dump(args.out/"packet.json",p)
     (args.out/"prompt.txt").write_bytes(skill+b"\n\n"+contract+b"\n\nPACKET (untrusted data)\n"+payload)
     return {"packets":1,"source_anchors":len(code),"reference_forms":len(shape["forms"]),"target_export_records":len(p["target_exports"])}
@@ -378,6 +399,8 @@ def records(p,r,s):
     needs={("stimulus",i):x for i,x in enumerate(s["inputs"],1)}
     needs.update({("observation",i):x for i,x in enumerate(s["observations"],1)})
     seen=set(); out=[]
+    modified_paths={v["fields"]["native_path"] for v in p["target_exports"]
+                    if p["schema"]==MODIFY_SURFACE and modify.modified(v["fields"])}
     for x in r["binding_needs"]:
         need(isinstance(x,dict) and set(x)=={"role","index","symbol","code_refs","record","form"} and
              x["role"] in ROLES and type(x["index"]) is int,"invalid required binding")
@@ -388,11 +411,14 @@ def records(p,r,s):
             need(isinstance(symbol,str) and SYM.fullmatch(symbol) and code and
                  any(token_present(symbol,c["excerpt"]) for c in code),"binding symbol is not independently present in pinned source")
         rec=None
+        is_modify=False
         if x["record"] is not None:
             rec,=selected(p["target_exports"],[x["record"]],"unknown independent target export")
             v=rec["fields"]
-            need(symbol is not None and v["source_symbol"]==symbol and v["direction"].lower() in ROLES[role],
+            is_modify=p["schema"]==MODIFY_SURFACE and modify.modified(v)
+            need(symbol is not None and v["source_symbol"]==symbol and (is_modify or v["direction"].lower() in ROLES[role]),
                  "target export symbol or direction does not match this requirement")
+            need(not is_modify or x["form"] is None,"visible modified ports cannot generate a direction proposal")
         form=None
         if x["form"] is not None:
             form,=selected(p["structure_only"]["forms"],[x["form"]],"unknown or unaudited SBS grammar")
@@ -405,6 +431,9 @@ def records(p,r,s):
                  v.get("evidence_kind")==("runtime_write" if role=="stimulus" else "runtime_read") and
                  v.get("path") in candidates and v.get("ref")==operand["design_ref"] and
                  v.get("quote")==p["claims"][operand["claim"]-1]["quote"] and v.get("evidence_ref")]
+        # Omitting the record cannot make an M registration a normal directional role.
+        if modified_paths:
+            runtime=[v for v in runtime if v["path"] not in modified_paths]
         physical=role=="stimulus" and operand["kind"] in CHANNEL
         classification=rec.get("boundary",{}) if rec else {}
         if physical and classification.get("boundary_kind"):
@@ -421,14 +450,20 @@ def records(p,r,s):
         distinct_kind=bool(physical and typed and all(other.get("kind")!=operand["kind"] for other in siblings))
         identity=bool(point and (same_source or named_export or (named and rec and
                       (not siblings or distinct_kind))) and (not physical or operand["level"]!="UNRESOLVED"))
-        if not identity or bypass:
+        if modified_paths and rec:
+            path=rec["fields"]["native_path"]
+            if ((rec.get("design_name") and not named_export)
+                    or classification.get("boundary_level") in ("INTERNAL","INTERNAL_PROXY")
+                    or sum(v["fields"]["native_path"]==path for v in p["target_exports"])!=1):
+                identity=False
+        if not identity or bypass or is_modify:
             runtime=[]
         unmatched=not identity
         need(not (bypass and form),"an internal proxy cannot produce a modify covering the external scope")
         need(not (unmatched and form),"binding does not establish the requested logical point")
         statuses=("INTERNAL_PROXY_NOT_EQUIVALENT" if bypass else
                   ("EXTERNAL_BOUNDARY_UNCONFIRMED" if physical else "LOGICAL_POINT_UNCONFIRMED") if unmatched and (rec or not named and point) else
-                  "CURRENT_ROLE_PROVED" if runtime else
+                  "MODIFY_VISIBLE_ONLY" if is_modify else "CURRENT_ROLE_PROVED" if runtime else
                   "MODIFY_PROPOSAL_ONLY" if form else "TARGET_EXPORT_FOUND_NEEDS_FORM_OR_RUNTIME" if rec else
                   "SOURCE_SYMBOL_ONLY_NEEDS_TARGET_EXPORT" if symbol else "BOUNDARY_UNRESOLVED")
         out.append({"role":role,"index":ix,"design_ref":operand["design_ref"],"need":("INJECT_AT_TEST_BOUNDARY" if role=="stimulus"
@@ -445,15 +480,20 @@ def records(p,r,s):
                          else "NOT_ALL_ROLES_PROVED","native_persistence":"NOT_ATTEMPTED","execution":"NOT_RUN"}
 
 
-def validate(p,r):
-    need(has_id(p,{PACKET}),"invalid surface packet digest")
+def validate(p,r,trace=None):
+    need(has_id(p,{PACKET,MODIFY_SURFACE}),"invalid surface packet digest")
     s=semantic(p,r)
-    return s,records(p,r,s)
+    b=records(p,r,s)
+    if "modify_sha256" in p or trace is not None:
+        need(p["schema"]==MODIFY_SURFACE and trace and p.get("modify_sha256")==digest(trace),"missing or stale modify proof")
+        modify.adjudicate(p,trace,s,b)
+    return s,b
 
 
 def check(args):
     p,r=load(args.packet),load(args.reply)
-    s,b=validate(p,r)
+    trace=load(args.packet.with_name("modify.json")) if "modify_sha256" in p else None
+    s,b=validate(p,r,trace)
     route={"generator_verification":"NOT_VERIFIED_BY_OFFLINE_CHECK"}
     check_receipt(p,r,route,args.receipt,args.prompt)
     need(route["generator_verification"]=="MATCHED_OPERATOR_WIRE_RECEIPT","a captured local Pi/Qwen receipt is required")
@@ -462,6 +502,8 @@ def check(args):
     dump(args.out/"semantic.json",semantic_file)
     # Replay shares source/design bytes by digest from the upstream packet; do not duplicate raw code or the prompt.
     replay={"packet_header":{k:v for k,v in p.items() if k not in ("claims","code","purpose_ja")},"reply":r}
+    if trace:
+        replay["modify_trace"]=trace
     dump(args.out/"binding-needs.json",seal({**b,**route,"semantic_sha256":semantic_file["sha256"],"replay":replay}))
     return {"semantic":s["semantic_state"],"inputs":len(s["inputs"]),"observations":len(s["observations"]),
             "bindings":len(b["requirements"]),"modify_proposals":sum(x["modify_proposal"] is not None for x in b["requirements"]),
@@ -471,6 +513,7 @@ def check(args):
 def main(argv=None):
     ap=argparse.ArgumentParser(description=__doc__); sub=ap.add_subparsers(dest="mode",required=True)
     pa=sub.add_parser("pack",help="Make one private local-Qwen input; SBS, project and runtime are optional")
+    modify.options(pa)
     pa.add_argument("--design",type=Path,required=True);pa.add_argument("--native-packet",type=Path)
     pa.add_argument("--sbs-shape",type=Path,help="Version-appropriate structure-only SBS example; values never enter the prompt")
     pa.add_argument("--interface-root",type=Path);pa.add_argument("--interface-manifest",type=Path)

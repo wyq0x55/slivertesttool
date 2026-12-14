@@ -34,12 +34,17 @@ def cli(module, *args, ok=True):
 
 @pytest.fixture
 def stage2(tmp_path):
-    def make(input_text=IN, output_text=OUT, *, extra_guard=False, caps=True):
+    def make(input_text=IN, output_text=OUT, *, extra_guard=False, caps=True, source=None, deployment=None):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "example.c").write_text("int In, Out;\nvoid tick(void) { Out = In; }\n", encoding="utf-8")
+        (src / "example.c").write_text(source or "int In, Out;\nvoid tick(void) { Out = In; }\n", encoding="utf-8")
         model = tmp_path / "example.sil"
         model.write_bytes(b"demo model")
+        more = []
+        if deployment is not None:
+            sbs = tmp_path / "rig.sbs"
+            sbs.write_text(deployment, encoding="utf-8")
+            more = ["--model-file", sbs]
         checked = tmp_path / "checked.json"
         item = {"id": "a", "requirement_id": None, "purpose_ja": "出力を確認する。",
                 "purpose_evidence": [{"ref": "P1", "quote": "出力を確認する。"}],
@@ -57,11 +62,12 @@ def stage2(tmp_path):
         init = tmp_path / "intake"
         cli("matrix", "init", "--objectives", checked, "--project-id", "demo", "--code-root", src,
             "--code-revision", "rev1", "--model-id", "model", "--model-version", "r1", "--model-file", model,
-            "--out", init)
+            *more, "--out", init)
         e, c = read(init / "evidence.json"), read(init / "capabilities.template.json")
         b = e["bindings"][0]
         b.update(reviewed=True, trace_key="demo-1")
-        b["code_refs"] = [{"path": "example.c", "symbol": "Out", "line_start": 2, "line_end": 2,
+        b["code_refs"] = [{"path": "example.c", "symbol": "Out", "line_start": 2,
+                           "line_end": len(source.splitlines()) if source else 2,
                            "sha256": e["source_files"]["example.c"]}]
         for field, path, role, kind in [("stimuli", "demo.In", "stimulus", "runtime_write"),
                                         ("expected", "demo.Out", "observation", "runtime_read"),
@@ -77,7 +83,7 @@ def stage2(tmp_path):
         save(cp, c)
         out = tmp_path / "matrix"
         cli("matrix", "build", "--objectives", checked, "--evidence", ep, "--capabilities", cp, "--code-root", src,
-            "--model-file", model, "--out", out)
+            "--model-file", model, *more, "--out", out)
         return checked, out / "matrix.json"
     return make
 

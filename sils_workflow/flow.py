@@ -53,12 +53,15 @@ def prepare_native(args):
         return dict(counts, status="NEEDS_DESIGN_EVIDENCE")
     if design.get("stage2_testability") == "NOT_TESTABLE" or design.get("exclusion"):
         return dict(counts, status="REVIEW_MODEL_EXCLUSION")
-    if counts["missing_bindings"]:
+    if "modify_path" in bindings:
+        counts["modify_path"] = bindings["modify_path"]["state"]
+    if counts["missing_bindings"] or ("modify_path" in counts and counts["modify_path"] != "CURRENT_ROLE_PROVED"):
         return dict(counts, status="NEEDS_BOUNDARY_EVIDENCE")
     # No modify example is needed when every role has already been demonstrated on
     # this bench. Keep the model's original diagnostic in semantic.json regardless.
     gaps = set(semantic["gaps"])
-    if bindings["capability"] == "ALL_LISTED_ROLES_PROVED" and not bindings["reference_shape_sha256"]:
+    if ("modify_path" not in bindings and bindings["capability"] == "ALL_LISTED_ROLES_PROVED"
+            and not bindings["reference_shape_sha256"]):
         gaps.discard("NO_MODIFY_FORMS_PROVEN")
     if gaps:
         return dict(counts, status="REVIEW_SEMANTIC_GAPS")
@@ -140,10 +143,12 @@ def main(argv=None):
         return cmd
 
     interface = ("interface-root", "interface-manifest")
-    command("surface", prepare_surface, "Prepare local Qwen input, including when SBS is empty",
-            ("design", "out"), ("sbs-shape", *interface)).set_defaults(native_packet=None)
+    first = command("surface", prepare_surface, "Prepare local Qwen input, including when SBS is empty",
+                    ("design", "out"), ("sbs-shape", *interface))
+    surface.modify.options(first)
+    first.set_defaults(native_packet=None)
     command("native", prepare_native, "Check the first response; release the second prompt only for a linked target",
-            ("design", "surface", "reply", "receipt", "out"), ("matrix", "field-handoff", "capture", *interface))
+            ("design", "surface", "reply", "receipt", "out"), ("matrix", "field-handoff", "capture", "deployed-sbs", *interface))
     command("check", check_native, "Check the second response and plan missing dependencies or a steps-only PATCH",
             ("native", "capture", "reply", "receipt", "out"))
     command("verify", verify_native, "Verify fresh CLI readback against the checked version and document",

@@ -19,6 +19,7 @@ SKILL = Path(__file__).resolve().parents[1] / ".claude/skills/sils-procedure-dra
 LEGACY = "sils-workflow.local-procedure-packet/1"
 PACKET = "sils-workflow.local-procedure-packet/2"
 WALK = "sils-workflow.walk-packet/1"
+MODIFY_SURFACE = "sils-workflow.surface-packet/2"
 BENCH = "sils-workflow.current-bench/1"
 RESULT = "sils-workflow.local-procedure-review/1"
 MAX_CHARS = 24_000
@@ -44,6 +45,9 @@ def blobhash(data):
 
 
 def sources(schema=PACKET):
+    if schema == MODIFY_SURFACE:
+        skill, contract = sources("sils-workflow.surface-packet/1")
+        return skill, contract + b"\n\n" + (SKILL / "references/modify-protocol.txt").read_bytes()
     if schema == WALK:
         return [(SKILL / "references" / n).read_bytes() for n in ("walk-skill.txt", "walk-protocol.txt")]
     if schema == LEGACY:
