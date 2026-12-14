@@ -189,8 +189,10 @@
     return {
       tooltip: { trigger: "axis" },
       legend: { bottom: 0, data: ["累计已实施", "当日实施"] },
-      grid: { left: 56, right: 24, top: 20, bottom: 52 },
-      xAxis: { type: "category", boundaryGap: false, data: t.dates },
+      // Both axes need room for full dates. Keep the category half-step so
+      // the first and last daily bars clear their respective axis labels.
+      grid: { left: 56, right: 56, top: 20, bottom: 52 },
+      xAxis: { type: "category", data: t.dates },
       yAxis: [
         { type: "value", minInterval: 1 },
         { type: "value", minInterval: 1, splitLine: { show: false } },

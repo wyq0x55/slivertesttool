@@ -248,6 +248,41 @@ async function main(){
             const hosts=Array.from(document.querySelectorAll('[_echarts_instance_]'));
             return hosts.length>0 && hosts.every(el=>!el.clientWidth || Math.abs(window.echarts.getInstanceByDom(el).getWidth()-el.clientWidth)<=1);
           },null,{timeout:10000});
+          if(scene.template==='dashboard' && width>=1280){
+            const rail=await page.locator('#lm-dash-kpi').boundingBox();
+            const [progress,review]=await page.locator('#lm-dash-charts > .lm-chart-card:not(.wide)')
+              .evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().toJSON()));
+            assert.ok(progress.top===review.top && Math.abs(progress.width-review.width)<=1 &&
+              Math.abs(progress.left-rail.x)<=1 && Math.abs(review.right-rail.x-rail.width)<=1,
+              'Progress and review charts must share the entire KPI row width');
+            if(scene.name!=='unit_test-dashboard'){
+              const bounds=await page.locator('#lm-chart-trend').evaluate(el=>{
+                const chart=window.echarts.getInstanceByDom(el);
+                const dates=chart.getOption().xAxis[0].data;
+                return chart.getZr().storage.getDisplayList(true).filter(mark=>dates.includes(mark.style.text)).map(mark=>{
+                  const rect=mark.getBoundingRect().clone();
+                  rect.applyTransform(mark.getComputedTransform());
+                  return Math.min(rect.x,chart.getWidth()-rect.x-rect.width);
+                });
+              });
+              assert.ok(bounds.length>=2 && bounds.every(x=>x>=0), 'Trend dates clipped at chart edges: '+bounds);
+            }
+          }
+          if(scene.name==='workspace' || scene.template==='project_tasks'){
+            const row=page.locator('.lm-tasks-table tbody tr:has(td + td)').first();
+            await row.waitFor();
+            const offsets=await row.evaluate(tr=>{
+              const start=el=>el.getBoundingClientRect().left+parseFloat(getComputedStyle(el).paddingLeft);
+              return Array.from(tr.closest('table').tHead.querySelectorAll('.lm-sort-btn'),
+                button=>start(button)-start(tr.cells[button.closest('th').cellIndex]));
+            });
+            assert.ok(offsets.length && offsets.every(x=>Math.abs(x)<=1), 'Task header offsets: '+offsets);
+          }
+          if(scene.name==='admin-license'){
+            const gap=await page.locator('#lm-ring .hole').evaluate(hole=>
+              hole.lastElementChild.getBoundingClientRect().top-hole.firstElementChild.getBoundingClientRect().bottom);
+            assert.ok(gap>=0 && gap<=4, 'License utilization label must sit just below the percentage');
+          }
           for(const mode of modes){
             const modeRecords=[];
             for(const palette of paletteFilter){

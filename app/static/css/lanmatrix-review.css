@@ -356,17 +356,16 @@
 /* --------------------------------------------------------------------------
    Dashboard
    -------------------------------------------------------------------------- */
+/* Size each line independently: full-width trend charts would otherwise
+   keep empty auto-fit grid tracks open beside the summary charts. */
 .lm-dash-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   margin-top: 16px;
 }
-/* Time-series and per-version charts carry many x categories; at half width
-   their labels collide, so they span the row on wide viewports. */
-@media (min-width: 900px) {
-  .lm-dash-grid .lm-chart-card.wide { grid-column: 1 / -1; }
-}
+.lm-dash-grid > .lm-chart-card { flex: 1 1 360px; }
+.lm-dash-grid > .lm-chart-card.wide { flex-basis: 100%; }
 /* Title and caption on one baseline, caption pushed right. */
 .lm-chart-head {
   display: flex;

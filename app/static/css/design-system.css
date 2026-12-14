@@ -672,8 +672,10 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
    simply fade in over the row's right edge on hover. */
 .lm-tasks-table thead th, .lm-tasks-table tbody td{ padding:11px 12px; }
 .lm-tasks-table .pill{ white-space:nowrap; }
-/* The workspace list carries one more column (项目) than the project list. */
-#lm-h-runs-card .lm-tasks-table thead th,
+/* The workspace list carries an extra project column. Pad sortable buttons
+   instead of their cells so each header has the same inset as its data. */
+#lm-h-runs-card .lm-tasks-table thead th:not(.lm-sortable),
+#lm-h-runs-card .lm-tasks-table .lm-sort-btn,
 #lm-h-runs-card .lm-tasks-table tbody td{ padding:11px 9px; }
 .lm-tasks-table .lm-cell-ell{ max-width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lm-tasks-table tbody tr{ position:relative; }
@@ -777,7 +779,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
   background:conic-gradient(var(--brand) calc(var(--p)*1%), var(--n-150) 0); display:grid; place-items:center; }
 [data-theme="dark"] .ring{ background:conic-gradient(var(--brand) calc(var(--p)*1%), var(--surface-2) 0); }
 .ring .hole{ width:112px; height:112px; border-radius:50%; background:var(--surface); display:grid;
-  place-items:center; text-align:center; }
+  place-items:center; align-content:center; text-align:center; }
 .ring .hole b{ font-size:var(--font-page); font-weight:680; letter-spacing:-0.03em; }
 .ring .hole span{ display:block; font-size:var(--font-xs); color:var(--text-3); }
 .ctrl-row{ display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid var(--border); }
