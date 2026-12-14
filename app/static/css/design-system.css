@@ -1030,6 +1030,8 @@ dialog::backdrop, .lm-dialog::backdrop{ background:var(--backdrop); backdrop-fil
 #lm-ai-usage-body .row{ align-items:flex-start; }
 #lm-ai-usage-body .row > div{ flex:1 1 20rem; overflow-x:auto; }
 @media (max-width:480px){
+  #lm-ai-gen-panel .uplbl{ display:grid; grid-template-columns:minmax(0,1fr); width:100%; height:auto; }
+  #lm-ai-gen-panel .uplbl > :is(input,select){ width:100%; min-width:0; }
   #lm-ai-usage-body :is(th,td){ padding-inline:var(--space-2); }
 }
 .lm-vc-form{ margin:12px 16px; }

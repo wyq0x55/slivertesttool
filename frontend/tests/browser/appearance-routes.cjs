@@ -268,7 +268,8 @@ async function main(){
               assert.ok(bounds.length>=2 && bounds.every(x=>x>=0), 'Trend dates clipped at chart edges: '+bounds);
             }
           }
-          if(scene.name==='workspace' || scene.template==='project_tasks'){
+          // Curve details use the same template but intentionally hide the task table.
+          if(['workspace','workspace-selected','silver-tasks','silver_books-tasks','silver-selected'].includes(scene.name)){
             const row=page.locator('.lm-tasks-table tbody tr:has(td + td)').first();
             await row.waitFor();
             const offsets=await row.evaluate(tr=>{
