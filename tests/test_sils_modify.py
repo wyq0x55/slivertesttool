@@ -173,6 +173,15 @@ def test_storage_type_bounds_and_no_implicit_numeric_encoding():
     assert not modify._fits("ON","uint8") and not modify._fits("0.1","float32")
 
 
+@pytest.mark.parametrize("hidden", ["modify(extra,In)", "input(In)", 'output(other,"In",1,0)',
+                                     "modify(other,unit::In,1,0)", "modify(demo.In,Other)"])
+def test_unregistered_second_deployment_alias_is_ambiguous(hidden):
+    sbs = modify._directives((DEPLOYED+hidden+"\n").encode())
+    rec = {"fields":{"native_path":"demo.In","source_symbol":"In","module":"example.sil"}}
+    with pytest.raises(ValueError, match="ambiguous deployed alias"):
+        modify._port(sbs, {"line":1}, rec, {"modify"})
+
+
 def test_only_the_deployed_destination_before_read_bridge_is_supported(tmp_path, stage2):
     packet, _, trace, *_ = rig(tmp_path, stage2)
     args = Namespace(matrix=tmp_path/"matrix/matrix.json", deployed_sbs=tmp_path/"rig.sbs",

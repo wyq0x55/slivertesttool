@@ -86,9 +86,17 @@ def _port(sbs, spec, rec, kinds):
     if ("sub_module", [f["module"]]) in sbs.values():
         name = Path(f["module"]).stem + "::" + name
     kind, args = sbs[spec["line"]]
+    # A second deployed alias can be missing from an otherwise complete-looking
+    # export. Both the registered path and the backing name must be unique.
+    for line, (other, fields) in sbs.items():
+        if line == spec["line"] or other not in {"modify", "input", "output"}:
+            continue
+        path = fields[0].strip("\"'")
+        backing = fields[1].strip("\"'") if len(fields)>1 and fields[1] else path
+        need(path != f["native_path"] and backing.rsplit("::", 1)[-1] != f["source_symbol"],
+             "ambiguous deployed alias or storage")
     need(kind in kinds and len(args) in (2, 4) and args[0] == f["native_path"]
-         and args[1] == name and args[2:] in ([], ["1", "0"])
-         and sum(v[0] in {"modify", "input", "output"} and v[1][0] == args[0] for v in sbs.values()) == 1,
+         and args[1] == name and args[2:] in ([], ["1", "0"]),
          "modified alias, storage, deployment direction or scaling mismatch")
     return args[1]
 
