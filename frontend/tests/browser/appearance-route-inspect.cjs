@@ -198,6 +198,23 @@ module.exports = async function inspect(surfaceRules = {}) {
     el.blur();
   }
 
+  // Dashboard counters are disabled buttons but still need to line up as
+  // distinct cards. Allow 4px (focus ring + offset) on either side of
+  // every gutter, including those between wrapped rows.
+  for(const group of surface.querySelectorAll('.lm-kpi')) {
+    if(!visible(group)) continue;
+    let prev;
+    for(const tile of group.querySelectorAll(':scope > .kpi-tile')) {
+      const box=tile.getBoundingClientRect(), value=tile.querySelector('.v').getBoundingClientRect().top;
+      if(prev) {
+        const sameRow=Math.abs(box.top-prev.box.top)<1;
+        const gap=sameRow ? box.left-prev.box.right : box.top-prev.box.bottom;
+        if(gap<8 || (sameRow && Math.abs(value-prev.value)>1))
+          fail('layout',label(group),{card:tile.querySelector('.k').textContent,gap,valueTop:value,previousTop:prev.value});
+      }
+      prev={box,value};
+    }
+  }
   const doc=document.documentElement, rect=surface.getBoundingClientRect();
   if(doc.scrollWidth>innerWidth+1) fail('layout','document',{width:doc.scrollWidth,viewport:innerWidth});
   if(surface.localName==='dialog' && (rect.left<-.5 || rect.right>innerWidth+.5 || rect.top<-.5 || rect.bottom>innerHeight+.5))

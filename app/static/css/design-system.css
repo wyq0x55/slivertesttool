@@ -630,7 +630,7 @@ textarea.term::placeholder{ color:var(--text-code-muted); }
 @media (max-width:720px){ .task-detail{ padding:28px 18px 48px; } }
 
 /* ===== PART 8 · ADMIN ==================================================== */
-.lm-admin .kpi-tile{ display:grid; grid-template-columns:1fr auto; align-items:baseline; }
+.lm-admin .kpi-tile{ grid-template-columns:1fr auto; align-items:baseline; column-gap:var(--space-2); }
 .lm-admin .kpi-tile .k{ grid-column:1 / -1; }
 .lm-admin .trend{ font-size:var(--font-xs); color:var(--text-3); }
 .lm-admin .trend.up{ color:var(--ok-text); }
@@ -1352,20 +1352,24 @@ textarea.lmui-input{ resize:vertical; min-height:76px; }
    or a lm-/kpi- prefix so it cannot leak into the per-project pages.
    ======================================================================= */
 
-/* KPI band. Tiles are <button>s because they act as filters for the task list
-   below; the one non-actionable tile (可见项目) is disabled rather than rendered
-   as a <div>, so the row keeps one consistent box model. */
+/* Shared overview cards. Only enabled workspace cards act as filters. */
 .lm-kpi{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius-sm);
-  margin-bottom:20px; overflow:hidden; }
-.kpi-tile{ display:flex; flex-direction:column; align-items:flex-start; gap:6px;
-  min-width:0; padding:12px 14px; text-align:left; font:inherit; overflow-wrap:anywhere;
-  background:var(--surface); border:0; border-radius:0; }
+  gap:var(--space-3); margin-bottom:var(--space-5); }
+.kpi-tile{ display:grid; align-content:start; align-items:start; row-gap:6px;
+  min-width:0; padding:var(--space-3); text-align:left; font:inherit; overflow-wrap:anywhere;
+  background:var(--surface-card); border:1px solid var(--border); border-radius:var(--radius);
+  box-shadow:var(--shadow-raised); }
+/* A wrapped label must not push just one number down. Only project
+   dashboards have a third track for percentages and pending counts. */
+@supports (grid-template-rows:subgrid){
+  .kpi-tile{ grid-row:span 2; grid-template-rows:subgrid; }
+  .lm-dash .kpi-tile{ grid-row:span 3; }
+}
 button.kpi-tile:enabled{ cursor:pointer; }
-button.kpi-tile:enabled:hover:where(:not(.on)){ background:var(--surface-hover); }
-button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offset:-3px; }
+button.kpi-tile:enabled:hover:where(:not(.on)){ background:var(--surface-hover); border-color:var(--border-strong); }
+button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offset:2px; }
 .kpi-tile:disabled{ cursor:default; }
-.kpi-tile .sub{ font-size:var(--font-xs); }
+.kpi-tile .sub{ font-size:var(--font-xs); text-wrap:balance; }
 .kpi-tile .sub:empty{ display:none; }
 .kpi-tile .k{ font-size:var(--font-xs); color:var(--text-3); }
 .kpi-tile .v{ font-size:var(--font-page); font-weight:650; letter-spacing:-0.02em; line-height:1;
@@ -1379,7 +1383,8 @@ button.kpi-tile:focus-visible{ outline:2px solid var(--brand-ring); outline-offs
 .kpi-tile.is-zero .v{ color:var(--text-3); }
 /* Selected tile mirrors the segmented control's active state, so "this filter
    is on" looks the same wherever the user turned it on. */
-.kpi-tile.on{ background:var(--surface-selected); box-shadow:inset 0 -3px var(--brand-text); }
+.kpi-tile.on{ background:var(--surface-selected); border-color:var(--brand-text);
+  box-shadow:inset 0 -3px var(--brand-text); }
 
 /* Section heading — lighter than .page-head, for stacked sections on one page. */
 .lm-sec-head{ display:flex; align-items:center; justify-content:space-between;
