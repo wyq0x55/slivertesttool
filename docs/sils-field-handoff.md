@@ -43,7 +43,14 @@ Use this optional final step of `sils-test-matrix` only when the deliverable is 
 
 ## Japanese working matrix: categories, viewpoints and IDs
 
-For a matrix using the Japanese working convention, add `work_layout` to the same mapping instead of `case_ids`. The canonical test fields must contain the writable keys `category` (テスト区分), `category_name` (テスト区分名), `viewpoint` (テスト観点), `test_no` (テスト番号), and `test_id` (テストID). Keep their actual labels and order from the captured template. Use the `test_id` binding above; the four working fields are bound automatically.
+For a matrix using the Japanese working convention, add `work_layout` to the same mapping. The canonical test fields must contain the writable keys `category` (テスト区分), `category_name` (テスト区分名), `viewpoint` (テスト観点), `test_no` (テスト番号), and `test_id` (テストID). Keep their actual labels and order from the captured template. Use the `test_id` binding above; the four working fields are bound automatically.
+
+Choose one ID policy:
+
+- **Existing target rows:** keep the reviewed top-level `case_ids` map, one unique original string per objective, and omit `work_layout.id_format`. Even if sorting or classification changes, `"00-X9"` stays with its objective. Pin `test_numbers` when the numbering must also remain fixed. Do not infer existing IDs from row positions.
+- **New IDs:** omit `case_ids` and use `work_layout.id_format` as below. A mixture of the two policies or partial ID coverage stops the preview.
+
+For the [native handoff](../.claude/skills/sils-workflow/SKILL.md), a prepared preview is not a live row. Match the four populated working fields to the actual selected target item. Its mapped non-null purpose and upper requirement must also match the reviewed objective. A mismatch is a review stop, never permission to repair the target automatically.
 
 ```json
 {

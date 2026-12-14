@@ -186,6 +186,8 @@ def test_comments_debug_symbols_and_prior_answers_are_not_interface_proof(tmp_pa
     def probe(path,content):
         return native_path_evidence("BareSignal",{"path":path,"kind":"interface","excerpt":content})
     assert probe("a.csv","external_name,role\nBareSignal,output")
+    assert probe("a.csv","direction,native_path\noutput,BareSignal")
+    assert not probe("a.csv","native_path,external_name\nBareSignal,Other")
     assert probe("a.xml",'<signal path="BareSignal"/>')
     assert not probe("a.map","0000100 BareSignal symbol-only")
     assert not probe("a.csv","external_name,note\nOther,BareSignal")
@@ -214,6 +216,11 @@ def test_declared_interfaces_and_nested_function_inputs_cannot_contradict_design
     bad["resources"]["io"]=bad["resources"]["io"][1:]
     with pytest.raises(ValueError,match="declared output"):
         validate(p,bad,s)
+    typed = copy.deepcopy(p)
+    typed["interface_evidence"][0]["excerpt"] = "native_path,direction\ntoy.In,write\ntoy.Out,read"
+    typed["packet_id"] = digest({k: v for k, v in typed.items() if k != "packet_id"})
+    with pytest.raises(ValueError, match="declared output"):
+        validate(typed, dict(bad, packet_id=typed["packet_id"]), s)
     bad=copy.deepcopy(r)
     bad["resources"]["lib"][0]["values"]["isinit"]=True
     nested=bad["resources"]["lib"][1]["values"]["lib_stb"]
@@ -272,6 +279,18 @@ def test_verified_matrix_uses_actual_field_handoff_not_trace_key(tmp_path):
     out=bind_design(a,d,s,test)
     assert out["item_uuid"]==s["target"]["items"][0]["uuid"] and out["test_id"]==test and out["objective_sha256"]==value
     assert out["field_handoff_sha256"]==digest(h) and out["matrix_sha256"]==stage2["integrity_sha256"]
+    # Keep the test ID while changing mapped text on both the prepared and captured rows.
+    # They still cannot override the independent stage-2 objective.
+    for key in ("purpose", "upper_req_id"):
+        altered = copy.deepcopy(h)
+        altered["columns"]["test"].append(key)
+        altered["preview"]["test"][0].append("different")
+        save(a.field_handoff, altered)
+        target = copy.deepcopy(s)
+        target["target"]["items"][0][key] = "different"
+        with pytest.raises(ValueError, match="mapped target field"):
+            bind_design(a, d, target, test)
+    save(a.field_handoff, h)
     d["packet_id"]=digest({k:v for k,v in d.items() if k!="packet_id"});save(a.design,d)
     a.interface_root=a.interface_manifest=None;a.out=tmp_path/"verified-native"
     packet(a)

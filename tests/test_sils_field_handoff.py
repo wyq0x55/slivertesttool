@@ -229,6 +229,27 @@ class Handoff(unittest.TestCase):
         self.ref["data"]["fields"][4]["data_type"] = "text"
         self.assertEqual(self.build()["preview"]["test"][0][4], "9")
 
+    def test_grouped_retains_existing_nonformula_ids_without_reordering_their_owners(self):
+        layout = self.grouped()
+        ids = {"restore": "007-A", "boundary-a": "00017", "boundary-b": "old-51"}
+        self.mapping["case_ids"] = ids
+        with self.assertRaisesRegex(ValueError, "either existing"):
+            self.build()
+        del layout["id_format"]
+        plan = self.build()
+        self.assertEqual([row[:5] for row in plan["preview"]["test"]], [
+            ["00017", 3, "判定", "境界値", 1],
+            ["old-51", 3, "判定", "境界値", 2],
+            ["007-A", 7, "遷移", "異常復帰", 1],
+        ])
+        for broken in ({"restore": "007-A"}, {**ids, "restore": "00017"}, {**ids, "restore": 17}, None):
+            self.mapping["case_ids"] = broken
+            with self.assertRaises(ValueError):
+                self.build()
+        del self.mapping["case_ids"]
+        with self.assertRaisesRegex(ValueError, "either existing"):
+            self.build()
+
     def test_grouped_rejects_model_numbering_unknown_layout_and_collisions(self):
         self.grouped()
         for field_name, replacement in (

@@ -79,7 +79,8 @@ def snapshot(response, *, allow_empty=False):
 def mapping_spec(mapping, reference, matrix, schema):
     base = {"reference_id", "reference_code", "target_code", "matrix_project_id", "document_sha256", "bindings"}
     grouped = "work_layout" in mapping
-    need(set(mapping) == base | ({"work_layout"} if grouped else {"case_ids"}), "incomplete or unknown mapping key")
+    need(base <= set(mapping) and set(mapping) - base in ({"case_ids"}, {"work_layout"}, {"case_ids", "work_layout"}),
+         "incomplete or unknown mapping key")
     need(type(mapping["reference_id"]) is int and mapping["reference_id"] == reference["id"]
          and mapping["reference_code"] == reference["code"], "wrong human reference project")
     need(text(mapping["target_code"], "target_code") != reference["code"], "target must not be the reference")
@@ -102,13 +103,14 @@ def mapping_spec(mapping, reference, matrix, schema):
              and not f["is_readonly"] and f["data_type"] in types,
              f"unsupported, inactive, read-only or absent binding: {k}")
     rows = by_id(objects(matrix.get("rows"), "matrix.rows"), "objective_id")
+    need(rows, "no stage-2 objectives to classify")
+    ids = mapping.get("case_ids")
+    if "case_ids" in mapping:
+        need(isinstance(ids, dict) and set(ids) == set(rows), "provide a validation case ID for exactly each objective")
+        names = [text(v, "validation case ID") for v in ids.values()]
+        need(all(v.strip() == v for v in names) and len(set(names)) == len(names), "duplicate/invalid validation case ID")
     if grouped:
-        need(rows, "no stage-2 objectives to classify")
-        return rows, bindings, group_rows(mapping["work_layout"], rows)
-    ids = mapping["case_ids"]
-    need(rows and isinstance(ids, dict) and set(ids) == set(rows), "provide a validation case ID for exactly each objective")
-    names = [text(v, "validation case ID") for v in ids.values()]
-    need(all(v.strip() == v for v in names) and len(set(names)) == len(names), "duplicate/invalid validation case ID")
+        return rows, bindings, group_rows(mapping["work_layout"], rows, case_ids=ids)
     return rows, bindings, {oid: {"validation_id": ids[oid]} for oid in rows}
 
 

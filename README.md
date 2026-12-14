@@ -78,6 +78,12 @@ SSE and bounded job polling. It reuses the web API's permissions and single-work
 execution flow. See [CLI operator guide](docs/cli.md) for setup, examples and
 coverage boundaries.
 
+For a Japanese design-to-Silver workflow, start with the
+[SILS workflow Skill](.claude/skills/sils-workflow/SKILL.md). The offline
+`python -m sils_workflow.flow --help` commands connect two local-model responses
+to the matrix, actual target row and independent CLI readback. They do not
+run inference, upload project data or start Silver.
+
 ```
 Browser ──upload──▶ Flask (run_web.py) ──create Task──▶ PostgreSQL (app data)
                                      └──enqueue──▶ Huey queue (PostgreSQL)

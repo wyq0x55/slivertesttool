@@ -28,12 +28,13 @@ def _positive(value):
     return type(value) is int and 1 <= value <= 999999
 
 
-def group_rows(layout, rows):
+def group_rows(layout, rows, *, case_ids=None):
     need(isinstance(layout, dict)
-         and {"id_format", "categories", "classifications"} <= set(layout)
+         and {"categories", "classifications"} <= set(layout)
          <= {"id_format", "categories", "classifications", "first_test_no", "test_numbers"},
          "invalid Japanese work_layout")
-    render = _id_renderer(layout["id_format"])
+    need(("id_format" in layout) == (case_ids is None), "choose either existing case_ids or a new id_format")
+    render = _id_renderer(layout["id_format"]) if case_ids is None else None
     categories = layout["categories"]
     need(isinstance(categories, dict) and categories, "provide approved category code/name pairs")
     for key, name in categories.items():
@@ -64,7 +65,7 @@ def group_rows(layout, rows):
         need(_positive(number) and (category, number) not in positions, f"invalid or duplicate test number: {oid}")
         positions.add((category, number))
         next_no[category] = number + 1
-        case_id = render(category, number)
+        case_id = render(category, number) if render else case_ids[oid]
         need(case_id not in seen_ids, f"test ID format produced duplicate ID: {case_id}")
         seen_ids.add(case_id)
         cases[oid] = {"category": category, "category_name": categories[str(category)], "viewpoint": viewpoint,

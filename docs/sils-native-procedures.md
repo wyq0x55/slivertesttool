@@ -1,5 +1,7 @@
 # Native Japanese SILS procedure handoff
 
+For a new case use the [SILS workflow Skill](../.claude/skills/sils-workflow/SKILL.md) and `python -m sils_workflow.flow` to keep semantic and native receipt checks together. The individual commands below describe the underlying stages, capture and authorized persistence. A typed engineering CSV's `native_path` and `direction` apply to both semantic binding and native I/O checks.
+
 **Shared sequences:** After checking local Qwen outputs for two or more new cases and before writing the individual steps, use [sils-shared-lib](../.claude/skills/sils-shared-lib/SKILL.md) to extract identical process sequences. It verifies the expanded runner documents and recorded signal order. New libraries must be authorized and read back before any refactored case patch is released.
 
 For a new objective, [derive its external stimulus, independent expectation, observation and required boundary first](sils-surface-analysis.md), even with an empty SBS. Include its checked pair with `--surface-handoff DIR --surface-prompt ORIGINAL_PROMPT`. Unsupported or unresolved actions are not placeholders to save.

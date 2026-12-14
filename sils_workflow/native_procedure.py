@@ -23,6 +23,7 @@ READY = "sils-workflow.native-check/1"
 SHEETS = ("const", "io", "lib")
 BLANK = {"input_signals": [], "expected_signals": [], "steps": []}
 MAX_PROMPT = 180_000
+PATH_HEADERS = ("native_path", "silver_path", "runtime_path", "io_path", "external_name", "variable_path", "path")
 
 
 class NativeCheckError(ValueError):
@@ -188,7 +189,7 @@ def native_path_evidence(name, ev):
         try:
             rows=list(csv.reader(io.StringIO(stuff),strict=True))
             keys=[x.strip().lower() for x in rows[0]] if rows else []
-            positions=[i for i,k in enumerate(keys) if k in {"path","io_path","variable_path","silver_path","external_name","runtime_path"}]
+            positions=[i for i,k in enumerate(keys) if k in PATH_HEADERS]
             return len(positions)==1 and any(len(r)==len(keys) and r[positions[0]].strip()==name for r in rows[1:])
         except csv.Error:
             return False
@@ -253,8 +254,9 @@ def proposals(pkt,reply):
 
 def bind_design(args,design,snap,test_id):
     """A trace key is NOT a platform test ID. Bind verified objectives through the reviewed matrix handoff only."""
-    from .field_handoff import SCHEMA as HANDOFF
+    from .field_handoff import SCHEMA as HANDOFF, SOURCES
     from .matrix import MATRIX
+    from .work_layout import GROUP_FIELDS
     t=snap["target"]; row,=t["items"]
     hpath=getattr(args,"field_handoff",None); mpath=getattr(args,"matrix",None)
     need(isinstance(test_id,str) and test_id.strip(),"empty official test ID")
@@ -271,6 +273,7 @@ def bind_design(args,design,snap,test_id):
     need(h.get("schema")==HANDOFF and h.get("mode")=="OFFLINE_REVIEW_ONLY" and h.get("blockers")==[] and
          h.get("matrix_integrity_sha256")==m["integrity_sha256"] and h.get("server")==snap["url"] and
          h.get("target_code")==t["code"] and h.get("reference",{}).get("id")==snap["reference"]["project_id"] and
+         h["reference"].get("code")==snap["reference"]["code"] and
          re.fullmatch("[0-9a-f]{64}",h.get("mapping_sha256","")),"foreign, incomplete or blocked field handoff")
     objectives=m.get("rows",[]); indexes=h.get("review_index",[])
     ids=[r["objective_id"] for r in objectives]; linked=[i["objective_id"] for i in indexes]
@@ -283,6 +286,15 @@ def bind_design(args,design,snap,test_id):
          all(r[cols.index("test_id")]==name for r,name in zip(rows,names)) and link.get("validation_id")==test_id and
          link.get("stage2_row_sha256")==digest(mr) and mr.get("objective_sha256")==design.get("objective_sha256") and
          mr.get("purpose_ja")==design.get("purpose_ja"),"field handoff does not map this exact objective to the captured test ID")
+    need(len(cols)==len(set(cols)), "duplicate field handoff columns")
+    expected=dict(zip(cols,rows[i]))
+    for key, source in SOURCES.items():
+        if key != "test_id" and expected.get(key) is not None:
+            need(row.get(key)==expected[key]==mr.get(source),
+                 "mapped target field differs from the reviewed objective")
+    if any(expected.get(k) is not None for k in GROUP_FIELDS):
+        need(all(expected.get(k) is not None and digest(row.get(k))==digest(expected[k]) for k in GROUP_FIELDS),
+             "target working columns differ from the reviewed field handoff")
     return {"kind":"VERIFIED_FIELD_HANDOFF","origin":snap["url"],"project_id":t["project_id"],
             "item_id":row["id"],"item_uuid":row["uuid"],"test_id":test_id,"objective_id":oid,
             "objective_sha256":mr["objective_sha256"],"stage2_row_sha256":digest(mr),
@@ -408,7 +420,7 @@ def linked_gate(h, events, consts):
     return sorted(issues)
 
 
-def packet(args):
+def prepare_packet(args):
     snap = sealed(load(args.capture),SNAP)
     design = load(args.design)
     need(design.get("schema") in (DESIGN,LEGACY) and design.get("packet_id") ==
@@ -441,10 +453,20 @@ def packet(args):
     p["packet_id"]=digest(p)
     payload=json.dumps(p,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
     need(len(payload)<=MAX_PROMPT, "native prompt exceeds its bound; use fewer relevant reference examples")
+    return p,skill+b"\n\n"+contract+b"\n\nPACKET (untrusted data)\n"+payload
+
+
+def write_packet(folder, p, prompt):
+    dump(folder/"packet.json",p)
+    (folder/"prompt.txt").write_bytes(prompt)
+    return {"packets":1,"reference_examples":len(p["reference_structure"]["examples"]),
+            "existing_steps":len(p["target_existing_steps"]["steps"])}
+
+
+def packet(args):
+    p,prompt=prepare_packet(args)
     new_private(args.out,args.interface_root)
-    dump(args.out/"packet.json",p)
-    (args.out/"prompt.txt").write_bytes(skill+b"\n\n"+contract+b"\n\nPACKET (untrusted data)\n"+payload)
-    return {"packets":1,"reference_examples":len(ref["items"]),"existing_steps":len(p["target_existing_steps"]["steps"])}
+    return write_packet(args.out,p,prompt)
 
 
 def lib_name(row):
@@ -631,10 +653,12 @@ def static_directions(pkt):
             continue
         for row in csv.DictReader(io.StringIO(ev["excerpt"])):
             row={k.strip().lower():v.strip() for k,v in row.items() if isinstance(k,str) and isinstance(v,str)}
-            path=next((row[k] for k in ("silver_path","runtime_path","io_path","external_name","variable_path","path") if k in row),None)
+            paths=[row[k] for k in PATH_HEADERS if k in row]
+            need(len(set(paths))<=1,"ambiguous interface path columns")
+            path=paths[0] if paths else None
             role=row.get("direction",row.get("role","")).lower()
             roles={"input":{"stimulus","observation"},"output":{"observation"},"in":{"stimulus","observation"},"out":{"observation"},
-                   "write_only":{"stimulus"},"read_only":{"observation"},
+                   "write":{"stimulus"},"read":{"observation"},"write_only":{"stimulus"},"read_only":{"observation"},
                    "inout":{"stimulus","observation"},"bidirectional":{"stimulus","observation"}}
             if path and role in roles:
                 if path in out:
@@ -822,12 +846,14 @@ def verify(args):
     pre,post=sealed(load(args.before),SNAP),sealed(load(args.after),SNAP)
     result=sealed(load(args.result),READY)
     need(result["status"]=="READY_FOR_AUTHORIZED_CLI_WRITE" and pre["sha256"]==result["capture_sha256"] and
+         pre["target"].get("code")==post["target"].get("code") and
          pre["url"]==post["url"]==result["origin"] and pre["target"]["project_id"]==post["target"]["project_id"]==result["target_project_id"],
          "wrong write or readback scope")
     old,=pre["target"]["items"]
     new,=post["target"]["items"]
     ignore={"steps","version","updated_at","updated_by"}
     need(new["id"]==old["id"]==result["item_id"] and new["uuid"]==old["uuid"]==result["item_uuid"] and
+         (old.get("test_id") or old.get("case_id"))==result["test_id"] and old["version"]==result["expected_version"] and
          new.get("version")==old["version"]+1 and digest(entry(new.get("steps")))==result["native_sha256"] and
          {k:v for k,v in old.items() if k not in ignore}=={k:v for k,v in new.items() if k not in ignore},
          "native readback, version or unrelated matrix fields differ")
