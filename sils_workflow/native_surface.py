@@ -28,6 +28,8 @@ TIMING = {"WITHIN":r"以内|までに|期限", "HOLD":r"維持|継続|保[持つ
           "EXACT_SAMPLE":r"時刻|時点|サンプル時|経過時", "FRAMES":r"フレーム|frames?|周期連続",
           "ORDER":r"直後|[後前]|順[序番]|引き続"}
 MAX_PROMPT_BYTES = 170000
+DURATION = re.compile(r"(?<![0-9.])([0-9]+(?:\.[0-9]+)?)\s*(ms|ミリ秒|秒|s|フレーム|frames?)(?![A-Za-z0-9_])", re.I)
+TIMED = re.compile(DURATION.pattern + r"\s*(?:以内|までに|(?:間)?(?:維持|連続|保持|継続))", re.I)
 
 
 def has_id(obj, schema):
@@ -259,7 +261,7 @@ def time_rule(p,c,t):
     if t["kind"]=="UNSPECIFIED":
         need(all(t[k] is None for k in ("claim","fragment","anchor")),"unspecified timing may not invent a clock")
         if not re.search(r"ではなく|とは限ら|を除|または|又は",c["quote"]):
-            need(not re.search(r"[0-9]+(?:\.[0-9]+)?\s*(?:ms|s|秒|ミリ秒|フレーム)\s*(?:以内|間維持|連続)",c["quote"],re.I),
+            need(not TIMED.search(c["quote"]),
                  "a specifically stated design timing cannot be dropped")
         return {**t,"source_ref":None,"anchor_ref":None}
     tc=claim(p,t["claim"],INPUT|{"expected"},"timing must come from the requirement")
@@ -274,7 +276,19 @@ def time_rule(p,c,t):
         found=[x for x in p["claims"] if x["field"] in INPUT|{"expected"} and anchor in x["quote"]]
         need(found,"timing anchor has no design evidence")
         aref=tc["ref"] if anchor in tc["quote"] else found[0]["ref"]
-    d=re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(ms|ミリ秒|秒|s|フレーム|frames?)",frag,re.I)
+    # Bind a complete duration at the actual occurrence, not a suffix such as
+    # "5 ms" inside "15 ms", or a clock taken from a different requirement.
+    if TIMED.search(c["quote"]):
+        need(tc["id"] == c["id"], "timing must cite this explicit design clock")
+    durations = list(DURATION.finditer(frag))
+    need(len(durations) <= 1, "ambiguous timing fragment")
+    d = durations[0] if durations else None
+    if TIMED.search(tc["quote"]):
+        need(TIMED.search(frag), "timing fragment omits the explicit quantity or unit")
+    if d:
+        spans = {m.span() for m in DURATION.finditer(tc["quote"])}
+        need(any((m.start() + d.start(), m.start() + d.end()) in spans
+                 for m in re.finditer(re.escape(frag), tc["quote"])), "partial timing quantity or unit")
     return {**t,"source_ref":tc["ref"],"anchor_ref":aref,"quantity":d[1] if d else None,"unit":d[2] if d else None}
 
 

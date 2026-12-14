@@ -107,6 +107,27 @@ def test_missing_or_circular_oracle_and_wrong_time_or_value_refused(tmp_path):
         validate(p,bad)
 
 
+@pytest.mark.parametrize("deadline,truncated", [
+    ("15 ms 以内", "5 ms 以内"), ("15 ms 以内", "ms 以内"), ("15 ms 以内", "以内"),
+    ("10.5秒以内", "5秒以内"), ("115ミリ秒以内", "15ミリ秒以内"), ("5.25 ms 以内", "25 ms 以内"),
+])
+def test_timing_requires_the_complete_clock_in_the_actual_clause(tmp_path, deadline, truncated):
+    _, p, reply, _ = fixture(tmp_path)
+    p["claims"][2]["quote"] = p["claims"][2]["quote"].replace("20 ms 以内", deadline)
+    p["claims"].append({"id": 4, "field": "conditions", "ref": "R4", "quote": "別の処理は 5 ms 以内。"})
+    p["packet_id"] = digest({k: v for k, v in p.items() if k != "packet_id"})
+    reply["packet_id"] = p["packet_id"]
+    timing = reply["observations"][0]["timing"]
+    timing["fragment"] = deadline
+    assert validate(p, reply)[0]["observations"][0]["timing"]["quantity"] is not None
+    timing["fragment"] = truncated
+    with pytest.raises(ValueError, match="timing"):
+        validate(p, reply)
+    timing.update(claim=4, fragment="5 ms 以内")
+    with pytest.raises(ValueError, match="timing"):
+        validate(p, reply)
+
+
 def test_unproven_proxy_directions_actions_and_unrecognized_grammar(tmp_path):
     d,p,r,a=fixture(tmp_path)
     p,r=with_typed_export(tmp_path,d,r,a);bad=copy.deepcopy(r)
