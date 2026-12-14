@@ -367,11 +367,11 @@ def replay(folder):
     return packet, index, reviews
 
 
-def retry(args):
-    packet, index, reviews = replay(args.checked)
+def retry_packet(packet, index, reviews, objectives):
+    """Derive the complete child, including diagnostics, from a replayed parent archive."""
     need(packet["retry_of"] is None, "retry exhausted; inspect remaining cases manually")
     failures = {r["objective_id"]: r["retry_reason"] for r in index["rows"] if r["retry_reason"]}
-    ids = args.objective if args.objective is not None else list(failures)
+    ids = objectives if objectives is not None else list(failures)
     need(ids and len(ids) == len(set(ids)) and set(ids) <= failures.keys(), "select only incomplete cases")
     selected = [c for c in expand(packet) if c["objective_id"] in ids]
     baseline = packet["baseline"]
@@ -385,7 +385,11 @@ def retry(args):
             flags = reviews.get(oid, {}).get("flags", [])
             checks[oid] = sorted(INCOMPLETE.intersection(flags)) or [record.get("error", failures[oid])]
     origin = dict(index_sha256=index["sha256"], issues={k: failures[k] for k in ids}, checks=checks)
-    return write_request(args.out, assemble(selected, packet["scene_id"], baseline, origin))
+    return assemble(selected, packet["scene_id"], baseline, origin)
+
+
+def retry(args):
+    return write_request(args.out, retry_packet(*replay(args.checked), args.objective))
 
 
 def main(argv=None):
