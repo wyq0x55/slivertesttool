@@ -1020,11 +1020,18 @@ dialog::backdrop, .lm-dialog::backdrop{ background:var(--backdrop); backdrop-fil
 #lm-book-create-title{ font-size:var(--font-lg); margin-bottom:12px; }
 .lm-fields-grip-glyph{ letter-spacing:-2px; }
 .lm-ai-drafts summary{ cursor:pointer; }
+.lm-ai-drafts .optional-fields{ padding-block:var(--space-2); }
+.lm-ai-drafts .optional-fields[open]{ padding-block-end:var(--space-4); }
 .lm-ai-drafts .lm-ai-signals-hint{ margin:10px 0 6px; }
 .lm-ai-drafts .lm-ai-log{ max-height:260px; }
 .lm-ai-drafts .lm-ai-note-cell{ max-width:340px; overflow:hidden;
   text-overflow:ellipsis; white-space:nowrap; }
 .lm-ai-drafts .lm-ai-usage-summary{ margin:0 0 8px; }
+#lm-ai-usage-body .row{ align-items:flex-start; }
+#lm-ai-usage-body .row > div{ flex:1 1 20rem; overflow-x:auto; }
+@media (max-width:480px){
+  #lm-ai-usage-body :is(th,td){ padding-inline:var(--space-2); }
+}
 .lm-vc-form{ margin:12px 16px; }
 #lm-vc-form .lm-vc-input{ width:240px; }
 .lm-vc-summary{ margin:0 16px 8px; }
