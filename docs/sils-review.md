@@ -2,6 +2,8 @@
 
 Use this optional branch to inspect what a local model can author before the current bench, matrix review, directions or timing are complete. It is separate from the [qualified native handoff](sils-native-procedures.md). An accepted candidate is **not** a test, a release, an approval or a platform draft. All input and output stays in fresh private directories on the engineering computer, outside Git.
 
+For 2–8 related objectives, reuse the packets below in [one scene batch](sils-batch-review.md) to avoid repeating context and retry only incomplete cases.
+
 1. Start with a [local procedure design packet](sils-workflow-procedures.md). A verified matrix pair is preferred. An unverified row stays visibly unverified, including when supplied with a test ID. Do not import another case's constants, I/O assignments, library bodies or expected values.
 2. Use only independent target CSV records in the [surface manifest format](sils-surface-analysis.md), bound to this design packet and project. The optional interface flags go together. A bare C identifier is not proof of an editor path. Without a grounded path the result may be just an unresolved report.
 

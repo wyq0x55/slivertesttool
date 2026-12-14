@@ -168,7 +168,7 @@ def structure_only(path):
             "forms":[{"id":i,**f} for i,f in enumerate(forms,1)] if depth==0 else []}
 
 
-def exports(evidence):
+def exports(evidence, *, include_scalars=False):
     """Evidence comes from an independent typed target export, never an original-project or SBS value."""
     rows=[]; keys=set(); scalars=[]
     for ev in evidence:
@@ -200,7 +200,7 @@ def exports(evidence):
                             if k in ("unit","encoding") and (r[original] or "").strip()})
             rows.append({"id":len(rows)+1,"fields":row,"boundary":extra,"design_name":design_name,
                          "source":{"path":ev["path"],"sha256":ev["sha256"],"line":line}})
-    if any(modify.modified(x["fields"]) for x in rows):
+    if include_scalars or any(modify.modified(x["fields"]) for x in rows):
         for rec, scalar in zip(rows,scalars):
             if scalar:
                 need(all(SAFE.fullmatch(x) or x=="%" for x in scalar.values()),"invalid modified port scalar metadata")

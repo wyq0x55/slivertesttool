@@ -21,6 +21,7 @@ PACKET = "sils-workflow.local-procedure-packet/2"
 WALK = "sils-workflow.walk-packet/1"
 MODIFY_SURFACE = "sils-workflow.surface-packet/2"
 REVIEW = "sils-workflow.review-packet/1"
+BATCH_REVIEW = "sils-workflow.batch-review-packet/1"
 BENCH = "sils-workflow.current-bench/1"
 RESULT = "sils-workflow.local-procedure-review/1"
 MAX_CHARS = 24_000
@@ -46,6 +47,8 @@ def blobhash(data):
 
 
 def sources(schema=PACKET):
+    if schema == BATCH_REVIEW:
+        return [(SKILL / "references" / n).read_bytes() for n in ("review-skill.txt", "batch-review-protocol.txt")]
     if schema == REVIEW:
         return [(SKILL / "references" / n).read_bytes() for n in ("review-skill.txt", "review-protocol.txt")]
     if schema == MODIFY_SURFACE:
