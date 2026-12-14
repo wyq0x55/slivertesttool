@@ -10,7 +10,7 @@ Run from the SilverTool source checkout with the platform Python environment. Ke
 ## Locate the first missing handoff
 
 1. **Objective.** Use [word-test-spec](../word-test-spec/SKILL.md) to prepare, review locally and check the Japanese DOCX. Preserve exact citations, guards and unresolved text. Do not decide testability here.
-2. **Matrix.** Use [sils-test-matrix](../sils-test-matrix/SKILL.md) to pin the design, code scope and model, then classify each objective. Omit absent runtime evidence; never simulate it. An explicit model exclusion stops native work, not design extraction. For [field handoff](../../../docs/sils-field-handoff.md), check both projects' fresh definitions, use the human project's structure only and retain テスト区分 / テスト区分名 / テスト観点 / テスト番号. Only approved category names and independently derived viewpoints belong in the preview. Preserve existing IDs via `case_ids` **without** `id_format`; for new rows use the approved format. A trace key is not a test ID.
+2. **Matrix.** Use [sils-test-matrix](../sils-test-matrix/SKILL.md) to pin the design, code scope and model, then classify each objective. Omit absent runtime evidence; never simulate it. An explicit model exclusion stops native work, not design extraction. For [field handoff](../../../docs/sils-field-handoff.md), check both projects' fresh definitions, use the reference project's structure only and retain テスト区分 / テスト区分名 / テスト観点 / テスト番号. Only approved category names and independently derived viewpoints belong in the preview. Preserve existing IDs via `case_ids` **without** `id_format`; for new rows use the approved format. A trace key is not a test ID.
 3. **Native case.** Use the two passes below for each selected objective. For an authorized target use [silver-cli](../silver-cli/SKILL.md) and [native capture](../../../docs/sils-native-procedures.md) to back up the exact URL, reference and target identities, row ID, UUID, version, I/O, const and lib. Read the reference only for shape, never answers. Do not substitute a markdown plan or a legacy design draft for a platform procedure.
 4. **Failure.** When investigating an actual run, go straight to [sils-failure-triage](../sils-failure-triage/SKILL.md). A report alone supports inspection, not attribution. Do not turn a native save receipt into a run, formal plan, approved design or PASS. Comparison needs separately reviewed stage-3 intent and a registered matching attempt; unsupported timing or incomplete evidence stays unresolved.
 
@@ -20,7 +20,11 @@ For revisions, keep previous inputs and receipts immutable. Rebuild the [matrix 
 
 For absent or ambiguous names, indirect calls, aliases, dispatch tables or unclear model wiring, use the [bounded evidence walk](../../../docs/sils-evidence-walk.md) **before** the two passes. Let the local model request original lines and choose citations; do not curate an answer for it. Stop on unresolved evidence. Only a replayed `FINISH` may feed `local_procedure pack --walk` with the same scope. Windows remain candidates. A walk neither signs off on the design nor substitutes for separate typed target records, a current role, or a fresh A and B.
 
-## Use two independent local responses
+## Optional local authoring for human review
+
+If the owner asks to inspect candidate procedures before all evidence is available, use [review-only authoring](../../../docs/sils-review.md) with a separate local response. A previous case, whether written by a person or generated, is not ground truth. Never feed its answers to a blind comparison. Show tentative values, missing encodings, absent numeric assertions and unresolved timing separately. The review envelope is not accepted by any official write stage; do not convert it to a patch.
+
+## Use two independent local responses for the official handoff
 
 Only authorized Pi + company-local `local-qwen/qwen3.8-flash-next-iq3_s`, high thinking, zero tools and no external fallback may interpret private material. Follow the [local route and independent wire receipt contract](../../../docs/sils-workflow-procedures.md). The commands below do **not** call the model. Send only the indicated exact prompt through the verified private runner. Keep the final JSON and separately observed receipt unchanged. Do not log private prompts, ask the operator for individual values, or derive an oracle from implementation output.
 
