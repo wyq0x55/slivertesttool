@@ -10,6 +10,7 @@ from pathlib import Path
 from . import native_procedure as native
 from . import native_surface as surface
 from .evidence import digest, dump, load
+from .evidence_walk import chronological
 from .local_procedure import PACKET as DESIGN, new_private
 from .native_procedure import NativeCheckError, need, seal, sealed
 
@@ -39,6 +40,9 @@ def prepare_native(args):
         packet=args.surface / "packet.json", prompt=args.surface_prompt,
         reply=args.reply, receipt=args.receipt, out=args.surface_handoff))
     semantic = load(args.surface_handoff / "semantic.json")
+    walk = design.get("evidence_walk")
+    if walk:
+        chronological([*walk["responses"], semantic["generation_receipt"]])
     bindings = load(args.surface_handoff / "binding-needs.json")
     required = bindings["requirements"]
     counts.update(testability=design["testability"], packets=0,
@@ -86,6 +90,7 @@ def prepare_native(args):
     dump(args.out / "handoff.json", seal({
         "schema": LINK, "packet_id": packet["packet_id"], "semantic_sha256": semantic["sha256"],
         "bindings_sha256": bindings["sha256"], "capability": bindings["capability"],
+        **({"evidence_walk": walk} if walk else {}),
     }))
     return dict(counts, status="NEEDS_NATIVE_RESPONSE")
 
@@ -100,8 +105,11 @@ def check_native(args):
          and link["semantic_sha256"] == h.get("semantic_sha256") == semantic["sha256"] == bindings["semantic_sha256"]
          and link["bindings_sha256"] == h.get("bindings_sha256") == bindings["sha256"],
          "native prompt and checked semantic handoff do not match")
-    need(semantic["generation_receipt"]["response_id"] != load(args.receipt)["response_id"],
+    receipt = load(args.receipt)
+    need(semantic["generation_receipt"]["response_id"] != receipt["response_id"],
          "surface and native generation require distinct local responses")
+    if "evidence_walk" in link:
+        chronological([*link["evidence_walk"]["responses"], semantic["generation_receipt"], receipt])
     report = native.check(argparse.Namespace(
         capture=args.capture, packet=args.native / "packet.json", prompt=args.native / "prompt.txt",
         reply=args.reply, receipt=args.receipt, plan_dependencies=True, out=args.out))

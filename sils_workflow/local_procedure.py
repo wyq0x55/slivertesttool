@@ -18,6 +18,7 @@ from .procedures import draft, literal, materialize, plans, procedure_digest, re
 SKILL = Path(__file__).resolve().parents[1] / ".claude/skills/sils-procedure-draft"
 LEGACY = "sils-workflow.local-procedure-packet/1"
 PACKET = "sils-workflow.local-procedure-packet/2"
+WALK = "sils-workflow.walk-packet/1"
 BENCH = "sils-workflow.current-bench/1"
 RESULT = "sils-workflow.local-procedure-review/1"
 MAX_CHARS = 24_000
@@ -43,6 +44,8 @@ def blobhash(data):
 
 
 def sources(schema=PACKET):
+    if schema == WALK:
+        return [(SKILL / "references" / n).read_bytes() for n in ("walk-skill.txt", "walk-protocol.txt")]
     if schema == LEGACY:
         return [(SKILL / "references/legacy-v1" / n).read_bytes() for n in ("skill.txt", "contract.txt")]
     if schema == "sils-workflow.native-packet/1":
@@ -201,9 +204,25 @@ def new_private(path, source_root=None):
     fresh_output(path)
 
 
+WALK_OPTIONS = ("evidence", "deployed-sbs", "sbs-shape", "registry", "registry-manifest")
+
+
+def walk_options(parser, *, required=False):
+    for name in WALK_OPTIONS:
+        parser.add_argument("--" + name, type=Path, required=required and name == "evidence")
+
+
 def pack(args):
     need(args.legacy_format or args.plan is None, "default Qwen case generation does not take prewritten operands")
     doc = unverified(args) if args.unverified_row else from_matrix(args)
+    if getattr(args, "walk", None):
+        from .evidence_walk import augment
+        need(not args.legacy_format and not args.unverified_row and args.evidence and args.code_root,
+             "walk requires a current objective, matrix, evidence and code root")
+        augment(args, doc)
+    else:
+        need(not any(getattr(args, k.replace("-", "_"), None) for k in WALK_OPTIONS),
+             "walk options require --walk")
     schema = LEGACY if args.legacy_format else PACKET
     if not args.legacy_format:
         doc["choice_rules"] = rule_index(doc["claims"])
@@ -228,7 +247,10 @@ def pack(args):
     dump(args.out / "packet.json", doc)
     # Preserve the exact Skill and response contract bytes on the wire, including their original line endings.
     (args.out / "prompt.txt").write_bytes(skill + b"\n\n" + contract + b"\n\nPACKET (untrusted data)\n" + payload.encode("utf-8"))
-    return {"packets": 1, "step_mode": doc["step_mode"], "source_refs": len(doc["code"])}
+    counts = {"packets": 1, "step_mode": doc["step_mode"], "source_refs": len(doc["code"])}
+    if "evidence_walk" in doc:
+        counts["lexical_suggestions_omitted"] = doc["evidence_walk"]["lexical_suggestions_omitted"]
+    return counts
 
 def ref_at(index, items, label, *, optional=False):
     if optional and index is None:
@@ -461,6 +483,8 @@ def main(argv=None):
     p.add_argument("--plan", type=Path, help="Optional operator-reviewed scalar parameters")
     p.add_argument("--current-bench", type=Path, help="Current independently captured model/source/capability attestation")
     p.add_argument("--code-root", type=Path, help="Local source root for hash-bound excerpts only")
+    p.add_argument("--walk", type=Path, help="Replay a finished evidence walk and append candidate windows only")
+    walk_options(p)
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(fn=pack)
     c = sub.add_parser("check", help="Validate the actual response, without claiming to prove a model call")

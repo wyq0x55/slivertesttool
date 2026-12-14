@@ -16,6 +16,10 @@ Run from the SilverTool source checkout with the platform Python environment. Ke
 
 For revisions, keep previous inputs and receipts immutable. Rebuild the [matrix with `--previous`](../../../docs/sils-workflow-matrix.md) and review changed, added, removed and unpaired identities. Reopen affected code, model, library users and role evidence. Never copy a prior response to a new packet or overwrite a previously authored procedure.
 
+## Discover source passages when direct hits are insufficient
+
+For absent or ambiguous names, indirect calls, aliases, dispatch tables or unclear model wiring, use the [bounded evidence walk](../../../docs/sils-evidence-walk.md) **before** the two passes. Let the local model request original lines and choose citations; do not curate an answer for it. Stop on unresolved evidence. Only a replayed `FINISH` may feed `local_procedure pack --walk` with the same scope. Windows remain candidates. A walk neither signs off on the design nor substitutes for separate typed target records, a current role, or a fresh A and B.
+
 ## Use two independent local responses
 
 Only authorized Pi + company-local `local-qwen/qwen3.8-flash-next-iq3_s`, high thinking, zero tools and no external fallback may interpret private material. Follow the [local route and independent wire receipt contract](../../../docs/sils-workflow-procedures.md). The commands below do **not** call the model. Send only the indicated exact prompt through the verified private runner. Keep the final JSON and separately observed receipt unchanged. Do not log private prompts, ask the operator for individual values, or derive an oracle from implementation output.

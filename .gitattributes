@@ -1,0 +1,2 @@
+# Keep newly introduced walk prompt bytes stable across independent replay checkouts.
+.claude/skills/sils-procedure-draft/references/walk-*.txt text eol=lf
