@@ -32,6 +32,8 @@ def pack(args):
     skill, protocol = sources(REVIEW)
     p = {k: design[k] for k in ("project_id", "objective_id", "test_id", "purpose_ja", "basis",
                                  "source_pins", "claims", "code")}
+    if "context_candidates" in design:
+        p["context_candidates"] = design["context_candidates"]
     p.update(schema=REVIEW, design_packet_id=design["packet_id"], interface_evidence=data,
              skill_sha256=blobhash(skill), contract_sha256=blobhash(protocol))
     p["packet_id"] = digest(p)

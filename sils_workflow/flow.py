@@ -43,6 +43,9 @@ def prepare_native(args):
     walk = design.get("evidence_walk")
     if walk:
         chronological([*walk["responses"], semantic["generation_receipt"]])
+    context = design.get("context_candidates")
+    if context:
+        chronological([*context["responses"], semantic["generation_receipt"]])
     bindings = load(args.surface_handoff / "binding-needs.json")
     required = bindings["requirements"]
     counts.update(testability=design["testability"], packets=0,
@@ -94,6 +97,7 @@ def prepare_native(args):
         "schema": LINK, "packet_id": packet["packet_id"], "semantic_sha256": semantic["sha256"],
         "bindings_sha256": bindings["sha256"], "capability": bindings["capability"],
         **({"evidence_walk": walk} if walk else {}),
+        **({"context_responses": context["responses"]} if context else {}),
     }))
     return dict(counts, status="NEEDS_NATIVE_RESPONSE")
 
@@ -113,6 +117,8 @@ def check_native(args):
          "surface and native generation require distinct local responses")
     if "evidence_walk" in link:
         chronological([*link["evidence_walk"]["responses"], semantic["generation_receipt"], receipt])
+    if "context_responses" in link:
+        chronological([*link["context_responses"], semantic["generation_receipt"], receipt])
     report = native.check(argparse.Namespace(
         capture=args.capture, packet=args.native / "packet.json", prompt=args.native / "prompt.txt",
         reply=args.reply, receipt=args.receipt, plan_dependencies=True, out=args.out))

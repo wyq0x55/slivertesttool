@@ -85,11 +85,15 @@ def assemble(cases, scene_id, baseline=None, retry_of=None):
     version = review_version()
     identities, designs, tests, pins, ports = set(), set(), set(), {}, {}
     seen = {k: {} for k in POOLS}
+    local_keys = (*LOCAL, "context_candidates") if "context_candidates" in first else LOCAL
     for case in cases:
-        need(has_id(case, {REVIEW}) and set(case) == {*COMMON, *LOCAL, *POOLS, *version}
+        need(has_id(case, {REVIEW}) and set(case) == {*COMMON, *local_keys, *POOLS, *version}
              and all(case[k] == v for k, v in {**common, **version}.items()),
              "foreign project, snapshot, Skill or changed case")
-        row = {k: case[k] for k in LOCAL}
+        if "context_candidates" in first:
+            need(case["context_candidates"]["project_sha256"] == first["context_candidates"]["project_sha256"],
+                 "different project contexts")
+        row = {k: case[k] for k in local_keys}
         oid = identifier(row["objective_id"], "objective id")
         sha(row["design_packet_id"], "design packet")
         need(oid not in identities and row["design_packet_id"] not in designs, "duplicate objective or design")
@@ -132,6 +136,8 @@ def expand(packet):
     cases = []
     for row in packet["cases"]:
         case = {**shared, **{k: row[k] for k in LOCAL}}
+        if "context_candidates" in row:
+            case["context_candidates"] = row["context_candidates"]
         for key in POOLS:
             records = native.refs(packet[key], row[key], "bad pooled evidence reference")
             case[key] = [dict(record, id=i) for i, record in enumerate(records, 1)]

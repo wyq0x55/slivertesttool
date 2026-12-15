@@ -25,6 +25,18 @@ def group(sample, count=2):
     return cases, [dict(deepcopy(r), packet_id=c["packet_id"]) for c in cases]
 
 
+def test_context_maps_remain_case_local(sample):
+    cases, _ = group(sample)
+    for n, case in enumerate(cases):
+        case["context_candidates"] = {"project_sha256": "a" * 64, "implementation_sha256": digest(n)}
+        identify(case)
+    assert batch.expand(batch.assemble(cases, "shared")) == cases
+    cases[1]["context_candidates"]["project_sha256"] = "b" * 64
+    identify(cases[1])
+    with pytest.raises(native.NativeCheckError, match="different project contexts"):
+        batch.assemble(cases, "shared")
+
+
 def request(tmp_path, cases):
     args = []
     for i, c in enumerate(cases):

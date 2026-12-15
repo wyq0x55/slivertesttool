@@ -11,11 +11,12 @@ Run from the SilverTool source checkout with the platform Python environment. Ke
 
 1. **Objective.** Use [word-test-spec](../word-test-spec/SKILL.md) to prepare, review locally and check the Japanese DOCX. Preserve exact citations, guards and unresolved text. Do not decide testability here.
 2. **Matrix.** Use [sils-test-matrix](../sils-test-matrix/SKILL.md) to pin the design, code scope and model, then classify each objective. Omit absent runtime evidence; never simulate it. An explicit model exclusion stops native work, not design extraction. For [field handoff](../../../docs/sils-field-handoff.md), check both projects' fresh definitions, use the reference project's structure only and retain テスト区分 / テスト区分名 / テスト観点 / テスト番号. Only approved category names and independently derived viewpoints belong in the preview. Preserve existing IDs via `case_ids` **without** `id_format`; for new rows use the approved format. A trace key is not a test ID.
-3. **Snapshot.** Use [incremental init and freeze](../../../docs/sils-incremental.md) to pin the actual DOCX, code, compile settings, model, deployed SBS and typed registry separately. For an authorized target use [silver-cli](../silver-cli/SKILL.md) and [native capture](../../../docs/sils-native-procedures.md) for URL, IDs, UUID, version, steps, I/O, const and lib. Mark manual and reviewed work for protection. Missing evidence stays missing.
-4. **Author for inspection, when requested.** Use the local evidence walk below if needed. Prepare single-case review packets, then [review a scene](../../../docs/sils-batch-review.md) together. Check the whole wire receipt, keep good cases and retry only eligible failures once. Attach original and retry archives in order and freeze a fresh baseline, never in place. A reviewed role hint is not a runtime proof.
-5. **On revision, compare before regenerating.** Rebuild the [matrix with `--previous`](../../../docs/sils-workflow-matrix.md), freeze current inputs and run [incremental diff](../../../docs/sils-incremental.md) against the earlier baseline. Reopen referenced source, transport, resource users and affected steps. Queue only proposed differences. Hold removals, identity disputes, existing edits and unresolved conflicts for review. Never copy a prior reply to a different packet.
-6. **Native case.** Use fresh, independent A and B below with the current reviewed inputs, current role evidence, approval and CLI safeguards. Neither a review archive nor a change plan is a platform procedure.
-7. **Failure.** When investigating an actual run, go straight to [sils-failure-triage](../sils-failure-triage/SKILL.md). A report alone supports inspection, not attribution. Do not turn a native save receipt into a run, formal plan, approved design or PASS. Comparison needs separately reviewed stage-3 intent and a registered matching attempt; unsupported timing or incomplete evidence stays unresolved.
+3. **Project and implementation.** Treat the first matrix as an inventory. Follow the [project context procedure](../../../docs/sils-project-context.md) below before judging feasibility. Keep the original Word JSON and test IDs intact. Feed reviewed locations and separate runtime evidence back through Stage 2. Recheck changed pins before authoring.
+4. **Snapshot.** Use [incremental init and freeze](../../../docs/sils-incremental.md) to pin the actual DOCX, code, compile settings, model, deployed SBS and typed registry separately. For an authorized target use [silver-cli](../silver-cli/SKILL.md) and [native capture](../../../docs/sils-native-procedures.md) for URL, IDs, UUID, version, steps, I/O, const and lib. Mark manual and reviewed work for protection. Missing evidence stays missing.
+5. **Author for inspection, when requested.** Reuse the mapped design below. Prepare single-case review packets, then [review a scene](../../../docs/sils-batch-review.md) together. Check the whole wire receipt, keep good cases and retry only eligible failures once. Attach original and retry archives in order and freeze a fresh baseline, never in place. A reviewed role hint is not a runtime proof.
+6. **On revision, compare before regenerating.** Rebuild the [matrix with `--previous`](../../../docs/sils-workflow-matrix.md), freeze current inputs and run [incremental diff](../../../docs/sils-incremental.md) against the earlier baseline. Reopen referenced source, transport, resource users and affected steps. Queue only proposed differences. Hold removals, identity disputes, existing edits and unresolved conflicts for review. Never copy a prior reply to a different packet.
+7. **Native case.** Use fresh, independent A and B below with the current reviewed inputs, current role evidence, approval and CLI safeguards. Neither a review archive nor a change plan is a platform procedure.
+8. **Failure.** When investigating an actual run, go straight to [sils-failure-triage](../sils-failure-triage/SKILL.md). A report alone supports inspection, not attribution. Do not turn a native save receipt into a run, formal plan, approved design or PASS. Comparison needs separately reviewed stage-3 intent and a registered matching attempt; unsupported timing or incomplete evidence stays unresolved.
 
 ## Serial local authoring checkpoints
 
@@ -24,6 +25,12 @@ Keep this Skill and route contracts static at the front of the request. Add per-
 Treat evidence, review authoring and native verification as separate resumable checkpoints. Start with one difficult case rather than raising the batch size. Once a valid case is accepted, keep its immutable archive and never send it through retry. For a failed case, first inspect the isolated finding: gather the smallest missing evidence window or retry the exact valid envelope only where transport/format failed. Do not claim unchanged evidence is new proof. Preserve accepted cells during focused repair; rerun the original whole-case validator on any revised proposal. Distinguish a complete JSON reply, validated review candidate, and platform-write eligibility.
 
 Use the bounded serial diagnostic in [review](../../../docs/sils-review.md#serial-stop-and-repair). Stop after the same verification failure three times or immediately when the needed independent evidence cannot be found. An initial hypothesis is not a native value. Keep raw receipts and a concise blocker with the field and next action. A malformed or length-cut response is not an eligible parent for scoped batch retry; preserve it and fall back to one original single-case packet.
+
+## Reuse project knowledge, then map each objective
+
+Build one [project inventory](../../../docs/sils-project-context.md) per pinned scope from entry points, tasks, initialization, reset, transport, output and module source windows. Include relevant build settings. Let local Qwen describe shared facts, unresolved dependencies and module locations without any case answers. Reuse the eight indexed sections across objectives. Preserve missing evidence and reopen uncovered areas before claiming coverage.
+
+For each objective, seed the walk with the checked project index. Have Qwen reopen actual lines and map the original design clauses to one or more implementation functions, callers, guards, setup, upstream writers, observation and timing. Check other modules that can disable, overwrite or reset the path. Keep internal proxies distinct from external origins. Use the checked project and implementation archives together in the design pack. Keep all missing roles visible and retain unparameterized conditions verbatim. Never copy numeric expectations from source or infer testability from a map.
 
 ## Trace uncertain inputs with local Qwen before authoring
 
@@ -43,11 +50,11 @@ Only authorized Pi + company-local `local-qwen/qwen3.8-flash-next-iq3_s`, high t
 
 ```powershell
 # One selected objective. Add --current-bench only for independently observed, matching evidence.
-python -m sils_workflow.local_procedure pack --objectives "$Checked" --matrix "$Matrix" --objective "$Objective" --code-root "$Build" --out "$Job/design"
-$Design = "$Job/design/packet.json"
-python -m sils_workflow.flow surface --design "$Design" --out "$Job/surface"
+# Use the design produced by the project context procedure.
+$Design = "$CaseJob/design/packet.json"
+python -m sils_workflow.flow surface --design "$Design" --out "$CaseJob/surface"
 # Local Qwen A: surface/prompt.txt -> a.json + independent a-wire.json.
-python -m sils_workflow.flow native --design "$Design" --surface "$Job/surface" --reply "$Job/a.json" --receipt "$Job/a-wire.json" --matrix "$Matrix" --field-handoff "$Plan" --capture "$Before" --out "$Job/native"
+python -m sils_workflow.flow native --design "$Design" --surface "$CaseJob/surface" --reply "$CaseJob/a.json" --receipt "$CaseJob/a-wire.json" --matrix "$Matrix" --field-handoff "$Plan" --capture "$Before" --out "$CaseJob/native"
 ```
 
 - **Even with empty SBS**, derive the external stimulus (CAN or hardware where evidenced), observation, independent Japanese oracle and timing before looking for a native binding. Voltage alone does not prove hardware; an internal latch is not the incoming frame. Missing capture or field plan? Omit those flags to retain `native/semantic/semantic.json` and `binding-needs.json`. An unverified design row can stop here. No guessed aliases, polarity, event clocks or automatic `modify`.
@@ -56,11 +63,11 @@ python -m sils_workflow.flow native --design "$Design" --surface "$Job/surface" 
 
 ```powershell
 # Local Qwen B: native/prompt.txt -> b.json + independent b-wire.json.
-python -m sils_workflow.flow check --native "$Job/native" --capture "$Before" --reply "$Job/b.json" --receipt "$Job/b-wire.json" --out "$Job/checked"
+python -m sils_workflow.flow check --native "$CaseJob/native" --capture "$Before" --reply "$CaseJob/b.json" --receipt "$CaseJob/b-wire.json" --out "$CaseJob/checked"
 ```
 
 - If dependencies are missing, inspect the plan for independently derived target constants, I/O and functions. Only separately authorized additions may be made through the [CLI handoff](../../../docs/sils-native-procedures.md); read them back, recapture and regenerate B. Stop on conflicts or semantic differences.
 - For repeated steps across cases, pause inline publication and use [sils-shared-lib](../sils-shared-lib/SKILL.md) on each original capture, native packet, B reply, B receipt and native prompt. New libraries must be read back before publishing callers. Use the resulting case directory and post-library, pre-case capture for verification.
-- **Only** `READY_FOR_AUTHORIZED_CLI_WRITE` plus specific write authority allows the [versioned steps-only CLI procedure](../../../docs/sils-native-procedures.md). Recheck the destination, dependencies and review rules, dry-run the exact patch, then confirm if authorized. Stop and read back on conflict or uncertain delivery. After a fresh capture run `python -m sils_workflow.flow verify --before "$Before" --after "$After" --checked "$Job/checked"`.
+- **Only** `READY_FOR_AUTHORIZED_CLI_WRITE` plus specific write authority allows the [versioned steps-only CLI procedure](../../../docs/sils-native-procedures.md). Recheck the destination, dependencies and review rules, dry-run the exact patch, then confirm if authorized. Stop and read back on conflict or uncertain delivery. After a fresh capture run `python -m sils_workflow.flow verify --before "$Before" --after "$After" --checked "$CaseJob/checked"`.
 
 Report separately: design and matrix coverage, semantic operands, unresolved boundaries, actual local response IDs, dependencies and reusable calls, verified native readbacks, and independently evidenced runs/verdicts. A zero exit code can describe a blocked case; inspect the JSON status.

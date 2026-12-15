@@ -4,6 +4,8 @@ Use when a checked Japanese objective's first lexical matches do not establish a
 
 ## Scope
 
+For a project with shared initialization, scheduling or input paths, start with the [project inventory and implementation map](sils-project-context.md). Pass its checked `--project-context` and matching optional `--compile-config` to every walk round. This indexes likely files and symbols. A location becomes eligible for quotation only after a query displays its original lines. Use the linked map and pack commands with `--seed-project` for that walk. The standalone commands below apply to unseeded discovery.
+
 Use a [checked pair and the exact Stage 2 evidence manifest](sils-workflow-matrix.md). Store every output outside Git and the source tree. Start with the same unmodified design and deployment inputs you will use for replay:
 
 ```powershell

@@ -233,7 +233,7 @@ def pack(args):
         need(len(tables)==1 and len(registry)==tables[0]["line_end"]-1,
              "need one complete single-line-record registry without omitted aliases")
     schema=MODIFY_SURFACE if any(modify.modified(x["fields"]) for x in registry) else PACKET
-    skill,contract=sources(schema)
+    skill,contract=sources(schema, context="context_candidates" in d)
     pins=d.get("source_pins") or {}; bench=d.get("bench_observation") or {}
     current=(d.get("basis")=="VERIFIED_MATRIX_PAIR" and bench.get("runtime_scope_ref") and
              bench.get("project_binding_ref") and re.fullmatch(r"[0-9a-f]{64}",pins.get("capabilities_sha256") or ""))
@@ -246,9 +246,16 @@ def pack(args):
     need(all(c.get("id")==i and isinstance(c.get("quote"),str) and c["quote"].strip() and c.get("ref") for i,c in enumerate(p["claims"],1)),
          "design clauses need unique ordered identities and original references")
     has_stimuli=any(c["field"]=="stimuli" for c in p["claims"])
+    if "context_candidates" in d:
+        p["context_candidates"] = d["context_candidates"]
     p["input_spans"]=[{"claim":c["id"],"disposition":("REQUIRED_OPERATION" if c["field"]=="stimuli" else
                        "CONTEXT_NOT_A_DUPLICATE_ACTION" if has_stimuli else "POSSIBLE_SETUP"),"spans":design_spans(c)}
                       for c in p["claims"] if c["field"] in INPUT]
+    if "context_candidates" in d:
+        for group in p["input_spans"]:
+            for span in group["spans"]:
+                if span["rule"] is None:
+                    span["required_operands"] = {"value": None, "unit": None}
     trace=modify.prepare(args,d,p)
     if trace:
         p["modify_sha256"]=digest(trace)

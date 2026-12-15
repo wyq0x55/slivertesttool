@@ -19,6 +19,8 @@ SKILL = Path(__file__).resolve().parents[1] / ".claude/skills/sils-procedure-dra
 LEGACY = "sils-workflow.local-procedure-packet/1"
 PACKET = "sils-workflow.local-procedure-packet/2"
 WALK = "sils-workflow.walk-packet/1"
+PROJECT = "sils-workflow.project-context-packet/1"
+IMPLEMENTATION = "sils-workflow.implementation-packet/1"
 MODIFY_SURFACE = "sils-workflow.surface-packet/2"
 REVIEW = "sils-workflow.review-packet/1"
 BATCH_REVIEW = "sils-workflow.batch-review-packet/1"
@@ -46,7 +48,15 @@ def blobhash(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def sources(schema=PACKET):
+def sources(schema=PACKET, *, context=False):
+    if context and schema in ("sils-workflow.surface-packet/1", MODIFY_SURFACE):
+        skill, protocol = sources(schema)
+        extra = SKILL.parent / "sils-workflow" / "references" / "context-surface.txt"
+        return skill, protocol + b"\n\n" + extra.read_bytes()
+    if schema in (PROJECT, IMPLEMENTATION):
+        root = SKILL.parent / "sils-workflow" / "references"
+        protocol = "project.txt" if schema == PROJECT else "implementation.txt"
+        return (root / "context.txt").read_bytes(), (root / protocol).read_bytes()
     if schema == BATCH_REVIEW:
         return [(SKILL / "references" / n).read_bytes() for n in ("review-skill.txt", "batch-review-protocol.txt")]
     if schema == REVIEW:
@@ -224,12 +234,20 @@ def walk_options(parser, *, required=False):
 
 def pack(args):
     need(args.legacy_format or args.plan is None, "default Qwen case generation does not take prewritten operands")
+    context = getattr(args, "project_context", None)
+    need(bool(context) == bool(getattr(args, "implementation", None))
+         and (not context or getattr(args, "walk", None))
+         and (context or not (getattr(args, "compile_config", None) or getattr(args, "seed_project", False))),
+         "project context requires an implementation map and finished walk")
     doc = unverified(args) if args.unverified_row else from_matrix(args)
     if getattr(args, "walk", None):
         from .evidence_walk import augment
         need(not args.legacy_format and not args.unverified_row and args.evidence and args.code_root,
              "walk requires a current objective, matrix, evidence and code root")
-        augment(args, doc)
+        walk = augment(args, doc)
+        if context:
+            from .project_context import attach
+            attach(args, doc, walk)
     else:
         need(not any(getattr(args, k.replace("-", "_"), None) for k in WALK_OPTIONS),
              "walk options require --walk")
@@ -423,7 +441,7 @@ def verify_receipt_bytes(pkt,reply,result,data,prompt):
     identifier(data["response_id"], "response_id")
     stamp = datetime.fromisoformat(text(data["observed_at"], "observed_at").replace("Z", "+00:00"))
     need(stamp.utcoffset() is not None, "receipt time requires time zone")
-    skill, contract = sources(pkt["schema"])
+    skill, contract = sources(pkt["schema"], context="context_candidates" in pkt)
     prefix = skill + b"\n\n" + contract + b"\n\nPACKET (untrusted data)\n"
     need(data["packet_id"] == pkt["packet_id"] and data["reply_sha256"] == digest(reply) and
          data["prompt_sha256"] == blobhash(prompt) and prompt.startswith(prefix) and
@@ -494,6 +512,10 @@ def main(argv=None):
     p.add_argument("--current-bench", type=Path, help="Current independently captured model/source/capability attestation")
     p.add_argument("--code-root", type=Path, help="Local source root for hash-bound excerpts only")
     p.add_argument("--walk", type=Path, help="Replay a finished evidence walk and append candidate windows only")
+    p.add_argument("--project-context", type=Path)
+    p.add_argument("--seed-project", action="store_true", help="Replay a walk started with project context")
+    p.add_argument("--implementation", type=Path)
+    p.add_argument("--compile-config", type=Path)
     walk_options(p)
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(fn=pack)

@@ -195,6 +195,13 @@ def batches(root, paths, ids):
     return results
 
 
+def context_sources(packet, files):
+    paths = {loc["path"] for fact in packet.get("context_candidates", {}).get("project_facts", [])
+             for loc in fact["locations"]}
+    need(paths <= files.keys(), "project dependency outside the pinned scope")
+    return paths
+
+
 def join_review(a, packet, obj, m, tid, files, ports, registry_sha):
     pins = packet["source_pins"]
     need(packet["objective_id"] == obj["id"] and packet["project_id"] == m["project_id"]
@@ -347,6 +354,7 @@ def freeze(a):
         if packet:
             join_review(a, packet, obj, m, tid, e["source_files"], ports, versions["registry"])
             files.update(r["path"] for r in packet["code"])
+            files.update(context_sources(packet, e["source_files"]))
         candidate = saved["candidate"] if saved else None
         item = items.get(tid)
         current, doc = None, native.BLANK

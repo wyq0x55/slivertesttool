@@ -43,10 +43,8 @@ def decode(data):
     return result.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def scope(args):
-    """Reopen the exact reviewed scope. Model requests cannot introduce file names or roots."""
-    objs, m, rows = read_pair(args.objectives, args.matrix)
-    obj = objs[args.objective]
+def project_scope(args, m):
+    """Reopen the pinned project independently of any one objective."""
     e = load(args.evidence)
     fields = ("project_id", "code_revision", "source_scope_sha256", "model", "model_files")
     files = e["source_files"]
@@ -99,10 +97,18 @@ def scope(args):
 
     non_source = {shape["reference_sha256"], pins.get("registry_sha256"), pins.get("deployment", {}).get("sha256")}
     need(non_source.isdisjoint(files.values()), "non-source evidence disguised as code")
+    return pins, shape, digest(e), names, raw, files
+
+
+def scope(args):
+    """Reopen the exact reviewed scope. Model requests cannot introduce file names or roots."""
+    objs, m, rows = read_pair(args.objectives, args.matrix)
+    obj = objs[args.objective]
+    pins, shape, evidence_hash, names, raw, files = project_scope(args, m)
     context = {"project": pins, "objective_id": args.objective, "objective_sha256": rows[args.objective]["objective_sha256"],
                "purpose_ja": obj["purpose_ja"], "document": m["document"], "code_revision": m["code_revision"],
                "claims": claims_list([{"field": k, **c} for k in CITATIONS for c in obj[k]]),
-               "evidence_sha256": digest(e), "source_scope_sha256": digest(files), "reference_shape": shape,
+               "evidence_sha256": evidence_hash, "source_scope_sha256": digest(files), "reference_shape": shape,
                "file_count": len(names), "auxiliary_lines": {k: raw[k].count("\n") + 1 for k in ("D", "R") if k in raw}}
     return context, names, raw, files
 
@@ -128,6 +134,9 @@ class Walk:
         self.status, self.stop = PENDING, None
         self.skill, self.contract = sources(WALK)
         self.request({"kind": "files", "text": ""})
+        if getattr(args, "seed_project", False):
+            from .project_context import seed
+            seed(args, self)
         if "R" in self.raw:
             self.show("R", 1, self.raw["R"].partition("\n")[0])
         self.issue()
@@ -226,7 +235,8 @@ class Walk:
         need(self.status == PENDING and set(item) == {"reply", "receipt"}, "unexpected walk response")
         reply, receipt = item["reply"], item["receipt"]
         verify_receipt_bytes(self.packet, reply, {}, receipt, self.prompt)
-        chronological([h["receipt"] for h in self.history] + [receipt])
+        prior = [self.context["project_index"]["response"]] if "project_index" in self.context else []
+        chronological(prior + [h["receipt"] for h in self.history] + [receipt])
         need(set(reply) == {"packet_id", "status", "requests", "anchors", "gaps", "note"}
              and reply["packet_id"] == self.packet["packet_id"] and isinstance(reply["note"], str)
              and 0 < len(reply["note"].strip()) <= 600, "invalid walk response")
@@ -302,6 +312,7 @@ def augment(args, doc):
     need(len(code) <= MAX_FILE_READS, "narrow the selected passages")
     doc["evidence_walk"] = {"report_sha256": digest(walk.report()), "lexical_suggestions_omitted": omitted, "responses": [
         {k: item["receipt"][k] for k in ("response_id", "observed_at")} for item in walk.history]}
+    return walk
 
 
 def run(args):
@@ -330,6 +341,8 @@ def main(argv=None):
     for cmd in ("start", "next"):
         p = sub.add_parser(cmd)
         walk_options(p, required=True)
+        p.add_argument("--project-context", type=Path)
+        p.add_argument("--compile-config", type=Path)
         p.add_argument("--objective", required=True)
         paths = ("objectives", "matrix", "code-root", "out")
         if cmd == "next":
@@ -337,7 +350,10 @@ def main(argv=None):
         for name in paths:
             p.add_argument("--" + name, type=Path, required=True)
     try:
-        print(json.dumps(run(parser.parse_args(argv)), sort_keys=True))
+        args = parser.parse_args(argv)
+        args.seed_project = bool(args.project_context)
+        need(args.seed_project or not args.compile_config, "compile configuration requires project context")
+        print(json.dumps(run(args), sort_keys=True))
     except (ValueError, OSError, TypeError, KeyError, AttributeError, IndexError, RecursionError, csv.Error) as exc:
         # Paths, identifiers and the raw model output are private.
         parser.exit(1, f"sils-evidence-walk: invalid input or evidence ({type(exc).__name__})\n")
