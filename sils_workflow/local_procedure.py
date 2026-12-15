@@ -21,6 +21,8 @@ PACKET = "sils-workflow.local-procedure-packet/2"
 WALK = "sils-workflow.walk-packet/1"
 BOUNDARY = "sils-workflow.boundary-trace-packet/1"
 BOUNDARY_REPAIR = "sils-workflow.boundary-repair-packet/1"
+MODIFIED_ACCESS = "sils-workflow.modified-access-packet/1"
+MODIFIED_ACCESS_REPAIR = "sils-workflow.modified-access-repair-packet/1"
 PROJECT = "sils-workflow.project-context-packet/1"
 IMPLEMENTATION = "sils-workflow.implementation-packet/1"
 MODIFY_SURFACE = "sils-workflow.surface-packet/2"
@@ -51,6 +53,12 @@ def blobhash(data):
 
 
 def sources(schema=PACKET, *, context=False):
+    if schema in (MODIFIED_ACCESS, MODIFIED_ACCESS_REPAIR):
+        root = SKILL.parent / "sils-workflow" / "references"
+        contract = (root / "modified-access.txt").read_bytes()
+        if schema == MODIFIED_ACCESS_REPAIR:
+            contract += b"\n\n" + (root / "modified-access-repair.txt").read_bytes()
+        return (SKILL / "references/walk-skill.txt").read_bytes(), contract
     if schema in (BOUNDARY, BOUNDARY_REPAIR):
         root = SKILL.parent / "sils-workflow" / "references"
         contract = (root / "boundary.txt").read_bytes()

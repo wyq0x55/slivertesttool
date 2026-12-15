@@ -99,6 +99,23 @@ The bounded adapter accepts one scalar stimulus and one independently specified 
 
 * **After the independent local reply:** `TRACE_NOT_MATCHED` means the proposed role, value, scope or citations do not match the trace. `MODIFY_STATIC_PATH` means only that the matching static witness passed. Both stop before a native prompt. Only exact current `runtime_write` **and** `runtime_read` proofs, a verified current bench and a reviewed TESTABLE matrix row can reach `CURRENT_ROLE_PROVED` here. Reopen the same `--deployed-sbs` and identical typed registry for `flow native`. All existing case/review, independent oracle, semantic gap, current capture and authorization checks still apply. The new adapter allows exactly one input then one observation in the same effective native step, not arbitrary multi-event schedules. No step in this process starts Silver, edits SBS or sends a platform write.
 
+### Audit modified writes, reads and run records
+
+Before constructing a static ledger or claiming a `modified` registration is writable or consumed, audit the actual C writers, C value reads, task scheduling, replacements and bridges against the deployed SBS, complete scoped registry and optional read-only `silver-cli task list` JSON snapshot:
+
+```powershell
+python -m sils_workflow.modified_access start @Trace --deployed-sbs "$Installed" --boundary-trace "$Final/trace.json" --run-records "$Job/task.json" --out "$Job/mod1"
+# Send mod1/prompt.txt through the approved private Pi + local Qwen route and save its receipt.
+python -m sils_workflow.modified_access next @Trace --deployed-sbs "$Installed" --boundary-trace "$Final/trace.json" --run-records "$Job/task.json" --previous "$Job/mod1" --reply "$Job/reply1.json" --receipt "$Job/wire1.json" --out "$Job/mod2"
+# Repeat next while status is NEEDS_WALK_RESPONSE, then replay the terminal report:
+python -m sils_workflow.modified_access replay @Trace --deployed-sbs "$Installed" --boundary-trace "$Final/trace.json" --run-records "$Job/task.json" --report "$FinalMod/modified-access.json"
+```
+
+- Pass `--boundary-trace` to auto-discover `modified` symbols from the replayed trace, or `--port-line N` (repeatable, 1–16 physical CSV lines) to audit explicit `modified` rows. Keep `--deployed-sbs` and `--run-records` identical across `start`, `next` and `replay`.
+- Every `writes` and `reads` citation must come from displayed `F` source lines containing the exact `source_symbol` outside comments, string literals and `extern`/`typedef` declarations (`D` SBS lines and `R` CSV lines are invalid access citations). If one port has an inaccurate `F` citation, one additional `MODIFIED_ACCESS_REPAIR` round reopens that port while locking the others.
+- Each port is classified as `CANDIDATE` (requires at least one verified C value read and a plausible objective link), `UNRELATED` or `UNRESOLVED`. If any port is `CANDIDATE`, the terminal report stops at `NEEDS_RUNTIME_EVIDENCE`; otherwise it stops at `NEEDS_BOUNDARY_EVIDENCE`.
+- `--run-records` never enters the model prompt and is verified fail-closed to `NO_PLATFORM_RUNS` (untruncated `total == 0`), `RUN_LIST_TRUNCATED`, `PLATFORM_RUNS_NEED_ATTEMPT_PROOF` (`total > 0`), or `RUN_RECORDS_NOT_SUPPLIED`. Even a `CANDIDATE` read and `PASS` platform tasks keep `runtime_write_proved = false` and `runtime_consumption_proved = false` until direct runtime write/consumption proof is verified.
+
 ## Carry the result to native steps
 
 For this two-pass workflow pass **both** `--surface-handoff "$Job/surface-checked" --surface-prompt "$Job/surface/prompt.txt"` to `native_procedure pack`. The checked artifacts, target row, upstream objective and byte-exact observed local-model prompt are verified together. Native validation expands called library bodies and initialization, resolves formal arguments and actual constants, and checks the effective actions against each linked stimulus, transition, observable, scalar/state oracle and supported time relation. Missing boundaries, unrepresented actions, unsupported timing, lost edges or additional unplanned operations do not produce a native write payload. Exact sampling, complex multi-phase/event scheduling, categorical encoding that has no documented constant, and frame counts may require a further adapter; retain the original evidence rather than fitting a different test. Existing native-only invocations remain for independently verified legacy workflows, not as a bypass for a blocked semantic case.
