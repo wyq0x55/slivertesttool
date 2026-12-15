@@ -112,6 +112,7 @@ def body(p, reply, ports, catalog, flags, counts, notes=None):
     from app.services.ai.validators import validate_steps_doc
     top = notes is not None
     doc = reply["steps_doc"] if top else reply["values"]["lib_stb"]
+    section = "steps_doc" if top else "resources.lib.lib_stb"
     need(isinstance(doc,dict) and set(doc)==set(native.BLANK) and all(isinstance(v,list) for v in doc.values())
          and 1<=len(doc["steps"])<=128,
          "use the exact native document structure")
@@ -137,7 +138,7 @@ def body(p, reply, ports, catalog, flags, counts, notes=None):
             flags.add("TEXT_ONLY_STEP")
         for group, cells, role in (("input_signals","inputs","stimulus"),("expected_signals","expecteds","observation")):
             need(isinstance(step.get(cells),list) and len(step[cells])==len(doc[group]), "unaligned cells")
-            for pair, val in zip(doc[group],step[cells]):
+            for column, (pair, val) in enumerate(zip(doc[group],step[cells]), 1):
                 need(pair[1] in ports, "missing exact typed path")
                 reg = ports[pair[1]]
                 if reg["fields"]["direction"].lower() not in ROLES[role]:
@@ -155,11 +156,19 @@ def body(p, reply, ports, catalog, flags, counts, notes=None):
                 if role == "stimulus":
                     need(reg["fields"]["direction"].lower() not in ("output","out","read","read_only"),
                          "cannot stimulate a declared output")
-                    counts["tentative_inputs"] += int(check_input(val, claims, (notes or {}).get(n,{}),
-                                                                 reg.get("design_name")))
+                    try:
+                        counts["tentative_inputs"] += int(check_input(val, claims, (notes or {}).get(n,{}),
+                                                                     reg.get("design_name")))
+                    except NativeCheckError as e:
+                        e.location = f"{section}.steps[{n}].inputs[{column}]"
+                        raise
                 else:
                     need(reg["fields"]["direction"].lower() not in ("write","write_only"), "write-only expectation")
-                    check_expected(expr[1], val, pair, reg, oracles)
+                    try:
+                        check_expected(expr[1], val, pair, reg, oracles)
+                    except NativeCheckError as e:
+                        e.location = f"{section}.steps[{n}].expecteds[{column}]"
+                        raise
                 counts[cells] += 1
     return doc
 
@@ -253,7 +262,7 @@ def report(p, r, summary):
     return "\n".join(" ".join(line.splitlines()) for line in lines) + "\n"
 
 
-def check(args):
+def verified_submission(args):
     need(args.reply.stat().st_size <= 256 << 10, "oversized local review reply")
     p, r = load(args.packet), load(args.reply)
     skill, protocol = sources(REVIEW)
@@ -262,6 +271,11 @@ def check(args):
     route = {}
     check_receipt(p, r, route, args.receipt, args.prompt)
     need(route.get("generator_verification")=="MATCHED_OPERATOR_WIRE_RECEIPT","requires an independent local Pi receipt")
+    return p, r, route
+
+
+def check(args):
+    p, r, route = verified_submission(args)
     summary = validate(p,r)
     new_private(args.out)
     dump(args.out/"review.json", native.seal(dict(schema=RESULT, packet_id=p["packet_id"], candidate=r,
@@ -271,15 +285,75 @@ def check(args):
     return summary
 
 
+
+TRIAGE = "sils-workflow.serial-review-triage/1"
+ATTEMPT_LIMIT = 8
+
+
+def serial_finding(p, r):
+    try:
+        summary = validate(p, r)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        location = getattr(exc, "location", "reply")
+        if ".inputs[" in location:
+            return "INPUT_EVIDENCE", location, "Reopen the matching input claim and exact source literal; use null if unsupported."
+        if ".expecteds[" in location:
+            return "ORACLE_EVIDENCE", location, "Reopen the independent predicate; do not infer a value from DUT output."
+        return "REVIEW_FORMAT_OR_REFERENCE", location, "Check exact native fields, binding, typed citations and dependencies."
+    if summary["status"] == "UNRESOLVED" or not summary["expecteds"]:
+        return "INDEPENDENT_EXPECTATION_MISSING", "steps_doc", "Gather the independent predicate and exact observable binding; do not retry unchanged evidence."
+    if not summary["inputs"]:
+        return "NUMERIC_STIMULUS_MISSING", "steps_doc", "Gather the external stimulus and its encoding or document the missing binding."
+    return None
+
+
+def triage(args):
+    """Record only independently attested, case-scoped attempts. Never creates a case patch."""
+    p, r, route = verified_submission(args)
+    history = []
+    if args.previous:
+        prior = native.sealed(load(args.previous), TRIAGE)
+        need(prior["packet_id"] == p["packet_id"] and prior["status"] == "REPAIR",
+             "use only the previous repair result for the same packet")
+        history = prior["attempts"]
+        need(1 <= len(history) < ATTEMPT_LIMIT, "serial review attempt limit reached")
+    response_id = route["generation_receipt"]["response_id"]
+    need(all(x["response_id"] != response_id for x in history), "replayed response cannot count as a retry")
+    finding = serial_finding(p, r)
+    if finding:
+        code, location, action = finding
+        repeats = 1
+        for previous in reversed(history):
+            if (previous["code"], previous["location"]) != (code, location):
+                break
+            repeats += 1
+        if repeats >= 3 or len(history) + 1 >= ATTEMPT_LIMIT:
+            status = "STOP"
+        elif code in {"INDEPENDENT_EXPECTATION_MISSING", "NUMERIC_STIMULUS_MISSING"}:
+            status = "EVIDENCE_REQUIRED"
+        else:
+            status = "REPAIR"
+    else:
+        code, location, action, repeats = None, None, "Use the verified review check, then the independent native workflow.", 0
+        status = "REVIEW_CHECK_REQUIRED"
+    current = dict(response_id=response_id, code=code, location=location, action=action, consecutive=repeats)
+    new_private(args.out)
+    dump(args.out/"triage.json", native.seal(dict(schema=TRIAGE, packet_id=p["packet_id"],
+         status=status, attempts=[*history, current], authorized=False, execution="NOT_RUN")))
+    return {"status":status, **current}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
-    for action in (pack, check):
+    for action in (pack, check, triage):
         cmd = sub.add_parser(action.__name__)
         cmd.set_defaults(action=action)
         for field in (("design",) if action is pack else ("packet", "reply", "receipt", "prompt")):
             cmd.add_argument("--"+field, type=Path, required=True)
         cmd.add_argument("--out", type=Path, required=True)
+        if action is triage:
+            cmd.add_argument("--previous", type=Path)
         if action is pack:
             cmd.add_argument("--interface-root", type=Path)
             cmd.add_argument("--interface-manifest", type=Path)

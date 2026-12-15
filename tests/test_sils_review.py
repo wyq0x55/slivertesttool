@@ -128,3 +128,31 @@ def test_only_referenced_ordinary_lib_and_independent_constant(sample):
     r["resources"]["const"][0].update(values={"const_name":"MIN_V","const_value":"6"},design_claims=[1],code_refs=[1])
     with pytest.raises(ValueError):
         review.validate(p,r)
+
+
+def test_serial_triage_stops_third_distinct_response_not_duplicate(tmp_path, sample):
+    p, r = sample
+    r["steps_doc"]["steps"][0]["expecteds"] = [">= 6"]
+    folder = tmp_path/"prompt"
+    base = ["review", "triage", "--packet", folder/"packet.json", "--prompt", folder/"prompt.txt"]
+    previous = []
+    for n in range(1, 4):
+        wire = transcript(folder, r, f"fictional-serial-{n}")
+        out = tmp_path/f"serial-{n}"
+        args = [*base, *wire, *previous]
+        status = json.loads(cli(*args, "--out", out).stdout)
+        assert status["status"] == ("STOP" if n == 3 else "REPAIR")
+        assert status["location"] == "steps_doc.steps[1].expecteds[1]"
+        assert status["consecutive"] == n and status["execution"] == "NOT_RUN"
+        previous = ["--previous", out/"triage.json"]
+        cli(*base, *wire, *previous, "--out", tmp_path/f"dup-{n}", ok=False)
+        assert not (tmp_path/f"dup-{n}").exists()
+    cli(*base, *transcript(folder, r, "fictional-after-stop"), *previous,
+        "--out", tmp_path/"restart", ok=False)
+    assert not (tmp_path/"restart").exists()
+
+
+def test_serial_triage_missing_oracle_requests_evidence(sample):
+    p, r = sample
+    r["steps_doc"]["steps"][0]["expecteds"] = [None]
+    assert review.serial_finding(p, r)[:2] == ("INDEPENDENT_EXPECTATION_MISSING", "steps_doc")
