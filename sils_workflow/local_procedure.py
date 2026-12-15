@@ -19,6 +19,8 @@ SKILL = Path(__file__).resolve().parents[1] / ".claude/skills/sils-procedure-dra
 LEGACY = "sils-workflow.local-procedure-packet/1"
 PACKET = "sils-workflow.local-procedure-packet/2"
 WALK = "sils-workflow.walk-packet/1"
+BOUNDARY = "sils-workflow.boundary-trace-packet/1"
+BOUNDARY_REPAIR = "sils-workflow.boundary-repair-packet/1"
 PROJECT = "sils-workflow.project-context-packet/1"
 IMPLEMENTATION = "sils-workflow.implementation-packet/1"
 MODIFY_SURFACE = "sils-workflow.surface-packet/2"
@@ -49,6 +51,12 @@ def blobhash(data):
 
 
 def sources(schema=PACKET, *, context=False):
+    if schema in (BOUNDARY, BOUNDARY_REPAIR):
+        root = SKILL.parent / "sils-workflow" / "references"
+        contract = (root / "boundary.txt").read_bytes()
+        if schema == BOUNDARY_REPAIR:
+            contract += b"\n\n" + (root / "boundary-repair.txt").read_bytes()
+        return (SKILL / "references/walk-skill.txt").read_bytes(), contract
     if context and schema in ("sils-workflow.surface-packet/1", MODIFY_SURFACE):
         skill, protocol = sources(schema)
         extra = SKILL.parent / "sils-workflow" / "references" / "context-surface.txt"

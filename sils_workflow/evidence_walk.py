@@ -127,19 +127,27 @@ def page(query, hits, size):
 class Walk:
     """Regenerate every prompt from its scope and prior unmodified, wire-checked responses."""
 
+    schema = WALK
+    rounds = ROUNDS
+    max_replies = ROUNDS
+
     def __init__(self, args):
         self.context, self.names, self.raw, self.hashes = scope(args)
         self.history, self.results, self.selected = [], [], []
         self.lines, self.catalogue, self.queries = {}, {}, set()
         self.status, self.stop = PENDING, None
-        self.skill, self.contract = sources(WALK)
+        self.skill, self.contract = sources(self.schema)
         self.request({"kind": "files", "text": ""})
         if getattr(args, "seed_project", False):
             from .project_context import seed
             seed(args, self)
         if "R" in self.raw:
             self.show("R", 1, self.raw["R"].partition("\n")[0])
+        self.initialize(args)
         self.issue()
+
+    def initialize(self, args):
+        """Specialized walks may open additional verified evidence before the first request."""
 
     def show(self, file, line, value):
         if len(value) > MAX_BYTES:
@@ -197,11 +205,13 @@ class Walk:
     def block(self, reason):
         self.status, self.stop = "UNRESOLVED", reason
 
-    def issue(self):
-        packet = {"schema": WALK, **self.context, "round": len(self.history) + 1, "max_rounds": ROUNDS,
+    def issue(self, excerpts=None):
+        if excerpts is None:
+            excerpts = self.lines
+        packet = {"schema": self.schema, **self.context, "round": len(self.history) + 1, "max_rounds": self.rounds,
                   "chain_sha256": digest(self.history), "catalogue": self.catalogue, "results": self.results,
-                  "excerpts": {k: sorted(lines.items()) for k, lines in self.lines.items()},
-                  "previous_note": self.history[-1]["reply"]["note"] if self.history else None,
+                  "excerpts": {k: sorted(lines.items()) for k, lines in excerpts.items()},
+                  "previous_note": self.history[-1]["reply"].get("note") if self.history else None,
                   "skill_sha256": blobhash(self.skill), "contract_sha256": blobhash(self.contract)}
         packet["packet_id"] = digest(packet)
         data = json.dumps(packet, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
@@ -231,12 +241,20 @@ class Walk:
                     windows.append(ref)
         return windows
 
-    def accept(self, item):
+    def verify(self, item):
         need(self.status == PENDING and set(item) == {"reply", "receipt"}, "unexpected walk response")
         reply, receipt = item["reply"], item["receipt"]
         verify_receipt_bytes(self.packet, reply, {}, receipt, self.prompt)
         prior = [self.context["project_index"]["response"]] if "project_index" in self.context else []
         chronological(prior + [h["receipt"] for h in self.history] + [receipt])
+        need(reply["packet_id"] == self.packet["packet_id"], "foreign response")
+        return reply
+
+    def request_gaps_valid(self, gaps):
+        return gaps == []
+
+    def accept(self, item):
+        reply = self.verify(item)
         need(set(reply) == {"packet_id", "status", "requests", "anchors", "gaps", "note"}
              and reply["packet_id"] == self.packet["packet_id"] and isinstance(reply["note"], str)
              and 0 < len(reply["note"].strip()) <= 600, "invalid walk response")
@@ -252,9 +270,10 @@ class Walk:
             need(not requests and gaps == [] and windows, "finish requires concrete source passages")
             self.status, self.selected = "FINISH", windows
         else:
-            need(status == "REQUEST" and not reply["anchors"] and gaps == [] and 1 <= len(requests) <= 8,
+            need(status == "REQUEST" and not reply["anchors"] and self.request_gaps_valid(gaps)
+                 and 1 <= len(requests) <= 8,
                  "invalid walk request")
-            if len(self.history) == ROUNDS:
+            if len(self.history) == self.rounds:
                 self.block("ROUND_LIMIT")
                 return
             self.results = []
@@ -284,11 +303,11 @@ def chronological(receipts):
     need(len(ids) == len(set(ids)) and stamps == sorted(stamps), "reused or out-of-order local responses")
 
 
-def replay(args, path):
+def replay(args, path, walk_type=Walk):
     report = load(path)
     history = objects(report["history"], "history")
-    need(len(history) <= ROUNDS, "walk exceeded budget")
-    walk = Walk(args)
+    need(len(history) <= walk_type.max_replies, "walk exceeded budget")
+    walk = walk_type(args)
     for item in history:
         walk.accept(item)
     need(digest(walk.report()) == digest(report), "walk report does not replay")
@@ -315,12 +334,12 @@ def augment(args, doc):
     return walk
 
 
-def run(args):
+def advance(args, walk_type=Walk, filename="walk.json"):
     if args.command == "start":
-        walk = Walk(args)
+        walk = walk_type(args)
     else:
         prev = args.previous
-        walk = replay(args, prev / "state.json")
+        walk = replay(args, prev / "state.json", walk_type)
         need(walk.status == PENDING and digest(load(prev / "packet.json")) == digest(walk.packet)
              and bounded(prev / "prompt.txt", 256 << 10) == walk.prompt, "previous prompt changed")
         walk.accept({"reply": load(args.reply), "receipt": load(args.receipt)})
@@ -330,7 +349,12 @@ def run(args):
         (args.out / "prompt.txt").write_bytes(walk.prompt)
         dump(args.out / "state.json", walk.report())
     else:
-        dump(args.out / "walk.json", walk.report())
+        dump(args.out / filename, walk.report())
+    return walk
+
+
+def run(args):
+    walk = advance(args)
     return {"status": walk.status, "stop_reason": walk.stop, "rounds": len(walk.history),
             "candidate_windows": len(walk.selected), "platform_writes": 0, "sbs_writes": 0, "run": False}
 

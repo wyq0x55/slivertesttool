@@ -26,6 +26,40 @@ The initial checked exporter adapter understands a CSV header with **direction,m
 
 `--sbs-shape EXAMPLE.sbs` is structure-only. The helper discards the project's values and identifiers, including quoted strings. It accepts only unambiguous, complete, top-level, named-field `modify` forms for its initial renderer. Exact proposal text requires a recognized shape, separately verified target source anchor, matching target field values, role and semantic point. Unsupported positional, multiline, nested or version-specific syntax produces a binding requirement without concrete directive text. No vendor-wide grammar support is claimed. A rendered proposal is neither applied nor compile-verified. Confirm the actual Silver version/dialect and approved target build before any separate SBS change; verify exported ports and opposite-role/unchanged-model controls after a separately approved rebuild.
 
+## Follow unresolved sources
+
+After `flow native` reports `NEEDS_BOUNDARY_EVIDENCE`, retain the checked design, A packet, exact prompt, original answer and independent wire receipt. Start from the [project index](sils-project-context.md) and the complete [scoped CSV](sils-evidence-walk.md#scope) for this matrix and model. Use the same optional compile configuration, deployment and example shape that were used for the project index. If the index lacks the registry, refresh the affected scope and mapping first. Work outside Git and the source tree.
+
+```powershell
+$Trace = @("--objectives", $Checked, "--matrix", $Matrix, "--objective", $Objective,
+           "--evidence", $Evidence, "--code-root", $Build, "--project-context", $ProjectJson,
+           "--registry", $Csv, "--registry-manifest", $RegistryManifest,
+           "--design", $Design, "--surface", "$CaseJob/surface",
+           "--surface-reply", "$CaseJob/a.json", "--surface-receipt", "$CaseJob/a-wire.json")
+# Include the original optional flags when applicable.
+# $Trace += @("--deployed-sbs", $Installed, "--compile-config", $Config, "--sbs-shape", $Reference)
+python -m sils_workflow.boundary_trace start @Trace --out "$Job/r1"
+# Send r1/prompt.txt through the approved private route and capture a separate receipt.
+python -m sils_workflow.boundary_trace next @Trace --previous "$Job/r1" --reply "$Job/reply1.json" --receipt "$Job/wire1.json" --out "$Job/r2"
+# Repeat next with each new directory while status is NEEDS_WALK_RESPONSE.
+# Set $Final to the terminal directory.
+python -m sils_workflow.boundary_trace replay @Trace --report "$Final/trace.json"
+```
+
+Only local Pi with the designated Qwen model, high effort and zero tools may interpret private evidence. Submit one exact prompt at a time. The offline helper verifies and replays every response. Each input and observation keeps its own role, original claim, source windows and direct lookup result. Qwen may query exact identifiers, source ranges, filenames and ports. Follow setup, initialization, other writers, conversions, resets, task order, the consumer and the published effect. An array index can be cited literally without deciding its runtime value. Preserve uncertainties about build selection, timing, units and encoding. Derive the oracle independently from the design.
+
+Allow up to four rounds including a required lookup. If all pages no longer fit in 48 KiB, retain the target windows and latest complete page. Earlier pages remain available for replay. If one returned path cites an inaccurate symbol with related evidence, one additional packet requests only that target. Check the entire set again. Never edit a reply, drop a target, or infer missing steps. A repeated lookup without progress, an exhausted round budget or a page too large stops with `UNRESOLVED`.
+
+Inspect `trace.json` for the proposed origin, source locations, unresolved links, registry hash, row numbers, types and directions. A valid trace remains `NEEDS_BOUNDARY_EVIDENCE`. Matching identifiers establish citation locations only. Review causality, the test boundary and competing writers separately. An output cannot drive a stimulus. A modified port only demonstrates registration. Missing or ambiguous matches cannot establish an endpoint.
+
+When present, `interface-manifest.json` selects static candidates by one-based `typed_lines` in the original CSV. The adapter reopens the entire hash-pinned file, checks record structure and uniqueness of each selected source symbol and native path, and keeps the original header and physical row numbers. Never use a sparse selection as a complete modified-variable ledger. Reopen additional source windows in the design walk and regenerate affected inputs if the selected symbol lacks design code evidence.
+
+```powershell
+python -m sils_workflow.flow surface --design "$Design" --interface-root (Split-Path $Csv) --interface-manifest "$Final/interface-manifest.json" --out "$Job/new-surface"
+```
+
+Obtain a fresh A and run the ordinary native check. A target handoff needs a separately scoped manifest for the captured project with the same original bytes and records. Preserve the existing review, runtime and write gates.
+
 ## Modified variables: registration, consumption, current role
 
 With a typed target CSV containing `direction=modified`, `modify` or `M`, surface packets select the [/2 supplement](../.claude/skills/sils-procedure-draft/references/modify-protocol.txt). Ordinary /1 prompt bytes are unchanged. `run_in_modify` can convert all module I/O to modified I/O; this is **not** independent proof of write access. The same declaration class may expose a useful input, an already overwritten internal value, or an observation.

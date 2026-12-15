@@ -145,7 +145,7 @@ def interface_records(root, manifest, design, target, *, complete_registry=False
          m.get("project_id")==target and m.get("design_packet_id")==design["packet_id"] and
          isinstance(m.get("files"),list) and len(m["files"])<=48,"invalid interface evidence manifest")
     out=[]
-    for i,f in enumerate(m["files"],1):
+    for f in m["files"]:
         rel=f.get("path")
         need(isinstance(rel,str) and not PureWindowsPath(rel).drive and "\\" not in rel and
              ":" not in rel and all(p not in ("",".","..") for p in rel.split("/")),"invalid relative evidence path")
@@ -162,12 +162,28 @@ def interface_records(root, manifest, design, target, *, complete_registry=False
         except UnicodeDecodeError:
             raw=data.decode("cp932")
         lines=raw.splitlines()
+        if "typed_lines" in f:
+            from .native_surface import Registry
+            selected = f["typed_lines"]
+            need(not complete_registry and p.suffix.lower() == ".csv" and f["kind"] == "interface"
+                 and set(f) == {"kind", "path", "sha256", "typed_lines"}
+                 and isinstance(selected, list) and 1 <= len(selected) <= 48 - len(out)
+                 and all(type(n) is int and 2 <= n <= len(lines) for n in selected)
+                 and selected == sorted(set(selected)), "invalid static registry selection")
+            registry = Registry(p, raw, f["sha256"])
+            for n in selected:
+                fields = registry.by_line[n]["fields"]
+                need(registry.unique(fields), "ambiguous registry selection")
+                out.append({"id": len(out) + 1, "kind": "interface", "path": rel, "sha256": f["sha256"],
+                            "line_start": n, "line_end": n, "csv_header": lines[0], "excerpt": lines[n-1]})
+            continue
         a,b=f.get("line_start"),f.get("line_end")
         need(type(a) is int and type(b) is int and 1<=a<=b<=len(lines) and b-a<160,"invalid evidence line range")
         if complete_registry and p.suffix.lower()==".csv":
             need(a==1 and b==len(lines),"partial registry could hide storage aliases")
-        out.append({"id":i,"kind":f["kind"],"path":rel,"sha256":f["sha256"],"line_start":a,"line_end":b,
+        out.append({"id":len(out)+1,"kind":f["kind"],"path":rel,"sha256":f["sha256"],"line_start":a,"line_end":b,
                     "excerpt":"\n".join(lines[a-1:b])})
+    need(len(out) <= 48, "too many interface records")
     return out
 
 
@@ -667,7 +683,8 @@ def static_directions(pkt):
     for ev in pkt.get("interface_evidence",[]):
         if ev["kind"]!="interface" or Path(ev["path"]).suffix.lower()!=".csv":
             continue
-        for row in csv.DictReader(io.StringIO(ev["excerpt"])):
+        header = ev["csv_header"] + "\n" if "csv_header" in ev else ""
+        for row in csv.DictReader(io.StringIO(header + ev["excerpt"])):
             row={k.strip().lower():v.strip() for k,v in row.items() if isinstance(k,str) and isinstance(v,str)}
             paths=[row[k] for k in PATH_HEADERS if k in row]
             need(len(set(paths))<=1,"ambiguous interface path columns")

@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import re
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from .evidence import digest, dump, load
@@ -174,12 +175,13 @@ def exports(evidence, *, include_scalars=False):
     for ev in evidence:
         if ev.get("kind")!="interface" or Path(ev["path"]).suffix.lower()!=".csv":
             continue
-        table=csv.DictReader(io.StringIO(ev["excerpt"]),strict=True)
+        header = ev["csv_header"] + "\n" if "csv_header" in ev else ""
+        table=csv.DictReader(io.StringIO(header + ev["excerpt"]),strict=True)
         names=table.fieldnames or []
         cols=[n.strip().lower() for n in names]
         if len(set(cols))!=len(cols) or not set(REQUIRED)<=set(cols):
             continue
-        for line,r in enumerate(table,ev["line_start"]+1):
+        for line,r in enumerate(table,ev["line_start"] + (0 if header else 1)):
             if None in r:
                 continue
             row={k:(r[original] or "").strip() for k,original in zip(cols,names) if k in FIELDS}
@@ -206,6 +208,42 @@ def exports(evidence, *, include_scalars=False):
                 need(all(SAFE.fullmatch(x) or x=="%" for x in scalar.values()),"invalid modified port scalar metadata")
                 rec["scalar"]=scalar
     return rows
+
+
+class Registry:
+    """Keep full-file identity and line numbers even when showing a small subset."""
+
+    def __init__(self, path, raw, sha256):
+        table = csv.reader(io.StringIO(raw), strict=True)
+        header = next(table, [])
+        need(header and all(len(r) == len(header) for r in table), "malformed registry row")
+        rows = exports([{"kind": "interface", "path": path.name, "excerpt": raw,
+                         "sha256": sha256, "line_start": 1}], include_scalars=True)
+        need(rows and len(rows) == len(raw.splitlines()) - 1, "registry has unparsed or unsafe records")
+        self.symbols = defaultdict(list)
+        self.paths = Counter()
+        self.by_line = {}
+        for row in rows:
+            fields = row["fields"]
+            self.symbols[fields["source_symbol"]].append(row)
+            self.paths[fields["native_path"]] += 1
+            self.by_line[row["source"]["line"]] = row
+
+    def unique(self, fields):
+        return len(self.symbols[fields["source_symbol"]]) == self.paths[fields["native_path"]] == 1
+
+    def match(self, symbol, role):
+        rows = self.symbols.get(symbol, [])
+        if not rows:
+            return "NOT_REGISTERED", None
+        if not self.unique(rows[0]["fields"]):
+            return "AMBIGUOUS", None
+        fields = rows[0]["fields"]
+        if modify.modified(fields):
+            return "MODIFY_VISIBLE_ONLY", rows[0]
+        if fields["direction"].lower() not in ROLES[role]:
+            return "DIRECTION_MISMATCH", rows[0]
+        return "TYPED_CANDIDATE", rows[0]
 
 
 def pack(args):
