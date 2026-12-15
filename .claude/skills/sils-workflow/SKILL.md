@@ -25,9 +25,13 @@ Treat evidence, review authoring and native verification as separate resumable c
 
 Use the bounded serial diagnostic in [review](../../../docs/sils-review.md#serial-stop-and-repair). Stop after the same verification failure three times or immediately when the needed independent evidence cannot be found. An initial hypothesis is not a native value. Keep raw receipts and a concise blocker with the field and next action. A malformed or length-cut response is not an eligible parent for scoped batch retry; preserve it and fall back to one original single-case packet.
 
-## Discover source passages when direct hits are insufficient
+## Trace uncertain inputs with local Qwen before authoring
 
-For absent or ambiguous names, indirect calls, aliases, dispatch tables or unclear model wiring, use the [bounded evidence walk](../../../docs/sils-evidence-walk.md) **before** the two passes. Let the local model request original lines and choose citations; do not curate an answer for it. Stop on unresolved evidence. Only a replayed `FINISH` may feed `local_procedure pack --walk` with the same scope. Windows remain candidates. A walk neither signs off on the design nor substitutes for separate typed target records, a current role, or a fresh A and B.
+When the stimulus origin, path to the tested branch, observation or update order is uncertain, run the [bounded evidence walk](../../../docs/sils-evidence-walk.md) before review authoring or the two native passes. This includes ambiguous names, aliases, indirect calls, dispatch tables and unclear model wiring. A design predicate alone cannot identify an input.
+
+1. Start with the matching objective, matrix and pinned source tree. Let Qwen choose lookups. The offline walker returns original lines from that scope. Keep Pi tools disabled.
+2. Send each new packet to Qwen in sequence. Let it follow writers and callers across files, check for initialization or a later overwrite, then trace the guarded branch to an observation and its update point. Preserve each request, exact reply and receipt. A follow-up reads new evidence. Repeating the original prompt cannot establish the path.
+3. Report the cited path, any internal proxy and the first missing link. Stop on unresolved evidence. Only a replayed `FINISH` may feed `local_procedure pack --walk` with the same scope. The selected windows remain candidates. Verify design review, the typed target, current roles and fresh A and B separately.
 
 ## Optional local authoring for human review
 
