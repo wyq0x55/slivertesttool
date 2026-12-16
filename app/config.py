@@ -78,6 +78,7 @@ class Config:
     UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", BASE_DIR / "uploads"))
     REPORT_DIR = Path(os.environ.get("REPORT_DIR", BASE_DIR / "reports"))
     WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR", BASE_DIR / "instance" / "workspaces"))
+    SOURCE_DIR = Path(os.environ.get("SOURCE_DIR", WORKSPACE_DIR / "project_sources"))
     # Where the admin-configured ``.sil`` plant model is stored (uploaded once
     # via the admin page and shared by every test run).
     MODEL_DIR = Path(os.environ.get("MODEL_DIR", BASE_DIR / "instance" / "model"))
@@ -255,6 +256,9 @@ class Config:
     # --- Upload limits ---
     MAX_UPLOAD_BYTES = _as_int(
         os.environ.get("MAX_UPLOAD_BYTES"), 512 * 1024 * 1024  # 512 MiB
+    )
+    MAX_SOURCE_EXTRACTED_BYTES = _as_int(
+        os.environ.get("MAX_SOURCE_EXTRACTED_BYTES"), 1024 * 1024 * 1024  # 1 GiB
     )
     MAX_CONTENT_LENGTH = MAX_UPLOAD_BYTES
 
@@ -474,6 +478,7 @@ class Config:
             cls.UPLOAD_DIR,
             cls.REPORT_DIR,
             cls.WORKSPACE_DIR,
+            cls.SOURCE_DIR,
             cls.MODEL_DIR,
             cls.POOL_DIR,
             cls.LOG_DIR,

@@ -200,10 +200,10 @@ def update_project(user: LMUser, project: Project, changes: dict[str, Any]) -> P
 def delete_project(user: LMUser, project: Project) -> dict[str, int]:
     """Hard-delete a project, its DB-owned rows and safely-owned artifacts."""
     from ...models import (AuditLog, CellComment, DataJob, FieldDefinition,
-                           Notification, ProjectMember, Task, TaskEvent,
-                           TestItemRow)
+                           Notification, ProjectMember, ProjectSource, Task,
+                           TaskEvent, TestItemRow)
     from ...runners import run_layout
-    from ...services import project_model_service
+    from ...services import project_model_service, project_source_service
     from . import books_service
 
     pid = project.id
@@ -243,6 +243,7 @@ def delete_project(user: LMUser, project: Project) -> dict[str, int]:
         Task.workspace == str(code_workspace),
     ).first() is not None
     model_root = project_model_service.project_models_root(cfg, project)
+    source_root = project_source_service.project_sources_root(pid, create=False)
     book_root = books_service.project_book_root(project)
 
     task_ids = [t.id for t in tasks]
@@ -263,6 +264,8 @@ def delete_project(user: LMUser, project: Project) -> dict[str, int]:
     counts["data_jobs"] = DataJob.query.filter_by(project_id=pid).delete(
         synchronize_session=False)
     counts["members"] = ProjectMember.query.filter_by(project_id=pid).delete(
+        synchronize_session=False)
+    counts["sources"] = ProjectSource.query.filter_by(project_id=pid).delete(
         synchronize_session=False)
     counts["audit_logs"] = AuditLog.query.filter_by(project_id=pid).delete(
         synchronize_session=False)
@@ -329,6 +332,16 @@ def delete_project(user: LMUser, project: Project) -> dict[str, int]:
         logging.getLogger(__name__).exception(
             "could not remove book root for deleted project %s: %s",
             code, book_root)
+
+    try:
+        shutil.rmtree(source_root, ignore_errors=False)
+    except FileNotFoundError:
+        pass
+    except Exception:
+        fs_errors += 1
+        logging.getLogger(__name__).exception(
+            "could not remove source root for deleted project %s: %s",
+            code, source_root)
 
     if skipped_shared:
         counts["shared_legacy_artifacts_skipped"] = skipped_shared
