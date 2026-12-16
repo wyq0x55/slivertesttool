@@ -1,6 +1,8 @@
 # Native Japanese SILS procedure handoff
 
-For a new case use the [SILS workflow Skill](../.claude/skills/sils-workflow/SKILL.md) and `python -m sils_workflow.flow` to keep semantic and native receipt checks together. The individual commands below describe the underlying stages, capture and authorized persistence. A typed engineering CSV's `native_path` and `direction` apply to both semantic binding and native I/O checks.
+> **Primary vs. Optional Offline Mode:** For active test-environment development, shared backbone setup, and multi-step case authoring against full source code, uploaded repositories, `silver-cli`, and real Silver execution, use the **tool-enabled Pi + company-local Qwen workflow** defined in [the SILS workflow Skill](../.claude/skills/sils-workflow/SKILL.md) and its [tool-driven playbook](../.claude/skills/sils-workflow/references/tool-driven-workflow.md). The remainder of this document describes the **optional deterministic offline packet/CLI validator** (`python -m sils_workflow.flow` / `sils_workflow.native_procedure`).
+
+For offline packet verification on an isolated case, use the [SILS workflow Skill](../.claude/skills/sils-workflow/SKILL.md) and `python -m sils_workflow.flow` to keep semantic and native receipt checks together. The individual commands below describe the underlying stages, capture and authorized persistence. A typed engineering CSV's `native_path` and `direction` apply to both semantic binding and native I/O checks.
 
 **Shared sequences:** After checking local Qwen outputs for two or more new cases and before writing the individual steps, use [sils-shared-lib](../.claude/skills/sils-shared-lib/SKILL.md) to extract identical process sequences. It verifies the expanded runner documents and recorded signal order. New libraries must be authorized and read back before any refactored case patch is released.
 
