@@ -24,6 +24,8 @@ Use `--interface-root ROOT --interface-manifest FILE` for read-only, hash/range-
 
 The initial checked exporter adapter understands a CSV header with **direction,module,scope,source_symbol,native_path,type** and optional address. It can also carry independently established **boundary_kind** (CAN, HARDWARE, SOFTWARE), **boundary_level** (EXTERNAL, INTERNAL, APPLICATION), and **design_name** to distinguish same-clause endpoints. Use an actual target engineering export or approved collector with traceable artifacts, **not** a table reconstructed from a human project or filled with model guesses. Without such an export the logical case and the list of needed bindings still work.
 
+For checked companion-specification parameter tables (`kind="interface"`, `.csv` with headers `claim_ref,role,design_term_ja,value_kind,value,op,unit,timing_kind,timing_qty,timing_unit,source_doc,source_doc_sha256,source_ref` and optional `frame_period_ms`), `native_surface pack` validates and attaches `spec_encodings` cleanly so local Qwen may bind explicit companion transitions, scalar/state predicates, and `FRAMES` counts (`quantity * frame_period_ms` when matched against a verified periodic schedule) without modifying protocol hashes or guessing unstated values. `native_path_evidence` likewise accepts single-row `typed_lines` CSV exports carrying `csv_header`.
+
 `--sbs-shape EXAMPLE.sbs` is structure-only. The helper discards the project's values and identifiers, including quoted strings. It accepts only unambiguous, complete, top-level, named-field `modify` forms for its initial renderer. Exact proposal text requires a recognized shape, separately verified target source anchor, matching target field values, role and semantic point. Unsupported positional, multiline, nested or version-specific syntax produces a binding requirement without concrete directive text. No vendor-wide grammar support is claimed. A rendered proposal is neither applied nor compile-verified. Confirm the actual Silver version/dialect and approved target build before any separate SBS change; verify exported ports and opposite-role/unchanged-model controls after a separately approved rebuild.
 
 ## Follow unresolved sources
@@ -115,6 +117,20 @@ python -m sils_workflow.modified_access replay @Trace --deployed-sbs "$Installed
 - Every `writes` and `reads` citation must come from displayed `F` source lines containing the exact `source_symbol` outside comments, string literals and `extern`/`typedef` declarations (`D` SBS lines and `R` CSV lines are invalid access citations). If one port has an inaccurate `F` citation, one additional `MODIFIED_ACCESS_REPAIR` round reopens that port while locking the others.
 - Each port is classified as `CANDIDATE` (requires at least one verified C value read and a plausible objective link), `UNRELATED` or `UNRESOLVED`. If any port is `CANDIDATE`, the terminal report stops at `NEEDS_RUNTIME_EVIDENCE`; otherwise it stops at `NEEDS_BOUNDARY_EVIDENCE`.
 - `--run-records` never enters the model prompt and is verified fail-closed to `NO_PLATFORM_RUNS` (untruncated `total == 0`), `RUN_LIST_TRUNCATED`, `PLATFORM_RUNS_NEED_ATTEMPT_PROOF` (`total > 0`), or `RUN_RECORDS_NOT_SUPPLIED`. Even a `CANDIDATE` read and `PASS` platform tasks keep `runtime_write_proved = false` and `runtime_consumption_proved = false` until direct runtime write/consumption proof is verified.
+
+### Probe live Silver write/read capability on an isolated model copy
+
+After `modified_access` identifies `CANDIDATE` ports, verify live Silver injectability and readability without touching platform rows or `.sbs` files:
+
+```powershell
+python -m sils_workflow.silver_probe probe --matrix "$Matrix" --model-dir "$ModelDir" --sil-name host.sil --registry "$Csv" --registry-manifest "$RegistryManifest" --modified-access "$FinalMod/modified-access.json" --out "$Job/probe"
+python -m sils_workflow.silver_probe verify --matrix "$Matrix" --registry "$Csv" --registry-manifest "$RegistryManifest" --report "$Job/probe/probe-receipt.json"
+python -m sils_workflow.silver_probe bind-bench --matrix "$RebuiltMatrix" --capabilities "$Job/probe/capabilities.json" --probe-receipt "$Job/probe/probe-receipt.json" --out "$Job/bench.json"
+```
+
+- `probe` copies only hash-verified pinned `model_files` into an isolated temporary folder, executes two distinct trial writes per `write_line`, checks retention across `1` tick and `--step-ms` (reporting `overwritten_by_dut` if the model overwrites the write), checks `read_effective` on `read_line`, and emits sealed `probe-receipt.json`, `capabilities.json`, and `bench.template.json` (`platform_writes = 0`, `sbs_writes = 0`).
+- Rebuild Stage 2 with `--capabilities "$Job/probe/capabilities.json"` and repack the objective with `--current-bench "$Job/probe/bench.template.json"`, then bind `flow surface` with `--modified-access "$FinalMod/modified-access.json" --probe-receipt "$Job/probe/probe-receipt.json"` (mutually exclusive with `--modify-trace`; sparse `typed_lines` manifests are supported).
+- A `modified` stimulus reaches `CURRENT_ROLE_PROVED` only when `modified-access/1` classifies it `CANDIDATE` with a cited C read (`source_read_cited = true`), `probe-receipt.json` proves `write_effective = true` and `overwritten_by_dut = false`, and the matching `silver-probe:<sha>#<path>` capability and current bench attestation are pinned.
 
 ## Carry the result to native steps
 

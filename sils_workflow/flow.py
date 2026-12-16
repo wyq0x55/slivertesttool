@@ -154,7 +154,7 @@ def main(argv=None):
     surface.modify.options(first)
     first.set_defaults(native_packet=None)
     command("native", prepare_native, "Check the first response; release the second prompt only for a linked target",
-            ("design", "surface", "reply", "receipt", "out"), ("matrix", "field-handoff", "capture", "deployed-sbs", *interface))
+            ("design", "surface", "reply", "receipt", "out"), ("matrix", "field-handoff", "capture", "deployed-sbs", "modified-access", "probe-receipt", *interface))
     command("check", check_native, "Check the second response and plan missing dependencies or a steps-only PATCH",
             ("native", "capture", "reply", "receipt", "out"))
     command("verify", verify_native, "Verify fresh CLI readback against the checked version and document",

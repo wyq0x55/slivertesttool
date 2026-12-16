@@ -201,7 +201,7 @@ def native_path_evidence(name, ev):
     """A string appearing in a comment/map/constant is not a native export. Keep unknown formats unresolved."""
     import csv
     import io
-    stuff=ev["excerpt"]
+    stuff=(ev["csv_header"]+"\n" if "csv_header" in ev else "")+ev["excerpt"]
     suffix=Path(ev["path"]).suffix.lower()
     if suffix==".csv" and ev["kind"]=="interface":
         try:
@@ -342,7 +342,7 @@ def load_surface(args, design, snap, interface_evidence=()):
          a.get("objective_id")==b.get("objective_id")==design["objective_id"] and
          a.get("test_id")==b.get("test_id") and a["test_id"] in (None,test),"surface pair belongs to a different design, project or case")
     replay=b.get("replay")
-    need(isinstance(replay,dict) and set(replay) in ({"packet_header","reply"},{"packet_header","reply","modify_trace"})
+    need(isinstance(replay,dict) and set(replay) in ({"packet_header","reply"},{"packet_header","reply","modify_trace"},{"packet_header","reply","modified_proof"})
          and isinstance(replay["packet_header"],dict)
          and not (set(replay["packet_header"])&{"claims","code","purpose_ja"}),"missing private replay from surface check; recheck the saved response")
     doc={**replay["packet_header"],**{k:design[k] for k in ("claims","code","purpose_ja")}}
@@ -351,7 +351,8 @@ def load_surface(args, design, snap, interface_evidence=()):
     need(wire_file and wire_file.is_file() and wire_file.stat().st_size<=256*1024,"supply the original --surface-prompt for independent replay")
     verify_receipt_bytes(doc,replay["reply"],{},receipt,wire_file.read_bytes())
     trace=replay.get("modify_trace")
-    ss,bb=replay_surface(doc,replay["reply"],trace)
+    probed=replay.get("modified_proof")
+    ss,bb=replay_surface(doc,replay["reply"],trace,probed)
     need(all(a.get(k)==v for k,v in ss.items()) and all(b.get(k)==v for k,v in bb.items()),
          "linked surface data does not replay from the verified model response")
     if trace:
@@ -361,7 +362,19 @@ def load_surface(args, design, snap, interface_evidence=()):
         need(exports(interface_evidence)==doc["target_exports"], "reopen the same modified registry and scope")
         need(bb["modify_path"]["state"]=="CURRENT_ROLE_PROVED" and not ss["gaps"],
              "unresolved modified role or semantic gap")
+    if probed:
+        from . import modify
+        from .native_surface import exports
+        modify.prepare_probed(args, design, doc, replay=probed)
+        need(exports(interface_evidence)==doc["target_exports"], "reopen the same modified registry and scope")
+        need(bb["modify_path"]["state"]=="CURRENT_ROLE_PROVED" and not ss["gaps"],
+             "unresolved modified role or semantic gap")
+    if doc.get("spec_encodings") is not None:
+        from .native_surface import spec_encodings
+        need(spec_encodings(interface_evidence)==doc["spec_encodings"],
+             "reopen the same companion spec encodings")
     return {**({"modify_sha256":digest(trace)} if trace else {}),
+            **({"modified_proof_sha256":digest(probed)} if probed else {}),
             "semantic_sha256":a["sha256"],"bindings_sha256":b["sha256"],"semantic_state":a["semantic_state"],
             "scope":a["scope"],"inputs":a["inputs"],"observations":a["observations"],"guard_clauses":a["guard_clauses"],
             "bindings":[{"role":v["role"],"index":v["index"],"state":v["state"],
@@ -389,7 +402,10 @@ def linked_gate(h, events, consts):
             except ArithmeticError:
                 return ("label",str(v))
         return ("unknown",None)
-    last_stimulus=-1; approved_values={}; approved_checks={}
+    last_stimulus=-1; stim_offsets={}; approved_values={}; approved_checks={}
+    last_stim_event=max((n for n,e in enumerate(events) if e["role"]=="stimulus"),default=-1)
+    first_obs_event=min((n for n,e in enumerate(events) if e["role"]=="observation"),default=len(events))
+    sequential_pairs=(last_stim_event>=first_obs_event and len(h["inputs"])==len(h["observations"]))
     okstates={"CURRENT_ROLE_PROVED","MODIFY_PROPOSAL_ONLY","TARGET_EXPORT_FOUND_NEEDS_FORM_OR_RUNTIME"}
     # Two early registers written in reverse order are not a verified transition.
     for b in sorted(h["bindings"],key=lambda v:(v["role"]!="stimulus",v["index"])):
@@ -416,6 +432,7 @@ def linked_gate(h, events, consts):
                 if result is None:
                     issues.add("NATIVE_STIMULUS_OR_TRANSITION_DIFFERS");break
                 offset=result
+            stim_offsets[ix]=offset
             last_stimulus=max(last_stimulus,offset)
         else:
             pred=x["predicate"]; timing=x["timing"]
@@ -425,16 +442,26 @@ def linked_gate(h, events, consts):
             want=pred["value"] if pred["kind"]=="EXPLICIT_SCALAR" else pred["state"]
             op=ops.get(pred.get("op","EQ"))
             approved_checks.setdefault(path,set()).add((op,value(want)))
-            valid=[e for n,e in matches if n>last_stimulus and e["operator"]==op and value(e["value"])==value(want)]
+            after=stim_offsets[ix] if sequential_pairs and ix in stim_offsets else last_stimulus
+            valid=[e for n,e in matches if n>after and e["operator"]==op and value(e["value"])==value(want)]
             if not valid:
                 issues.add("NATIVE_ORACLE_OR_TRIGGER_ORDER_DIFFERS");continue
             kind=timing["kind"]
             if kind=="UNSPECIFIED":
                 continue
+            if kind=="FRAMES" and timing.get("frame_period_ms") and timing.get("quantity"):
+                if after>=0 and timing.get("anchor") and not any(
+                        e["frame"]==events[after]["frame"] for e in valid):
+                    issues.add("RELATIVE_TIME_ANCHOR_NOT_PROVED");continue
+                seconds=(Decimal(str(timing["quantity"]))*Decimal(str(timing["frame_period_ms"])))/Decimal(1000)
+                if not any((e["method"]=="reach" and Decimal(str(e["timeout"]))==seconds) or
+                           (e["method"]=="watch" and Decimal(str(e["watch_ms"]))==seconds*1000) for e in valid):
+                    issues.add("NATIVE_TIMING_DIFFERS_FROM_DESIGN")
+                continue
             if kind not in ("WITHIN","HOLD") or timing.get("unit") not in ("ms","ミリ秒","s","秒") or not timing.get("quantity"):
                 issues.add("TIMELINE_NOT_INDEPENDENTLY_LOWERED");continue
-            if last_stimulus>=0 and (not timing.get("anchor") or not any(
-                    e["frame"]==events[last_stimulus]["frame"] for e in valid)):
+            if after>=0 and (not timing.get("anchor") or not any(
+                    e["frame"]==events[after]["frame"] for e in valid)):
                 issues.add("RELATIVE_TIME_ANCHOR_NOT_PROVED");continue
             seconds=Decimal(timing["quantity"])/(1000 if timing["unit"] in ("ms","ミリ秒") else 1)
             if not any((e["method"]=="reach" and Decimal(str(e["timeout"]))==seconds) if kind=="WITHIN" else
@@ -695,7 +722,7 @@ def static_directions(pkt):
                    "inout":{"stimulus","observation"},"bidirectional":{"stimulus","observation"}}
             if role in DIRECTIONS:
                 handoff=pkt.get("semantic_handoff") or {}
-                roles[role]={x["role"] for x in handoff.get("bindings",[]) if handoff.get("modify_sha256")
+                roles[role]={x["role"] for x in handoff.get("bindings",[]) if (handoff.get("modify_sha256") or handoff.get("modified_proof_sha256"))
                              and x["state"]=="CURRENT_ROLE_PROVED" and x["native_path"]==path}
             if path and role in roles:
                 if path in out:
@@ -916,6 +943,8 @@ def main(argv=None):
     pack.add_argument("--interface-root",type=Path)
     pack.add_argument("--matrix",type=Path,help="Original stage-2 matrix for a verified design with no platform ID")
     pack.add_argument("--deployed-sbs",type=Path,help="Reopen the current deployment member for a verified modified path")
+    pack.add_argument("--modified-access",type=Path,help="Optional modified-access audit report to cross-check replay")
+    pack.add_argument("--probe-receipt",type=Path,help="Optional sealed silver-probe receipt to cross-check replay")
     pack.add_argument("--field-handoff",type=Path,help="Canonical prepared field_handoff whose validation_id equals the captured test ID")
     pack.add_argument("--surface-handoff",type=Path,help="Directory holding the matched semantic.json and binding-needs.json from surface check")
     pack.add_argument("--surface-prompt",type=Path,help="Original byte-exact local Pi surface prompt, not a reserialization")

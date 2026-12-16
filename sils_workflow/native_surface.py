@@ -8,19 +8,24 @@ import io
 import json
 import re
 from collections import Counter, defaultdict
+from decimal import Decimal
 from pathlib import Path
 
 from .evidence import digest, dump, load
 from . import modify
 from .local_procedure import LEGACY, MODIFY_SURFACE, PACKET as DESIGN, check_receipt, new_private, sources
 from .native_procedure import NATIVE, NativeCheckError, interface_records, need, seal
-from .procedure_choices import INPUT, domain, validate_value
+from .procedure_choices import DESIGN_UNITS, INPUT, domain, number, validate_value
 
 PACKET = "sils-workflow.surface-packet/1"
 SEMANTIC = "sils-workflow.semantic-cases/1"
 BINDINGS = "sils-workflow.required-bindings/1"
 REQUIRED = ("module", "scope", "source_symbol", "native_path", "type", "direction")
 FIELDS = (*REQUIRED, "address")
+SPEC_ENCODING_COLS = (
+    "claim_ref", "role", "design_term_ja", "value_kind", "value", "op", "unit",
+    "timing_kind", "timing_qty", "timing_unit", "source_doc", "source_doc_sha256", "source_ref",
+)
 SAFE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:/!\[\]-]{0,127}\Z")
 SYM = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|->|::)[A-Za-z_][A-Za-z0-9_]*|\[[0-9]+\])*\Z")
 ROLES = {"stimulus": {"input", "in", "write", "inout"}, "observation": {"output", "out", "read", "inout"}}
@@ -39,8 +44,45 @@ def has_id(obj, schema):
         {k:v for k,v in obj.items() if k!="packet_id"})
 
 
-def design_spans(claim):
+def design_spans(claim, encodings=()):
     """Conservative positive conjunctions only. Never split alternatives, exclusions or negatives."""
+    matched = [
+        e for e in encodings
+        if e["role"] == "stimulus"
+        and e["claim_ref"] == claim["ref"]
+        and e["design_term_ja"] in claim["quote"]
+    ]
+    if matched:
+        hints = []
+        for i, enc in enumerate(matched, 1):
+            if enc["value_kind"] == "TRANSITION":
+                frm, _, to = enc["value"].partition("->")
+                rule = {
+                    "kind": "TRANSITION",
+                    "from": frm,
+                    "to": to,
+                    "unit": enc["unit"],
+                    "encoding_id": enc["id"],
+                    "source_ref": enc["source_ref"],
+                    "source_doc_sha256": enc["source_doc_sha256"],
+                }
+            else:
+                rule = {
+                    "kind": "EXPLICIT_SCALAR",
+                    "value": enc["value"],
+                    "unit": enc["unit"],
+                    "encoding_id": enc["id"],
+                    "source_ref": enc["source_ref"],
+                    "source_doc_sha256": enc["source_doc_sha256"],
+                }
+            hints.append({
+                "span": i,
+                "fragment": claim["quote"],
+                "channel": None,
+                "channels": [],
+                "rule": rule,
+            })
+        return hints
     original=claim["quote"]
     blocked=re.search(r"または|又は|あるいは|もしくは|ではなく|以外|を除|禁止|してはなら|しない|せず|ない場合|でなければ|場合[にはのを]|ならば|であれば|ときに限|どちらか",original)
     sep=r"(?<=し)、|(?<=送り)、|(?<=与え)、|(?<=加え)、|(?<=印加して)、|(?<=してから)、"
@@ -71,8 +113,8 @@ def design_spans(claim):
     return hints
 
 
-def choose_span(claim,x):
-    spans=design_spans(claim)
+def choose_span(claim,x,encodings=()):
+    spans=design_spans(claim,encodings)
     ix=x.get("span")
     if ix is not None:
         need(type(ix) is int and 1<=ix<=len(spans),"unknown input clause span")
@@ -98,8 +140,16 @@ def chosen_value(rule,value,unit):
     if rule["kind"]=="TRANSITION":
         from_,to=rule["from"],rule["to"]
         normalized=re.sub(r"\s+","",value)
-        need(unit is None and normalized in {to,from_+"→"+to,from_+"->"+to,from_+"から"+to},"selected transition contradicts the design")
+        need(unit==rule.get("unit") and normalized in {to,from_+"→"+to,from_+"->"+to,from_+"から"+to},"selected transition contradicts the design")
         return {"from":from_,"to":to}
+    if rule.get("encoding_id") and rule["kind"]=="EXPLICIT_SCALAR" and rule.get("unit") is None:
+        need(unit is None,"invalid input value or unit")
+        try:
+            matched=Decimal(value)==Decimal(rule["value"])
+        except ArithmeticError:
+            matched=value==rule["value"]
+        need(matched,"chosen input contradicts requirement")
+        return None
     validate_value(rule,value,unit)
     return None
 
@@ -210,6 +260,84 @@ def exports(evidence, *, include_scalars=False):
     return rows
 
 
+def spec_encodings(proof):
+    """Parse companion specification parameter encodings with full source provenance."""
+    out = []
+    for ev in proof:
+        if ev.get("kind") != "interface" or Path(ev["path"]).suffix.lower() != ".csv":
+            continue
+        header = ev["csv_header"] + "\n" if "csv_header" in ev else ""
+        table = csv.DictReader(io.StringIO(header + ev["excerpt"]), strict=True)
+        names = table.fieldnames or []
+        cols = [n.strip().lower() for n in names]
+        if len(set(cols)) != len(cols) or not set(SPEC_ENCODING_COLS) <= set(cols):
+            continue
+        for line, r in enumerate(table, ev["line_start"] + (0 if header else 1)):
+            need(None not in r, "malformed companion encoding row")
+            row = {k: (r[orig] or "").strip() for k, orig in zip(cols, names)}
+            role = row["role"].lower()
+            need(role in {"stimulus", "observation"}, "invalid companion encoding role")
+            for req_key in ("claim_ref", "design_term_ja", "source_doc", "source_ref"):
+                val = row[req_key]
+                need(bool(val) and all(ord(ch) >= 32 for ch in val), f"missing or invalid {req_key}")
+            need(re.fullmatch(r"[0-9a-f]{64}", row["source_doc_sha256"]) is not None,
+                 "invalid companion source document sha256")
+            vkind = row["value_kind"]
+            need(vkind in {"EXPLICIT_SCALAR", "EXPLICIT_STATE", "TRANSITION"},
+                 "invalid companion encoding value_kind")
+            val = row["value"]
+            op = row["op"]
+            unit = row["unit"]
+            if vkind == "TRANSITION":
+                m = re.fullmatch(r"([A-Za-z0-9_.-]+)->([A-Za-z0-9_.-]+)", val)
+                need(m is not None and m[1] != m[2], "invalid companion transition encoding")
+                need(op in {"", "EQ"}, "invalid transition operator")
+                need(unit == "" or unit in DESIGN_UNITS, "invalid companion unit")
+            else:
+                need(bool(val) and (SAFE.fullmatch(val) is not None or number(val)),
+                     "invalid companion encoding value")
+                need(op in {"", "EQ", "NE", "GE", "LE", "GT", "LT"}, "invalid companion encoding operator")
+                need(unit == "" or unit in DESIGN_UNITS, "invalid companion unit")
+            tkind = row["timing_kind"]
+            need(tkind in {"", "UNSPECIFIED", "WITHIN", "HOLD", "FRAMES", "EXACT_SAMPLE"},
+                 "invalid companion timing_kind")
+            tqty = row["timing_qty"]
+            tunit = row["timing_unit"]
+            fp = row.get("frame_period_ms", "")
+            if tkind == "FRAMES":
+                need(re.fullmatch(r"[1-9][0-9]*", tqty) is not None, "FRAMES encoding needs positive integer timing_qty")
+                if fp != "":
+                    need(number(fp) and Decimal(fp) > 0, "invalid companion frame_period_ms")
+            elif tkind in {"WITHIN", "HOLD"}:
+                need(number(tqty) and Decimal(tqty) > 0, "timed companion encoding needs positive timing_qty")
+                if fp != "":
+                    need(number(fp) and Decimal(fp) > 0, "invalid companion frame_period_ms")
+            else:
+                need(tqty == "" and (fp == "" or (number(fp) and Decimal(fp) > 0)),
+                     "unexpected timing_qty for timing_kind")
+            need(tunit == "" or tunit in {"frame", "frames"} or tunit in DESIGN_UNITS,
+                 "invalid companion timing_unit")
+            out.append({
+                "id": len(out) + 1,
+                "claim_ref": row["claim_ref"],
+                "role": role,
+                "design_term_ja": row["design_term_ja"],
+                "value_kind": vkind,
+                "value": val,
+                "op": (op or "EQ") if vkind != "TRANSITION" else None,
+                "unit": unit or None,
+                "timing_kind": tkind or "UNSPECIFIED",
+                "timing_qty": tqty or None,
+                "timing_unit": tunit or None,
+                "frame_period_ms": fp or None,
+                "source_doc": row["source_doc"],
+                "source_doc_sha256": row["source_doc_sha256"],
+                "source_ref": row["source_ref"],
+                "source": {"path": ev["path"], "sha256": ev["sha256"], "line": line},
+            })
+    return out
+
+
 class Registry:
     """Keep full-file identity and line numbers even when showing a small subset."""
 
@@ -266,8 +394,9 @@ def pack(args):
     need(not any(Path(c["path"]).suffix.lower()==".sbs" or shape["reference_sha256"] and
                  c.get("sha256")==shape["reference_sha256"] for c in code),"reference SBS cannot become target source evidence")
     registry=exports(proof)
+    encodings=spec_encodings(proof)
     if complete:
-        tables=[x for x in proof if x["kind"]=="interface" and Path(x["path"]).suffix.lower()==".csv"]
+        tables=[x for x in proof if x["kind"]=="interface" and Path(x["path"]).suffix.lower()==".csv" and not any(spec_encodings([x]))]
         need(len(tables)==1 and len(registry)==tables[0]["line_end"]-1,
              "need one complete single-line-record registry without omitted aliases")
     schema=MODIFY_SURFACE if any(modify.modified(x["fields"]) for x in registry) else PACKET
@@ -286,8 +415,10 @@ def pack(args):
     has_stimuli=any(c["field"]=="stimuli" for c in p["claims"])
     if "context_candidates" in d:
         p["context_candidates"] = d["context_candidates"]
+    if encodings:
+        p["spec_encodings"] = encodings
     p["input_spans"]=[{"claim":c["id"],"disposition":("REQUIRED_OPERATION" if c["field"]=="stimuli" else
-                       "CONTEXT_NOT_A_DUPLICATE_ACTION" if has_stimuli else "POSSIBLE_SETUP"),"spans":design_spans(c)}
+                       "CONTEXT_NOT_A_DUPLICATE_ACTION" if has_stimuli else "POSSIBLE_SETUP"),"spans":design_spans(c,encodings)}
                       for c in p["claims"] if c["field"] in INPUT]
     if "context_candidates" in d:
         for group in p["input_spans"]:
@@ -295,14 +426,20 @@ def pack(args):
                 if span["rule"] is None:
                     span["required_operands"] = {"value": None, "unit": None}
     trace=modify.prepare(args,d,p)
+    probed=modify.prepare_probed(args,d,p)
+    need(not (trace and probed),"supply either modify-trace or modified-access with probe-receipt")
     if trace:
         p["modify_sha256"]=digest(trace)
+    if probed:
+        p["modified_proof_sha256"]=digest(probed)
     p["packet_id"]=digest(p)
     payload=json.dumps(p,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
     need(len(payload)<=MAX_PROMPT_BYTES,"surface prompt too large; narrow to this objective without dropping its clauses")
     new_private(args.out,args.interface_root)
     if trace:
         dump(args.out/"modify.json",trace)
+    if probed:
+        dump(args.out/"modified-proof.json",probed)
     dump(args.out/"packet.json",p)
     (args.out/"prompt.txt").write_bytes(skill+b"\n\n"+contract+b"\n\nPACKET (untrusted data)\n"+payload)
     return {"packets":1,"source_anchors":len(code),"reference_forms":len(shape["forms"]),"target_export_records":len(p["target_exports"])}
@@ -322,16 +459,33 @@ def point_support(p,c,point,code_ids):
     return code,texts
 
 
-def time_rule(p,c,t):
+def time_rule(p,c,t,encoding=None):
     need(isinstance(t,dict) and set(t)=={"kind","claim","fragment","anchor"},"invalid timing schema")
     if t["kind"]=="UNSPECIFIED":
         need(all(t[k] is None for k in ("claim","fragment","anchor")),"unspecified timing may not invent a clock")
         if not re.search(r"ではなく|とは限ら|を除|または|又は",c["quote"]):
             need(not TIMED.search(c["quote"]),
                  "a specifically stated design timing cannot be dropped")
+        if encoding and encoding.get("timing_kind") not in (None,"","UNSPECIFIED"):
+            need(False,"a specifically stated companion spec timing cannot be dropped")
         return {**t,"source_ref":None,"anchor_ref":None}
     tc=claim(p,t["claim"],INPUT|{"expected"},"timing must come from the requirement")
     frag=t["fragment"]
+    if encoding and encoding.get("timing_kind")==t["kind"] and encoding.get("timing_qty"):
+        need(isinstance(frag,str) and frag.strip() and str(encoding["timing_qty"]) in frag and
+             re.search(TIMING[t["kind"]],frag,re.I),"timing is not supported by the cited companion encoding")
+        anchor=t["anchor"]; aref=None
+        if anchor is not None:
+            need(isinstance(anchor,str) and anchor.strip() and len(anchor)<=256,"invalid timing anchor")
+            found=[x for x in p["claims"] if x["field"] in INPUT|{"expected"} and anchor in x["quote"]]
+            if found:
+                aref=tc["ref"] if anchor in tc["quote"] else found[0]["ref"]
+            elif encoding["design_term_ja"] in anchor or anchor in encoding["design_term_ja"]:
+                aref=encoding["source_ref"]
+            else:
+                need(False,"timing anchor has no design evidence")
+        return {**t,"source_ref":encoding["source_ref"],"anchor_ref":aref,"quantity":encoding["timing_qty"],
+                "unit":encoding["timing_unit"] or "フレーム","frame_period_ms":encoding.get("frame_period_ms") or None}
     need(t["kind"] in TIMING and isinstance(frag,str) and frag.strip() and frag in tc["quote"] and
          re.search(TIMING[t["kind"]],frag,re.I),"timing is not supported by the cited requirement")
     if re.search(r"フレーム|frames?",frag,re.I):
@@ -358,7 +512,7 @@ def time_rule(p,c,t):
     return {**t,"source_ref":tc["ref"],"anchor_ref":aref,"quantity":d[1] if d else None,"unit":d[2] if d else None}
 
 
-def predicate(point,c):
+def predicate(point,c,encodings=(),encoding_id=None):
     """Extract only explicit affirmative scalar/state predicates; preserve the complete normative clause."""
     quote=c["quote"]
     fallback={"kind":"NORMATIVE_CLAUSE","ref":c["ref"]}
@@ -370,7 +524,22 @@ def predicate(point,c):
         return {"kind":"EXPLICIT_SCALAR","op":{"以上":"GE","以下":"LE","未満":"LT","より大き":"GT","より小さ":"LT","と等し":"EQ"}[m[3]],
                 "value":m[1],"unit":m[2],"ref":c["ref"]}
     m=re.search(head+r"(点灯|消灯|ON|OFF|HIGH|LOW)(?![A-Z0-9_])",quote)
-    return {"kind":"EXPLICIT_STATE","state":m[1],"ref":c["ref"]} if m else fallback
+    if m:
+        return {"kind":"EXPLICIT_STATE","state":m[1],"ref":c["ref"]}
+    matched=[e for e in encodings if e["role"]=="observation" and e["claim_ref"]==c["ref"] and e["design_term_ja"] in quote]
+    enc=None
+    if encoding_id is not None:
+        by_id=[e for e in matched if e["id"]==encoding_id]
+        need(len(by_id)==1,"selected observation encoding does not match claim")
+        enc=by_id[0]
+    elif len(matched)==1:
+        enc=matched[0]
+    if enc is not None:
+        key="value" if enc["value_kind"]=="EXPLICIT_SCALAR" else "state"
+        return {"kind":enc["value_kind"],"op":enc["op"] or "EQ",key:enc["value"],"unit":enc["unit"] or None,
+                "ref":c["ref"],"encoding_id":enc["id"],"source_ref":enc["source_ref"],
+                "source_doc_sha256":enc["source_doc_sha256"]}
+    return fallback
 
 
 def semantic(p,r):
@@ -380,6 +549,7 @@ def semantic(p,r):
     for group in ("inputs","observations","binding_needs","gaps"):
         need(isinstance(r[group],list) and len(r[group])<=128,"too many semantic entries")
     need(all(isinstance(g,str) and re.fullmatch(r"[A-Z][A-Z_0-9]{0,79}",g) for g in r["gaps"]),"invalid gap codes")
+    encodings=p.get("spec_encodings") or ()
     ins=[]; obs=[]
     for x in r["inputs"]:
         keys={"claim","kind","point","level","code_refs","value","unit"}
@@ -392,7 +562,7 @@ def semantic(p,r):
             need(any(re.search(CHANNEL[x["kind"]],t) for t in texts),"claimed CAN/hardware kind lacks specific evidence")
         if x["level"]=="EXTERNAL_BOUNDARY":
             need(x["point"] and x["kind"]!="UNKNOWN","external entry needs an identifiable point and channel")
-        span=choose_span(c,x);transition=chosen_value(span["rule"],x["value"],x["unit"])
+        span=choose_span(c,x,encodings);transition=chosen_value(span["rule"],x["value"],x["unit"])
         design_named=x["point"] and token_present(x["point"],span["fragment"])
         typed=any(y.get("boundary",{}).get("boundary_kind")==x["kind"] and
                   y.get("boundary",{}).get("boundary_level") in ("EXTERNAL","EXTERNAL_BOUNDARY") and
@@ -405,17 +575,29 @@ def semantic(p,r):
                     else "SOURCE_CANDIDATE" if x["point"] and code else "UNRESOLVED",
                     "bypasses_requested_scope":x["level"]=="INTERNAL_PROXY" and (span["channel"] in CHANNEL or r["scope"] in
                     {"CAN_DECODE","HARDWARE_INTERFACE","END_TO_END"})})
+    obs_keys={"claim","point","code_refs","timing"}
     for x in r["observations"]:
-        need(isinstance(x,dict) and set(x)=={"claim","point","code_refs","timing"},"invalid observation schema")
+        need(isinstance(x,dict) and set(x) in (obs_keys,obs_keys|{"encoding"}),"invalid observation schema")
         c=claim(p,x["claim"],{"expected"},"expected result must cite independent design, not implementation")
         point_support(p,c,x["point"],x["code_refs"])
-        obs.append({**x,"design_ref":c["ref"],"oracle_ja":c["quote"],"predicate":predicate(x["point"],c),
-                    "timing":time_rule(p,c,x["timing"])})
+        enc_id=x.get("encoding")
+        if enc_id is not None:
+            need(type(enc_id) is int,"invalid observation encoding id")
+        enc_matches=[e for e in encodings if e["role"]=="observation" and e["claim_ref"]==c["ref"] and e["design_term_ja"] in c["quote"]]
+        if enc_id is not None:
+            matched=[e for e in enc_matches if e["id"]==enc_id]
+            need(len(matched)==1,"unknown or mismatched observation encoding")
+            obs_enc=matched[0]
+        else:
+            obs_enc=enc_matches[0] if len(enc_matches)==1 else None
+            enc_id=obs_enc["id"] if obs_enc else None
+        obs.append({**x,"design_ref":c["ref"],"oracle_ja":c["quote"],"predicate":predicate(x["point"],c,encodings,enc_id),
+                    "timing":time_rule(p,c,x["timing"],obs_enc)})
     need({c["id"] for c in p["claims"] if c["field"]=="expected"}<=set(x["claim"] for x in obs),
          "a documented independent expectation was dropped")
     need({c["id"] for c in p["claims"] if c["field"]=="stimuli"}<=set(x["claim"] for x in ins),
          "an explicit design stimulus was dropped")
-    required={(c["id"],sp["span"]) for c in p["claims"] if c["field"]=="stimuli" for sp in design_spans(c)}
+    required={(c["id"],sp["span"]) for c in p["claims"] if c["field"]=="stimuli" for sp in design_spans(c,encodings)}
     need(required<={(x["claim"],x["span"]) for x in ins},"a required operation in a compound stimulus was dropped")
     concrete={(x["kind"],x["point"]) for x in ins if p["claims"][x["claim"]-1]["field"]=="stimuli" and x["point"]}
     need(not any(p["claims"][x["claim"]-1]["field"]!="stimuli" and (x["kind"],x["point"]) in concrete and
@@ -525,20 +707,24 @@ def records(p,r,s):
                          else "NOT_ALL_ROLES_PROVED","native_persistence":"NOT_ATTEMPTED","execution":"NOT_RUN"}
 
 
-def validate(p,r,trace=None):
+def validate(p,r,trace=None,probed=None):
     need(has_id(p,{PACKET,MODIFY_SURFACE}),"invalid surface packet digest")
     s=semantic(p,r)
     b=records(p,r,s)
     if "modify_sha256" in p or trace is not None:
         need(p["schema"]==MODIFY_SURFACE and trace and p.get("modify_sha256")==digest(trace),"missing or stale modify proof")
         modify.adjudicate(p,trace,s,b)
+    if "modified_proof_sha256" in p or probed is not None:
+        need(p["schema"]==MODIFY_SURFACE and probed and p.get("modified_proof_sha256")==digest(probed),"missing or stale modified probe proof")
+        modify.adjudicate_probed(p,probed,s,b)
     return s,b
 
 
 def check(args):
     p,r=load(args.packet),load(args.reply)
     trace=load(args.packet.with_name("modify.json")) if "modify_sha256" in p else None
-    s,b=validate(p,r,trace)
+    probed=load(args.packet.with_name("modified-proof.json")) if "modified_proof_sha256" in p else None
+    s,b=validate(p,r,trace,probed)
     route={"generator_verification":"NOT_VERIFIED_BY_OFFLINE_CHECK"}
     check_receipt(p,r,route,args.receipt,args.prompt)
     need(route["generator_verification"]=="MATCHED_OPERATOR_WIRE_RECEIPT","a captured local Pi/Qwen receipt is required")
@@ -549,6 +735,8 @@ def check(args):
     replay={"packet_header":{k:v for k,v in p.items() if k not in ("claims","code","purpose_ja")},"reply":r}
     if trace:
         replay["modify_trace"]=trace
+    if probed:
+        replay["modified_proof"]=probed
     dump(args.out/"binding-needs.json",seal({**b,**route,"semantic_sha256":semantic_file["sha256"],"replay":replay}))
     return {"semantic":s["semantic_state"],"inputs":len(s["inputs"]),"observations":len(s["observations"]),
             "bindings":len(b["requirements"]),"modify_proposals":sum(x["modify_proposal"] is not None for x in b["requirements"]),
