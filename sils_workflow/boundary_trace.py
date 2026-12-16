@@ -71,7 +71,7 @@ def checked_surface(args, context, files):
 
 class BoundaryWalk(ew.Walk):
     schema = BOUNDARY
-    rounds = 4
+    rounds = 6
     max_replies = rounds + 1
 
     def request_gaps_valid(self, gaps):
@@ -113,18 +113,47 @@ class BoundaryWalk(ew.Walk):
             if fact["section"] in ("input_sources", "output_observers", "silver_bindings"):
                 for key, line in fact["locations"]:
                     self.show(key, line, self.raw[key].split("\n")[line - 1])
+        if "D" in self.raw:
+            from .modified_access import MAX_SBS_REPLACE, MAX_SBS_SCHEDULE, scan_sbs
+
+            sbs_info = scan_sbs(self.raw["D"], [])
+            self.context["deployment_summary"] = sbs_info["summary"]
+            d_lines = self.raw["D"].split("\n")
+            show_d = set(sbs_info["schedule_lines"][:MAX_SBS_SCHEDULE]) | set(
+                sbs_info["replace_lines"][:MAX_SBS_REPLACE]
+            )
+            for n in sorted(show_d):
+                self.show("D", n, d_lines[n - 1])
         self.seed_lines = {key: dict(lines) for key, lines in self.lines.items()}
 
     def issue(self):
         # A literal registry query can reveal an alias. Only a code citation can support selecting it.
-        symbols = [target["symbol"] for target in self.context["targets"]]
-        symbols.extend(self.registry.by_line[n]["fields"]["source_symbol"]
-                       for n in self.lines.get("R", {}) if n in self.registry.by_line)
+        symbols_0 = [target["symbol"] for target in self.context["targets"] if target.get("symbol")]
+        symbols_0.extend(self.registry.by_line[n]["fields"]["source_symbol"]
+                         for n in self.lines.get("R", {}) if n in self.registry.by_line)
+        expr_re = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(?:(?:\.|->|::)[A-Za-z_][A-Za-z_0-9]*|\[[0-9]+\])*")
+        code_symbols = []
         for key, lines in self.lines.items():
             if key in self.names:
                 for line in lines.values():
-                    symbols.extend(re.findall(r"[A-Za-z_][A-Za-z_0-9]*(?:(?:\.|->|::)[A-Za-z_][A-Za-z_0-9]*|\[[0-9]+\])*", line))
-        found = [row for name in dict.fromkeys(symbols) for row in self.registry.symbols.get(name, [])]
+                    code_symbols.extend(expr_re.findall(line))
+        tier0 = [row for name in dict.fromkeys(symbols_0) for row in self.registry.symbols.get(name, [])]
+        tier1 = []
+        tier2 = []
+        prioritized_dirs = {"m", "modify", "modified", "input", "in", "write", "inout"}
+        for name in dict.fromkeys(code_symbols):
+            for row in self.registry.symbols.get(name, []):
+                if row["fields"]["direction"].lower() in prioritized_dirs:
+                    tier1.append(row)
+                else:
+                    tier2.append(row)
+        found = []
+        seen_rows = set()
+        for row in (*tier0, *tier1, *tier2):
+            key = (row["source"]["path"], row["source"]["line"])
+            if key not in seen_rows:
+                seen_rows.add(key)
+                found.append(row)
         self.context["typed_candidates"] = [dict(row["fields"], line=row["source"]["line"])
                                             for row in found[:MAX_EXPORTS]]
         self.context["omitted_records"] = max(0, len(found) - MAX_EXPORTS)

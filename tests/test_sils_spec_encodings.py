@@ -5,7 +5,7 @@ from copy import deepcopy
 
 import pytest
 
-from sils_workflow import native_procedure, native_surface
+from sils_workflow import code_constants, native_procedure, native_surface
 from sils_workflow.evidence import digest, hash_file
 from sils_workflow.native_procedure import SNAP, seal
 from test_sils_boundary_trace import HEADER
@@ -449,3 +449,286 @@ def test_spec_encodings_rejects_mismatched_frames_duration_and_order(tmp_path, s
                 *transcript(nat_dir, bad_val, "bad-v"), "--out", bad_dir3)
     assert res3["status"] == "BLOCKED_SEMANTIC_LOWERING"
     assert "NATIVE_ORACLE_OR_TRIGGER_ORDER_DIFFERS" in read(bad_dir3 / "result.json")["gaps"]
+
+
+def test_code_constants_parser_and_fail_closed_verification():
+    src = """/* #define COMMENT_ONLY 99 */
+// #define LINE_COMMENT 88
+#define DEC_CONST 42U
+#define HEX_CONST ((uint8)0x0AU)
+#define SHIFT_CONST (1U << 3)
+#define MULTI_CONST \\
+    (-7)
+#define OCTAL_AMBIGUOUS 012
+#define FN_MACRO(x) ((x) + 1)
+#define ALIAS_CONST HEX_CONST
+#define DUP_CONST 1
+#define DUP_CONST 2
+enum ModeState {
+    MODE_IDLE = 0,
+    MODE_ACTIVE,
+    MODE_MASK = SHIFT_CONST
+};
+void helper(void) {
+    int local_var = 77;
+    MODE_IDLE;
+}
+"""
+    got = code_constants.extract_code_constants(src)
+    assert got["DEC_CONST"][0]["value"] == 42 and got["DEC_CONST"][0]["kind"] == "CODE_MACRO"
+    assert got["HEX_CONST"][0]["value"] == 10
+    assert got["SHIFT_CONST"][0]["value"] == 8
+    assert got["MULTI_CONST"][0]["value"] == -7
+    assert got["ALIAS_CONST"][0]["value"] == 10
+    assert got["MODE_IDLE"][0]["value"] == 0 and got["MODE_IDLE"][0]["kind"] == "CODE_ENUM"
+    assert got["MODE_ACTIVE"][0]["value"] == 1
+    assert got["MODE_MASK"][0]["value"] == 8
+    for absent in ("COMMENT_ONLY", "LINE_COMMENT", "OCTAL_AMBIGUOUS", "FN_MACRO", "local_var"):
+        assert absent not in got
+
+    sha = "d" * 64
+    ex = [{"kind": "source", "path": "hdr/defs.h", "sha256": sha, "excerpt": src}]
+    assert code_constants.verify_code_constant(ex, "HEX_CONST", "10", kind="CODE_MACRO", source_doc="hdr/defs.h", source_doc_sha256=sha)
+    assert code_constants.verify_code_constant(ex, "MODE_ACTIVE", "1", kind="CODE_ENUM", source_doc="hdr/defs.h", source_doc_sha256=sha)
+    assert not code_constants.verify_code_constant(ex, "MODE_ACTIVE", "1", kind="CODE_MACRO", source_doc="hdr/defs.h", source_doc_sha256=sha)
+    assert not code_constants.verify_code_constant(ex, "DUP_CONST", "1", source_doc="hdr/defs.h", source_doc_sha256=sha)
+    assert not code_constants.verify_code_constant(ex, "HEX_CONST", "11", source_doc="hdr/defs.h", source_doc_sha256=sha)
+    assert not code_constants.verify_code_constant(ex, "HEX_CONST", "10", source_doc="other.h", source_doc_sha256=sha)
+    assert not code_constants.verify_code_constant(ex, "local_var", "77", source_doc="hdr/defs.h", source_doc_sha256=sha)
+
+
+def test_spec_encodings_code_macro_and_oracle_const_grounding(tmp_path, stage2):
+    root = tmp_path
+    hdr = root / "src/defs.h"
+    hdr_sha_text = (
+        "#define STATE_OFF (0U)\n"
+        "#define STATE_DETECTED ((uint8)0x02U)\n"
+        "enum { EVT_NONE = 0, EVT_TRIGGER = 1 };\n"
+    )
+    checked, _ = stage2(
+        input_text="トリガ設定を切り替える。",
+        output_text="規定状態で状態フラグが成立すること。",
+        source=(
+            '#include "defs.h"\n'
+            "int Trigger = 0;\n"
+            "int Flag = 0;\n"
+            "void step_fn(void) {\n"
+            "    int local_magic = 77;\n"
+            "    Flag = (Trigger == EVT_TRIGGER) ? STATE_DETECTED : STATE_OFF;\n"
+            "}\n"
+        ),
+        caps=False,
+    )
+    hdr.write_text(hdr_sha_text, encoding="utf-8")
+    hdr_sha = hash_file(hdr)
+    src_path = root / "src/example.c"
+    cli("matrix", "init", "--objectives", checked, "--code-root", root / "src",
+        "--model-file", root / "example.sil", "--project-id", "demo", "--model-id", "test",
+        "--model-version", "r1", "--code-revision", "one", "--out", root / "m0-init")
+    # Pin both example.c and defs.h into evidence & matrix
+    ev_doc = read(root / "m0-init/evidence.json")
+    ev_doc["bindings"][0]["reviewed"] = True
+    ev_doc["bindings"][0]["code_refs"] = [
+        {"path": "example.c", "sha256": hash_file(src_path), "line_start": 1, "line_end": 7, "symbol": "Flag"},
+        {"path": "defs.h", "sha256": hdr_sha, "line_start": 1, "line_end": 3, "symbol": "STATE_DETECTED"},
+    ]
+    save(root / "m0-ev.json", ev_doc)
+    cli("matrix", "build", "--objectives", checked, "--evidence", root / "m0-ev.json",
+        "--code-root", root / "src", "--model-file", root / "example.sil", "--out", root / "m0-built")
+    save(root / "matrix/matrix.json", read(root / "m0-built/matrix.json"))
+
+    # Verify spec_encodings rejects missing source excerpts or wrong value/kind
+    enc_hdr = SPEC_HEADER.strip() + ",source_kind,macro_name\n"
+    good_csv = "\n".join([
+        enc_hdr.strip(),
+        f"c1,stimulus,トリガ設定,TRANSITION,0->1,,,,,,defs.h,{hdr_sha},L3,,CODE_ENUM,EVT_NONE->EVT_TRIGGER",
+        f"c2,observation,規定状態,EXPLICIT_STATE,2,EQ,,,,,defs.h,{hdr_sha},L2,,CODE_MACRO,STATE_DETECTED",
+    ])
+    src_ex = [{"kind": "source", "path": "defs.h", "sha256": hdr_sha, "excerpt": hdr_sha_text}]
+    parsed = native_surface.spec_encodings([_csv_item("spec-encodings.csv", "e" * 64, good_csv.splitlines())], src_ex)
+    assert len(parsed) == 2 and parsed[1]["source_kind"] == "CODE_MACRO" and parsed[1]["macro_name"] == "STATE_DETECTED"
+    bad_csv = "\n".join([
+        enc_hdr.strip(),
+        f"c2,observation,規定状態,EXPLICIT_STATE,9,EQ,,,,,defs.h,{hdr_sha},L2,,CODE_MACRO,STATE_DETECTED",
+    ])
+    with pytest.raises(native_surface.NativeCheckError):
+        native_surface.spec_encodings([_csv_item("spec-encodings.csv", "e" * 64, bad_csv.splitlines())], src_ex)
+
+    # Test independent_oracle_constants in native_procedure with macro const vs assignment constant
+    eng = root / "eng"
+    eng.mkdir()
+    port = eng / "ports.csv"
+    port.write_text(HEADER + "input,example.sil,global,Trigger,demo.Trigger,uint8\noutput,example.sil,global,Flag,demo.Flag,int32\n", encoding="utf-8")
+    spec_file = eng / "spec-encodings.csv"
+    spec_file.write_text(good_csv + "\n", encoding="utf-8")
+    _, snap = target(root, resources=True)
+    snap["target"]["resources"]["io"] = [
+        {"io_name": "Trigger", "io_path": "demo.Trigger"},
+        {"io_name": "Flag", "io_path": "demo.Flag"},
+    ]
+    snap["target"]["resources"]["const"] = []
+    cap_file = root / "cap.json"
+    save(cap_file, seal({k: v for k, v in snap.items() if k != "sha256"}))
+    # Build direct design packet with both example.c and defs.h
+    cli("local_procedure", "pack", "--objectives", checked, "--matrix", root / "m0-built/matrix.json",
+        "--code-root", root / "src", "--objective", "a", "--out", root / "design-raw")
+    design_doc = read(root / "design-raw/packet.json")
+    # Inject Bench observation & signal_links manually into design? No, test native_procedure directly
+    # Build minimal design packet referencing example.c and defs.h via stage2 + evidence
+    claims = design_doc["claims"]
+    stim_ref = next(c["ref"] for c in claims if c["field"] == "stimuli")
+    exp_ref = next(c["ref"] for c in claims if c["field"] == "expected")
+    spec_file.write_text("\n".join([
+        enc_hdr.strip(),
+        f"{stim_ref},stimulus,トリガ設定,TRANSITION,0->1,,,,,,defs.h,{hdr_sha},L3,,CODE_ENUM,EVT_NONE->EVT_TRIGGER",
+        f"{exp_ref},observation,規定状態,EXPLICIT_STATE,2,EQ,,,,,defs.h,{hdr_sha},L2,,CODE_MACRO,STATE_DETECTED",
+    ]) + "\n", encoding="utf-8")
+    save(root / "native-mf.json", {
+        "schema": "sils-workflow.native-interface-evidence/1",
+        "project_id": 2,
+        "design_packet_id": design_doc["packet_id"],
+        "files": [
+            {"kind": "interface", "path": "ports.csv", "sha256": hash_file(port), "typed_lines": [2, 3]},
+            {"kind": "interface", "path": "spec-encodings.csv", "sha256": hash_file(spec_file), "line_start": 1, "line_end": 3},
+        ],
+    })
+    nat_args = type("A", (), {
+        "capture": cap_file, "design": root / "design-raw/packet.json",
+        "matrix": root / "matrix/matrix.json", "field_handoff": root / "plan.json",
+        "interface_root": eng, "interface_manifest": root / "native-mf.json",
+        "out": root / "nat-macro",
+    })()
+    native_procedure.packet(nat_args)
+    npkt = read(root / "nat-macro/packet.json")
+    defs_code_id = next(c["id"] for c in npkt["code"] if c["path"] == "defs.h")
+    ex_code_id = next(c["id"] for c in npkt["code"] if c["path"] == "example.c")
+    exp_claim_id = next(c["id"] for c in npkt["claims"] if c["field"] == "expected")
+    stim_claim_id = next(c["id"] for c in npkt["claims"] if c["field"] == "stimuli")
+
+    good_reply = {
+        "packet_id": npkt["packet_id"],
+        "status": "NATIVE",
+        "gaps": [],
+        "basis": [
+            {"no": 1, "design_claims": [stim_claim_id], "oracle_claims": []},
+            {"no": 2, "design_claims": [stim_claim_id, exp_claim_id], "oracle_claims": [exp_claim_id]},
+        ],
+        "resources": {
+            "const": [{
+                "values": {"const_name": "STATE_DETECTED", "const_value": "2"},
+                "design_claims": [exp_claim_id],
+                "code_refs": [defs_code_id],
+                "interface_refs": [],
+            }],
+            "io": [],
+            "lib": [],
+        },
+        "steps_doc": {
+            "input_signals": [["Trigger", "demo.Trigger"]],
+            "expected_signals": [["Flag", "demo.Flag"]],
+            "steps": [
+                {"no": 1, "inputs": ["0"], "expecteds": ["-"], "timing": "-"},
+                {"no": 2, "inputs": ["1"], "expecteds": ["== STATE_DETECTED"], "timing": "-"},
+            ],
+        },
+    }
+    res, plan, _ = native_procedure.validate(npkt, good_reply, read(cap_file))
+    assert res["status"] == "BLOCKED_DEPENDENCIES" and res["missing"]["const"] == ["STATE_DETECTED"]
+    assert plan["const"][0]["key"] == "STATE_DETECTED"
+
+    # Reject local variable assignment literal masquerading as macro constant
+    bad_assign = deepcopy(good_reply)
+    bad_assign["resources"]["const"][0] = {
+        "values": {"const_name": "local_magic", "const_value": "77"},
+        "design_claims": [exp_claim_id],
+        "code_refs": [ex_code_id],
+        "interface_refs": [],
+    }
+    bad_assign["steps_doc"]["steps"][1]["expecteds"] = ["== local_magic"]
+    with pytest.raises(ValueError, match="independent spec"):
+        native_procedure.validate(npkt, bad_assign, read(cap_file))
+
+    # Reject macro constant without an expected design claim
+    bad_claim = deepcopy(good_reply)
+    bad_claim["resources"]["const"][0]["design_claims"] = [stim_claim_id]
+    with pytest.raises(ValueError, match="independent spec"):
+        native_procedure.validate(npkt, bad_claim, read(cap_file))
+
+    # Reject macro constant whose const_value contradicts the #define value
+    bad_val = deepcopy(good_reply)
+    bad_val["resources"]["const"][0]["values"]["const_value"] = "99"
+    with pytest.raises(ValueError, match="independently cited literal|independent spec"):
+        native_procedure.validate(npkt, bad_val, read(cap_file))
+
+
+def test_matrix_allows_supported_condition_stimulus_without_duplication(tmp_path, stage2):
+    root = tmp_path
+    checked_path, _ = stage2(
+        input_text="設定切替を切り替える。",
+        output_text="規定状態で出力フラグが成立すること。",
+        source=(
+            "int In = 0;\n"
+            "int Out = 0;\n"
+            "void step_fn(void) { Out = In ? 1 : 0; }\n"
+        ),
+        caps=True,
+    )
+    # Recast the objective as a mode/guard-based requirement: empty stimuli, non-empty conditions.
+    chk_doc = read(checked_path)
+    row = chk_doc["objectives"][0]
+    row["conditions"] = row["stimuli"]
+    row["stimuli"] = []
+    row["text_findings"] = ["NO_STATED_STIMULUS", "NO_STATED_PRECONDITION"]
+    cond_only_checked = root / "checked-cond.json"
+    save(cond_only_checked, chk_doc)
+
+    # First, unlinked condition still fails with NO_GROUNDED_STIMULUS.
+    ev_doc = read(root / "e.json")
+    ev_doc["bindings"][0]["objective_sha256"] = digest(row)
+    ev_doc["bindings"][0]["signal_links"] = [
+        lnk for lnk in ev_doc["bindings"][0]["signal_links"] if lnk["field"] == "expected"
+    ]
+    ev_unlinked = root / "ev-unlinked.json"
+    save(ev_unlinked, ev_doc)
+    cli("matrix", "build", "--objectives", cond_only_checked, "--evidence", ev_unlinked,
+        "--code-root", root / "src", "--model-file", root / "example.sil",
+        "--capabilities", root / "c.json", "--out", root / "m-unlinked")
+    m_unlinked = read(root / "m-unlinked/matrix.json")["rows"][0]
+    assert m_unlinked["testability"] == "NEEDS_EVIDENCE"
+    assert "NO_GROUNDED_STIMULUS" in m_unlinked["reason_codes"]
+
+    # Second, linking conditions with a SUPPORTED runtime_write stimulus reaches TESTABLE.
+    cond_cite = row["conditions"][0]
+    ev_doc["bindings"][0]["signal_links"].append({
+        "field": "conditions", "ref": cond_cite["ref"], "quote": cond_cite["quote"],
+        "role": "stimulus", "path": "demo.In", "claim_evidence_ref": "cond-stim-1",
+    })
+    ev_linked = root / "ev-linked.json"
+    save(ev_linked, ev_doc)
+    cli("matrix", "build", "--objectives", cond_only_checked, "--evidence", ev_linked,
+        "--code-root", root / "src", "--model-file", root / "example.sil",
+        "--capabilities", root / "c.json", "--out", root / "m-linked")
+    m_linked = read(root / "m-linked/matrix.json")["rows"][0]
+    assert m_linked["testability"] == "TESTABLE"
+    assert m_linked["reason_codes"] == []
+
+    # Local procedure pack accepts the grounded condition-stimulus matrix row cleanly.
+    cli("local_procedure", "pack", "--objectives", cond_only_checked, "--matrix", root / "m-linked/matrix.json",
+        "--code-root", root / "src", "--objective", "a", "--out", root / "design-cond")
+    design_cond = read(root / "design-cond/packet.json")
+    assert design_cond["stage2_testability"] == "TESTABLE"
+
+    # verified_links still rejects condition links whose role is observation when stimuli is empty.
+    from sils_workflow.procedures import verified_links
+    obs_only_row = {
+        "signal_refs": [
+            (
+                {**s, "role": "observation", "evidence_kind": "runtime_read"}
+                if s["field"] == "conditions"
+                else s
+            )
+            for s in m_linked["signal_refs"]
+        ]
+    }
+    with pytest.raises(ValueError, match="incomplete testable objective"):
+        verified_links(obs_only_row, row)

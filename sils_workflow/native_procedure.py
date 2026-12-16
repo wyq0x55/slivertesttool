@@ -250,6 +250,8 @@ def proposals(pkt,reply):
                       any(native_path_evidence(name,a) for a in [*f,*({**x,"kind":"source"} for x in c)])),
                      "new I/O path needs the exact independently exported native path; C symbols alone are insufficient")
             elif sheet=="const":
+                from .code_constants import parse_c_numeric, verify_code_constant
+                from .native_surface import spec_encodings
                 val=v.get("const_value")
                 need(type(val) in (str,int,float) and str(val).strip(),"empty or invalid proposed constant")
                 supported=any(contained(val,s) for s in [*(x["quote"] for x in d),*(a["excerpt"] for a in c+f)])
@@ -262,6 +264,25 @@ def proposals(pkt,reply):
                             except ValueError:
                                 continue
                             supported=True
+                            break
+                code_sources = [*c, *(a for a in f if a.get("kind") == "source")]
+                if not supported and code_sources:
+                    dataname = str(v.get("const_dataname") or "").strip()
+                    supported = (
+                        verify_code_constant(code_sources, name, val)
+                        or (bool(dataname) and verify_code_constant(code_sources, dataname, val))
+                    )
+                if not supported and f:
+                    val_num = parse_c_numeric(str(val))
+                    all_sources = [*pkt.get("code", []), *(a for a in pkt.get("interface_evidence", []) if a.get("kind") == "source")]
+                    for enc in spec_encodings(f, all_sources):
+                        parts = enc["value"].split("->") if enc["value_kind"] == "TRANSITION" else [enc["value"]]
+                        for pval in parts:
+                            pnum = parse_c_numeric(pval)
+                            if (val_num is not None and pnum is not None and val_num == pnum) or str(val).strip() == pval:
+                                supported = True
+                                break
+                        if supported:
                             break
                 need(supported,"new constant value lacks an independently cited literal or input domain")
             else:
@@ -371,7 +392,7 @@ def load_surface(args, design, snap, interface_evidence=()):
              "unresolved modified role or semantic gap")
     if doc.get("spec_encodings") is not None:
         from .native_surface import spec_encodings
-        need(spec_encodings(interface_evidence)==doc["spec_encodings"],
+        need(spec_encodings(interface_evidence, design.get("code", ()))==doc["spec_encodings"],
              "reopen the same companion spec encodings")
     return {**({"modify_sha256":digest(trace)} if trace else {}),
             **({"modified_proof_sha256":digest(probed)} if probed else {}),
@@ -508,6 +529,19 @@ def prepare_packet(args):
     linked=load_surface(args,design,snap,p["interface_evidence"])
     if linked:
         p["semantic_handoff"]=linked
+    existing_io={r["io_path"] for r in p["target_resources"]["io"] if r.get("io_path")}
+    missing_io=sorted({
+        path for path in (
+            *(x.get("path") for x in p["current_signals"]),
+            *((b.get("native_path") or b.get("path")) for b in (linked or {}).get("bindings",[])),
+        )
+        if isinstance(path,str) and path and path not in existing_io
+    })
+    if missing_io:
+        p["unregistered_target_io"]=[
+            {"io_path":path,"in_target_resources_io":False,"requires_resources_io_proposal":True}
+            for path in missing_io
+        ]
     p["packet_id"]=digest(p)
     payload=json.dumps(p,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
     need(len(payload)<=MAX_PROMPT, "native prompt exceeds its bound; use fewer relevant reference examples")
@@ -676,6 +710,9 @@ def independent_oracle_constants(body, libs, proposed, pkt):
         return has
     walk(body,set())
     queue=list(found)
+    from .code_constants import parse_c_numeric, verify_code_constant
+    from .native_surface import spec_encodings
+    all_sources=[*pkt.get("code",[]),*(a for a in pkt.get("interface_evidence",[]) if a.get("kind")=="source")]
     while queue:
         name=queue.pop()
         if name in visited:
@@ -684,10 +721,32 @@ def independent_oracle_constants(body, libs, proposed, pkt):
         proposal=proposed[("const",name)]; vals=proposal["values"]
         ds=[pkt["claims"][i-1] for i in proposal["design_claims"] if pkt["claims"][i-1]["field"]=="expected"]
         val=str(vals["const_value"])
+        iface_refs=refs(pkt["interface_evidence"],proposal.get("interface_refs",[]),"foreign interface oracle")
+        code_refs=refs(pkt["code"],proposal["code_refs"],"foreign code oracle")
+        claim_by_ref={c["ref"]:c["quote"] for c in ds}
+        val_num=parse_c_numeric(val)
+        enc_ok=False
+        if ds and iface_refs:
+            for enc in spec_encodings(iface_refs,all_sources):
+                if enc["role"]!="observation" or enc["claim_ref"] not in claim_by_ref:
+                    continue
+                if enc["design_term_ja"] not in claim_by_ref[enc["claim_ref"]]:
+                    continue
+                enc_num=parse_c_numeric(enc["value"])
+                if (val_num is not None and enc_num is not None and val_num==enc_num) or val.strip()==enc["value"]:
+                    enc_ok=True
+                    break
+        cited_sources=[*code_refs,*(a for a in iface_refs if a.get("kind")=="source")]
+        dataname=str(vals.get("const_dataname") or "").strip()
+        macro_ok=bool(cited_sources) and (
+            verify_code_constant(cited_sources,name,val) or
+            (bool(dataname) and verify_code_constant(cited_sources,dataname,val))
+        )
         need(ds and (any(contained(val,c["quote"]) for c in ds) or
-             vals.get("const_jname") and any(str(vals["const_jname"]) in c["quote"] for c in ds) and
-             any(a["kind"]=="interface" and str(vals["const_jname"]) in a["excerpt"] and contained(val,a["excerpt"])
-                 for a in refs(pkt["interface_evidence"],proposal.get("interface_refs",[]),"foreign interface oracle"))),
+             (vals.get("const_jname") and any(str(vals["const_jname"]) in c["quote"] for c in ds) and
+              any(a["kind"]=="interface" and str(vals["const_jname"]) in a["excerpt"] and contained(val,a["excerpt"])
+                  for a in iface_refs)) or
+             enc_ok or macro_ok),
              "a new expected constant needs independent spec or documented interface semantics; not implementation output")
         queue.extend(names_in(val,set())-visited)
 

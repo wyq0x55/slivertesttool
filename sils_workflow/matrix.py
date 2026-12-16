@@ -215,7 +215,11 @@ def join_row(obj, binding, index, evidence, signals, exclusions, global_blocks, 
             proven.add(claim)
         else:
             reasons.append("MAPPED_SIGNAL_UNSUPPORTED")
-    if not obj["stimuli"]:
+    has_grounded_stimulus = bool(obj["stimuli"]) or any(
+        s["role"] == "stimulus" and s["availability"] == "SUPPORTED" and s["field"] in ("conditions", "preconditions")
+        for s in signal_refs
+    )
+    if not has_grounded_stimulus:
         reasons.append("NO_GROUNDED_STIMULUS")
     if not obj["expected"]:
         reasons.append("NO_GROUNDED_EXPECTATION")
@@ -229,7 +233,7 @@ def join_row(obj, binding, index, evidence, signals, exclusions, global_blocks, 
         if not global_blocks and not review:
             # An apparent positive route and an objective-wide impossibility need human reconciliation
             # even when the code anchor has not yet been reviewed.
-            if obj["stimuli"] and obj["expected"] and claims <= proven:
+            if has_grounded_stimulus and obj["expected"] and claims <= proven:
                 reasons.append("CONFLICTING_CAPABILITY_EVIDENCE")
             else:
                 result = "NOT_TESTABLE"

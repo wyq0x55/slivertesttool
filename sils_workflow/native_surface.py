@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .evidence import digest, dump, load
 from . import modify
+from .code_constants import verify_code_constant
 from .local_procedure import LEGACY, MODIFY_SURFACE, PACKET as DESIGN, check_receipt, new_private, sources
 from .native_procedure import NATIVE, NativeCheckError, interface_records, need, seal
 from .procedure_choices import DESIGN_UNITS, INPUT, domain, number, validate_value
@@ -260,8 +261,8 @@ def exports(evidence, *, include_scalars=False):
     return rows
 
 
-def spec_encodings(proof):
-    """Parse companion specification parameter encodings with full source provenance."""
+def spec_encodings(proof, source_excerpts=()):
+    """Parse companion specification or pinned code-constant encodings with full provenance."""
     out = []
     for ev in proof:
         if ev.get("kind") != "interface" or Path(ev["path"]).suffix.lower() != ".csv":
@@ -298,6 +299,48 @@ def spec_encodings(proof):
                      "invalid companion encoding value")
                 need(op in {"", "EQ", "NE", "GE", "LE", "GT", "LT"}, "invalid companion encoding operator")
                 need(unit == "" or unit in DESIGN_UNITS, "invalid companion unit")
+            source_kind = (row.get("source_kind") or "SPEC").upper()
+            need(source_kind in {"SPEC", "CODE_MACRO", "CODE_ENUM"},
+                 "invalid companion encoding source_kind")
+            macro_name = row.get("macro_name") or None
+            if source_kind in {"CODE_MACRO", "CODE_ENUM"}:
+                need(bool(macro_name), "missing macro_name for code constant companion encoding")
+                all_sources = [*source_excerpts, *(x for x in proof if x.get("kind") == "source")]
+                need(bool(all_sources), "code constant companion encoding requires pinned source excerpts")
+                if vkind == "TRANSITION":
+                    mm = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)->([A-Za-z_][A-Za-z0-9_]*)", macro_name)
+                    need(mm is not None and mm[1] != mm[2], "invalid transition macro_name")
+                    vfrm, _, vto = val.partition("->")
+                    ok_code = (
+                        verify_code_constant(
+                            all_sources,
+                            mm[1],
+                            vfrm,
+                            kind=source_kind,
+                            source_doc=row["source_doc"],
+                            source_doc_sha256=row["source_doc_sha256"],
+                        )
+                        and verify_code_constant(
+                            all_sources,
+                            mm[2],
+                            vto,
+                            kind=source_kind,
+                            source_doc=row["source_doc"],
+                            source_doc_sha256=row["source_doc_sha256"],
+                        )
+                    )
+                else:
+                    need(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", macro_name) is not None,
+                         "invalid macro_name for code constant companion encoding")
+                    ok_code = verify_code_constant(
+                        all_sources,
+                        macro_name,
+                        val,
+                        kind=source_kind,
+                        source_doc=row["source_doc"],
+                        source_doc_sha256=row["source_doc_sha256"],
+                    )
+                need(ok_code, "companion code macro encoding does not match pinned source definition")
             tkind = row["timing_kind"]
             need(tkind in {"", "UNSPECIFIED", "WITHIN", "HOLD", "FRAMES", "EXACT_SAMPLE"},
                  "invalid companion timing_kind")
@@ -317,7 +360,7 @@ def spec_encodings(proof):
                      "unexpected timing_qty for timing_kind")
             need(tunit == "" or tunit in {"frame", "frames"} or tunit in DESIGN_UNITS,
                  "invalid companion timing_unit")
-            out.append({
+            entry = {
                 "id": len(out) + 1,
                 "claim_ref": row["claim_ref"],
                 "role": role,
@@ -334,7 +377,11 @@ def spec_encodings(proof):
                 "source_doc_sha256": row["source_doc_sha256"],
                 "source_ref": row["source_ref"],
                 "source": {"path": ev["path"], "sha256": ev["sha256"], "line": line},
-            })
+            }
+            if source_kind != "SPEC" or macro_name is not None:
+                entry["source_kind"] = source_kind
+                entry["macro_name"] = macro_name
+            out.append(entry)
     return out
 
 
@@ -394,9 +441,9 @@ def pack(args):
     need(not any(Path(c["path"]).suffix.lower()==".sbs" or shape["reference_sha256"] and
                  c.get("sha256")==shape["reference_sha256"] for c in code),"reference SBS cannot become target source evidence")
     registry=exports(proof)
-    encodings=spec_encodings(proof)
+    encodings=spec_encodings(proof,code)
     if complete:
-        tables=[x for x in proof if x["kind"]=="interface" and Path(x["path"]).suffix.lower()==".csv" and not any(spec_encodings([x]))]
+        tables=[x for x in proof if x["kind"]=="interface" and Path(x["path"]).suffix.lower()==".csv" and not any(spec_encodings([x],code))]
         need(len(tables)==1 and len(registry)==tables[0]["line_end"]-1,
              "need one complete single-line-record registry without omitted aliases")
     schema=MODIFY_SURFACE if any(modify.modified(x["fields"]) for x in registry) else PACKET

@@ -84,6 +84,7 @@ def verified_links(row, obj):
     claims = {(f, c["ref"], c["quote"]) for f in FIELDS for c in obj[f]}
     links = objects(row.get("signal_refs"), "signal_refs")
     seen = set()
+    has_grounded_stimulus = bool(obj["stimuli"])
     for s in links:
         field = text(s.get("field"), "field")
         claim = (field, text(s.get("ref"), "ref"), text(s.get("quote"), "quote"))
@@ -96,7 +97,9 @@ def verified_links(row, obj):
              ("runtime_write" if role == "stimulus" else "runtime_read"), "unproved runtime operation")
         for k in ("path", "claim_evidence_ref", "evidence_ref"):
             text(s.get(k), k)
-    need(obj["stimuli"] and obj["expected"] and seen == claims, "incomplete testable objective")
+        if role == "stimulus" and field in ("conditions", "preconditions"):
+            has_grounded_stimulus = True
+    need(has_grounded_stimulus and obj["expected"] and seen == claims, "incomplete testable objective")
     # Sorted indexes are only valid for this particular matrix fingerprint.
     return sorted(links, key=lambda s: (ORDER[s["field"]], s["ref"], s["quote"], s["path"], s["role"]))
 
@@ -141,6 +144,8 @@ def materialize(params, links):
     steps = []
     mapped = set()
     previous = None
+    has_explicit_stimuli = any(x["field"] == "stimuli" for x in links)
+    explicit_stimulus_seen = False
     stimulus_seen = False
     for index, p in enumerate(params, 1):
         need(isinstance(p, dict) and set(p) == required, "unknown or missing parameter keys")
@@ -159,10 +164,14 @@ def materialize(params, links):
         text(p["parameter_evidence_ref"], "parameter_evidence_ref")
         text(p["timing_evidence_ref"], "timing_evidence_ref")
         if link["field"] in ("preconditions", "conditions"):
-            need(not stimulus_seen, "precondition or guard must precede the stimulus in this profile")
+            need(not explicit_stimulus_seen, "precondition or guard must precede the stimulus in this profile")
         if link["field"] == "expected":
             need(stimulus_seen, "expected observation precedes the cited stimulus")
-        stimulus_seen |= link["field"] == "stimuli"
+        if link["field"] == "stimuli":
+            explicit_stimulus_seen = True
+            stimulus_seen = True
+        elif not has_explicit_stimuli and is_set and link["field"] in ("conditions", "preconditions"):
+            stimulus_seen = True
         mapped.add(i)
         steps.append({"index": index, "operation": "SET" if is_set else "CHECK",
                       **{k: link[k] for k in ("field", "ref", "quote", "path", "claim_evidence_ref", "evidence_ref")},

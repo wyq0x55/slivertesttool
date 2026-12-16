@@ -127,6 +127,10 @@ def test_typed_export_is_not_runtime_and_missing_io_is_a_plan_only(tmp_path, sta
     response = transcript(root / "surface", reply, "fixture-b")
     info = flow(*args, *scope, *response, "--out", root / "native")
     assert info["status"] == "NEEDS_NATIVE_RESPONSE" and info["capability"] == "NOT_ALL_ROLES_PROVED"
+    assert read(root / "native/packet.json")["unregistered_target_io"] == [
+        {"io_path": "demo.In", "in_target_resources_io": False, "requires_resources_io_proposal": True},
+        {"io_path": "demo.Out", "in_target_resources_io": False, "requires_resources_io_proposal": True},
+    ]
     check, answer = second(root, resources=False)
     result = flow(*check, *transcript(root / "native", answer, "fixture-c"), "--out", root / "checked")
     assert result["status"] == "BLOCKED_DEPENDENCIES" and result["missing"]["io"] == 2
@@ -147,6 +151,7 @@ def test_replay_current_roles_four_fields_case_patch_and_exact_readback(tmp_path
     save(root / "before.json", seal(snap))
     info = flow(*args, *scope, *response, "--out", root / "native")
     assert info["status"] == "NEEDS_NATIVE_RESPONSE" and info["capability"] == "ALL_LISTED_ROLES_PROVED"
+    assert "unregistered_target_io" not in read(root / "native/packet.json")
     assert read(root / "native/packet.json")["row_binding"]["test_id"] == "00-X9"
     check, answer = second(root)
     cli("flow", *check, *transcript(root / "native", answer, "fixture-a"), "--out", root / "reused", ok=False)
