@@ -1,6 +1,6 @@
 ---
 name: silver-cli
-description: Use the Silver Test Platform CLI to search projects and runs, run Silver tests, report steps with results, edit steps, rerun, and drive the unit-test pipeline (configure, generate, evidence, revise, review, export). Trigger on silver_cli, Silver CLI, silver-cli.pyz, running or searching tests, test reports, failed test investigation, jdgrslt, 手顺, 测试结果, 失败测试, 查看日志, 重跑, 单元测试生成, or ut job when the request concerns this platform. Does not cover server deployment or direct database administration.
+description: Use the Silver Test Platform CLI to search projects and runs, manage models and source/test-env archives, run Silver tests, report steps with results, edit steps, rerun, and drive the unit-test pipeline (configure, generate, evidence, revise, review, export). Trigger on silver_cli, Silver CLI, silver-cli.pyz, running or searching tests, test reports, failed test investigation, source pull/upload, jdgrslt, 手顺, 测试结果, 失败测试, 查看日志, 重跑, 单元测试生成, or ut job when the request concerns this platform. Does not cover server deployment or direct database administration.
 ---
 
 # Silver CLI
@@ -85,11 +85,30 @@ keys are only needed for low-level calls.
 - Edit: `case set PID TEST_ID --set purpose=...`, `case add/copy/delete`,
   and `row set PID --sheet const|io|lib --key NAME --set FIELD=VALUE`. All use
   the item version check; never retry a `VERSION_CONFLICT` blindly.
+- Create/patch pool & `lib` rows: `row set` only updates existing rows. Create
+  new `const`/`io` entries with `call items.add_pool_entry --param project_id=PID --param sheet=const|io --json @body.json --dry-run|--confirm`,
+  and create/patch `lib` rows via `call items.create_item` / `items.patch_item`
+  with `lib_stb` encoded as a **JSON string** (`json.dumps(...)`, never a raw nested object or `row set --set lib_stb=...`, which stores Python `str()` repr and causes `"Invalid lib_stb JSON"` on `task run`). Note: slot 2 of `input_signals`/`expected_signals` passes verbatim `io_path` to Silver, not logical `io_name` aliases.
 - Batch: `task run PID --failed|--not-run|--all --confirm`. Inspect
   `failed_checks` (step, target, expected, observed) before editing steps.
 - Report: `task report PID [--test-id ...] [--status failed|not_run]
   [--output report.md]` lists each case's steps with its latest run, verdict
   and errors. Read results from the platform; do not rerun only to learn them.
+
+## Models and source environments
+
+- Models: `model list PID`, `model upload PID --name N --version V --dll ... --sbs ... --pdb ... [--sil ...] [--extra ...] --dry-run|--confirm`, and `model use PID --name N [--model-id ID] --dry-run|--confirm`.
+- Source & test-env snapshots (`product_src`, `test_env`, `specifications`, `workspace`):
+  - List / show / browse / search online without a full download:
+    `source list PID [--kind KIND] [--active]`, `source show PID SOURCE_ID`,
+    `source tree PID SOURCE_ID [--path DIR]`,
+    `source read PID SOURCE_ID --path FILE [--start-line 1 --end-line 120]`,
+    `source search PID SOURCE_ID --q QUERY [--mode content|name] [--glob "*.c"]`.
+  - Pull verified active snapshots (`--dest/<kind>/` + `.silver-workspace.json`, SHA-256 checked):
+    `source pull PID --dest ./sils_ws [--kind ...] [--force]`, or archive only via `source download PID SOURCE_ID --output FILE.zip`.
+  - Upload revised harness or zip/folder snapshot (default excludes `.git`):
+    `source upload PID --kind test_env (--dir PATH | --zip FILE) [--name ...] [--version ...] [--note ...] [--no-activate] --dry-run|--confirm`,
+    plus `source update`, `source activate`, and `source delete` (both `--dry-run` then `--confirm`).
 
 ## Unit-test pipeline
 
