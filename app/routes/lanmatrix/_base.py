@@ -345,7 +345,12 @@ def _conflict(exc):
 
 
 def _service_err(exc):
-    status = {"NOT_FOUND": 404, "DUPLICATE": 409, "PERMISSION_DENIED": 403}.get(exc.code, 400)
+    status = {
+        "NOT_FOUND": 404,
+        "DUPLICATE": 409,
+        "PROJECT_LOCKED": 409,
+        "PERMISSION_DENIED": 403,
+    }.get(exc.code, 400)
     return err(exc.code, str(exc), details=exc.details, status=status)
 
 

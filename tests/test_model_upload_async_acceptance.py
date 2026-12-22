@@ -337,7 +337,7 @@ def test_dedicated_generator_cannot_steal_a_busy_license_or_race_prewarm(tmp_pat
 def test_migration_preserves_ready_models_and_creates_empty_job_queue(app_ctx, client, project):
     from sqlalchemy import inspect, text
 
-    from app.migrations.runner import run_migrations
+    from app.migrations.runner import HEAD_REVISION, run_migrations
 
     previous = client.post(root(project) + "/upload", data=bundle(), headers=CSRF)
     assert previous.status_code == 201
@@ -348,8 +348,8 @@ def test_migration_preserves_ready_models_and_creates_empty_job_queue(app_ctx, c
         with db.engine.begin() as conn:
             conn.execute(text("DROP TABLE lm_model_upload_jobs"))
             conn.execute(text("UPDATE alembic_version SET version_num='0009_curve_view_books'"))
-        assert run_migrations(db.engine) == "0010_model_upload_jobs"
-        assert run_migrations(db.engine) == "0010_model_upload_jobs"
+        assert run_migrations(db.engine) == HEAD_REVISION
+        assert run_migrations(db.engine) == HEAD_REVISION
         assert inspect(db.engine).has_table("lm_model_upload_jobs")
     assert get_models(client, project) == [ready] and get_jobs(client, project) == []
     assert accepted(client, project, "v2")["status"] == "queued"

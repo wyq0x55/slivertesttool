@@ -1,0 +1,206 @@
+{% extends "lanmatrix/base_lm.html" %}
+{% from "lanmatrix/_crumb.html" import project_crumb %}
+{% from "lanmatrix/_settings_tabs.html" import settings_tabs with context %}
+{% block styles %}<link rel="stylesheet" href="{{ static_asset_url('css/lanmatrix-sources.css') }}">{% endblock %}
+{% block title %}源码与环境{% endblock %}
+{% block crumb %}{{ project_crumb(project_id, "源码与环境", "设置") }}{% endblock %}
+{% block content %}
+<div class="content lm-sources"
+     data-project-id="{{ project_id }}"
+     data-can-upload="{{ 1 if project_capabilities.upload_sources else 0 }}"
+     data-can-delete="{{ 1 if project_capabilities.delete_sources else 0 }}"
+     data-editable="{{ 1 if (project and project.is_editable) else 0 }}">
+  {{ settings_tabs(project_id, "sources") }}
+  <div class="page-head">
+    <div class="ttl">
+      <h1>源码与环境</h1>
+      <p>上传产品源代码（只读基线）、测试环境与改编层（可修改迭代）及设计规格书，支持版本留痕、在线检索与 CLI 一键拉取。</p>
+    </div>
+    <div class="head-actions">
+      <button type="button" id="lm-src-upload-toggle" aria-expanded="false" aria-controls="lm-src-upload-panel" class="btn btn-primary" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        上传源码 / 环境
+      </button>
+    </div>
+  </div>
+
+  <div class="lm-src-cli-bar">
+    <span>本地 Agent / Silver CLI 拉取命令：</span>
+    <code id="lm-src-cli-cmd">silver-cli source pull {{ project_id }} --dest ./sils_ws</code>
+    <button type="button" class="btn btn-sm" id="lm-src-cli-copy">复制命令</button>
+  </div>
+
+  <div class="state err" id="lm-src-error" role="alert" hidden></div>
+
+  <section aria-labelledby="lm-src-summary-title">
+    <h2 id="lm-src-summary-title" class="lm-sr-only">当前生效工作区边界快照</h2>
+    <div class="lm-src-cards" id="lm-src-cards">
+      <div class="muted">加载中…</div>
+    </div>
+  </section>
+
+  <section class="lm-src-upload-panel" id="lm-src-upload-panel" aria-labelledby="lm-src-upload-title" hidden>
+    <h2 id="lm-src-upload-title">上传源码或测试环境</h2>
+    <form id="lm-src-upload-form">
+      <div class="lm-src-form-grid">
+        <div class="lm-src-field">
+          <label for="lm-src-kind">工作区类别</label>
+          <select id="lm-src-kind" class="ipt">
+            <option value="product_src">产品源代码 (product_src · 只读基线)</option>
+            <option value="test_env">测试环境 (test_env · 可编辑迭代)</option>
+            <option value="specifications">设计规格书 (specifications · 只读基准)</option>
+            <option value="workspace">完整工作区 (workspace · 可编辑整合包)</option>
+          </select>
+        </div>
+        <div class="lm-src-field">
+          <label for="lm-src-name">名称（可留空，默认使用文件名）</label>
+          <input id="lm-src-name" class="ipt" maxlength="120" autocomplete="off" placeholder="例如：ECU_Safety_Env">
+        </div>
+        <div class="lm-src-field">
+          <label for="lm-src-version">版本号（可选）</label>
+          <input id="lm-src-version" class="ipt" maxlength="64" autocomplete="off" spellcheck="false" placeholder="例如：v1.2.0">
+        </div>
+        <div class="lm-src-field">
+          <fieldset class="lm-src-fieldset">
+            <legend class="lm-src-mode-legend">上传方式</legend>
+            <label class="lm-src-radio">
+              <input type="radio" name="upload_mode" id="lm-src-mode-zip" value="zip" checked>
+              <span>.zip 压缩包</span>
+            </label>
+            <label class="lm-src-radio">
+              <input type="radio" name="upload_mode" id="lm-src-mode-folder" value="folder">
+              <span>本地文件夹</span>
+            </label>
+          </fieldset>
+        </div>
+        <div class="lm-src-field lm-src-field-wide" id="lm-src-archive-wrap">
+          <label for="lm-src-archive">选择 .zip 压缩包</label>
+          <input id="lm-src-archive" type="file" accept=".zip,application/zip" class="ipt">
+        </div>
+        <div class="lm-src-field lm-src-field-wide" id="lm-src-folder-wrap" hidden>
+          <label for="lm-src-folder">选择本地文件夹（自动保留相对目录结构并忽略 .git）</label>
+          <input id="lm-src-folder" type="file" webkitdirectory directory multiple class="ipt">
+          <span class="muted" id="lm-src-folder-info">未选择文件夹</span>
+        </div>
+        <div class="lm-src-field lm-src-field-wide">
+          <label for="lm-src-note">版本说明（可选）</label>
+          <textarea id="lm-src-note" class="ipt" rows="2" maxlength="4000" placeholder="说明本次包含的源码范围、测试适配层改动或构建说明"></textarea>
+        </div>
+      </div>
+      <div class="lm-src-upload-foot">
+        <label class="lm-src-radio">
+          <input type="checkbox" id="lm-src-activate" checked>
+          <span>上传后立即设为该类别的当前生效版本</span>
+        </label>
+        <span class="lm-grow"></span>
+        <button type="button" class="btn btn-sm" id="lm-src-upload-cancel">收起</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="lm-src-submit">开始上传</button>
+      </div>
+      <div class="lm-src-progress-wrap" id="lm-src-progress-wrap" hidden>
+        <progress id="lm-src-progress" max="100" value="0"></progress>
+        <span id="lm-src-progress-text">0%</span>
+      </div>
+      <div class="login-err" id="lm-src-upload-err" role="alert"></div>
+    </form>
+  </section>
+
+  <div class="tablecard">
+    <div class="tc-head">
+      <h2 id="lm-src-history-title">版本历史</h2>
+      <div class="lm-src-filter-bar" role="group" aria-label="按类别筛选源码版本">
+        <button type="button" class="btn btn-sm lm-src-pill-btn" data-kind="" aria-pressed="true">全部</button>
+        <button type="button" class="btn btn-sm lm-src-pill-btn" data-kind="product_src" aria-pressed="false">产品源码</button>
+        <button type="button" class="btn btn-sm lm-src-pill-btn" data-kind="test_env" aria-pressed="false">测试环境</button>
+        <button type="button" class="btn btn-sm lm-src-pill-btn" data-kind="specifications" aria-pressed="false">设计规格</button>
+        <button type="button" class="btn btn-sm lm-src-pill-btn" data-kind="workspace" aria-pressed="false">完整工作区</button>
+      </div>
+      <span class="spacer"></span>
+      <span id="lm-src-status" class="muted" role="status" aria-live="polite"></span>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="lm-src-history-title">
+      <table class="dt">
+        <caption class="lm-sr-only">源码与测试环境版本列表</caption>
+        <thead>
+          <tr>
+            <th scope="col">类别</th>
+            <th scope="col">名称与说明</th>
+            <th scope="col">修订</th>
+            <th scope="col">权限边界</th>
+            <th scope="col">规模</th>
+            <th scope="col">上传人 / 时间</th>
+            <th scope="col" class="col-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody id="lm-src-rows">
+          <tr><td colspan="7"><span class="muted">加载中…</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <section class="lm-src-browser" id="lm-src-browser" aria-labelledby="lm-src-browser-title" hidden>
+    <div class="lm-src-browser-head">
+      <h2 id="lm-src-browser-title">在线源码浏览与搜索</h2>
+      <span id="lm-src-browse-label" class="tag"></span>
+      <span class="lm-grow"></span>
+      <a class="btn btn-sm" id="lm-src-browse-dl" href="#">下载 ZIP</a>
+      <button type="button" class="btn btn-sm" id="lm-src-browse-close">关闭浏览</button>
+    </div>
+    <div class="lm-src-search-row">
+      <input id="lm-src-search-q" class="ipt grow" placeholder="输入关键词搜索代码或文件名" aria-label="搜索源码关键词" autocomplete="off">
+      <select id="lm-src-search-mode" class="ipt" aria-label="搜索模式">
+        <option value="content">按文件内容</option>
+        <option value="name">按文件名</option>
+      </select>
+      <input id="lm-src-search-glob" class="ipt" placeholder="文件名过滤，例如 *.c" aria-label="文件名过滤模式" autocomplete="off">
+      <button type="button" class="btn btn-sm btn-primary" id="lm-src-search-btn">搜索</button>
+    </div>
+    <ul class="lm-src-search-hits" id="lm-src-search-hits" hidden></ul>
+    <div class="lm-src-browser-split">
+      <div class="lm-src-tree-pane">
+        <div class="lm-src-pane-head">
+          <span id="lm-src-tree-crumb">/</span>
+          <button type="button" class="btn btn-sm" id="lm-src-tree-up" disabled>上级目录</button>
+        </div>
+        <ul class="lm-src-tree-list" id="lm-src-tree-list"></ul>
+      </div>
+      <div class="lm-src-file-pane">
+        <div class="lm-src-pane-head">
+          <span id="lm-src-file-meta">请选择左侧文件或点击搜索命中行查看内容</span>
+          <div class="row">
+            <button type="button" class="btn btn-sm" id="lm-src-line-prev" hidden>上一页</button>
+            <button type="button" class="btn btn-sm" id="lm-src-line-next" hidden>下一页</button>
+          </div>
+        </div>
+        <pre class="lm-src-code" id="lm-src-file-code"><code>尚未打开文件</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <dialog class="lm-modal" id="lm-src-edit-modal" aria-labelledby="lm-src-edit-heading">
+    <div class="lm-modal-panel lm-ver-panel">
+      <div class="lm-modal-head">
+        <h3 id="lm-src-edit-heading">编辑源码版本信息</h3>
+        <button type="button" class="btn btn-sm" data-src-edit-close title="关闭" aria-label="关闭">✕</button>
+      </div>
+      <div class="lm-ver-body">
+        <label class="lm-ver-lab" for="lm-src-edit-name">名称</label>
+        <input id="lm-src-edit-name" class="ipt" maxlength="120" autocomplete="off">
+        <label class="lm-ver-lab" for="lm-src-edit-ver">版本号</label>
+        <input id="lm-src-edit-ver" class="ipt" maxlength="64" autocomplete="off" spellcheck="false" placeholder="例如 v1.2.0">
+        <label class="lm-ver-lab" for="lm-src-edit-note">版本说明</label>
+        <textarea id="lm-src-edit-note" class="ipt" rows="3" maxlength="4000"></textarea>
+        <div class="login-err" id="lm-src-edit-err" role="alert"></div>
+      </div>
+      <div class="lm-modal-foot">
+        <span class="lm-grow"></span>
+        <button type="button" class="btn btn-sm" data-src-edit-close>取消</button>
+        <button type="button" class="btn btn-primary btn-sm" id="lm-src-edit-save">保存</button>
+      </div>
+    </div>
+  </dialog>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_asset_url('js/lanmatrix/project_sources.js') }}"></script>
+{% endblock %}

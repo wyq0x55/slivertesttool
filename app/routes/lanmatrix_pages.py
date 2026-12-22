@@ -79,6 +79,7 @@ def _inject_project():
             ("edit", "item.edit"), ("review", "item.review"),
             ("audit", "audit.view"), ("trash", "trash.view"),
             ("manage_fields", "field.manage"), ("manage_members", "project.members"),
+            ("upload_sources", "source.upload"), ("delete_sources", "source.delete"),
         )
     }
     return {
@@ -431,6 +432,18 @@ def models_page(project_id: int):
         return redirect(url_for("lanmatrix_pages.ut_binding", project_id=project_id))
     return render_template(
         "lanmatrix/models.html", user=user.to_dict(), project_id=project_id)
+
+
+@pages_bp.get("/projects/<int:project_id>/sources")
+def sources_page(project_id: int):
+    """Source code & test environment snapshot management for Silver projects."""
+    user = _current_user()
+    if user is None:
+        return redirect(url_for("lanmatrix_pages.login"))
+    if _is_ut(_project(project_id)):
+        return redirect(url_for("lanmatrix_pages.ut_binding", project_id=project_id))
+    return render_template(
+        "lanmatrix/sources.html", user=user.to_dict(), project_id=project_id)
 
 
 @pages_bp.get("/projects/<int:project_id>/models/upload")

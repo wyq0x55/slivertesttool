@@ -10,7 +10,7 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy.engine import Connection, Engine
 
-HEAD_REVISION = "0010_model_upload_jobs"
+HEAD_REVISION = "0011_project_sources"
 _MIGRATIONS_DIR = Path(__file__).resolve().parent
 
 
@@ -52,6 +52,7 @@ def _reconcile_head_invariants(conn: Connection) -> None:
         "app.migrations.versions.0009_curve_view_books"
     )
     upload_mod = importlib.import_module("app.migrations.versions.0010_model_upload_jobs")
+    project_sources_mod = importlib.import_module("app.migrations.versions.0011_project_sources")
     baseline_mod.reconcile_baseline_schema(conn)
     rollups_mod.reconcile_governance_and_rollups(conn)
     step_budget_mod.reconcile_step_budget(conn)
@@ -62,6 +63,7 @@ def _reconcile_head_invariants(conn: Connection) -> None:
     test_books_mod.reconcile_test_books(conn)
     curve_view_books_mod.reconcile_curve_view_books(conn)
     upload_mod.reconcile_model_upload_jobs(conn)
+    project_sources_mod.reconcile_project_sources(conn)
 
 
 def _run_with_connection(conn: Connection, *, force_reconcile: bool = False) -> str:

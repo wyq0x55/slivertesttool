@@ -410,6 +410,54 @@
     getModelSbsRevision(id, modelId, rev) { return request("GET", `/projects/${id}/models/sbs/revisions/${rev}`, { query: { model_id: modelId } }); },
     restoreModelSbsRevision(id, modelId, rev) { return request("POST", `/projects/${id}/models/sbs/revisions/${rev}/restore`, { body: { model_id: modelId } }); },
 
+    // --- Project source code & test environments ------------------------- //
+    listProjectSources(id, query) { return request("GET", `/projects/${id}/sources`, { query }); },
+    getProjectSource(id, sourceId) { return request("GET", `/projects/${id}/sources/${sourceId}`); },
+    uploadProjectSource(id, formData, onProgress) {
+      if (typeof onProgress !== "function") {
+        return request("POST", `/projects/${id}/sources/upload`, { body: formData });
+      }
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0, false);
+        xhr.upload.onload = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0, true);
+        xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new Error("上传中断或服务器未响应"));
+        xhr.onload = () => {
+          try {
+            resolve(decodeEnvelope(xhr.responseText, xhr.status));
+          } catch (error) {
+            reject(error);
+          }
+        };
+        xhr.open("POST", BASE + `/projects/${id}/sources/upload`);
+        xhr.setRequestHeader("X-CSRF-Token", csrfToken || "");
+        xhr.send(formData);
+      });
+    },
+    updateProjectSource(id, sourceId, body) {
+      return request("PATCH", `/projects/${id}/sources/${sourceId}`, { body });
+    },
+    activateProjectSource(id, sourceId) {
+      return request("POST", `/projects/${id}/sources/${sourceId}/activate`, { body: {} });
+    },
+    deleteProjectSource(id, sourceId) {
+      return request("DELETE", `/projects/${id}/sources/${sourceId}`);
+    },
+    browseProjectSourceTree(id, sourceId, path) {
+      return request("GET", `/projects/${id}/sources/${sourceId}/tree`, {
+        query: path ? { path } : undefined,
+      });
+    },
+    readProjectSourceFile(id, sourceId, query) {
+      return request("GET", `/projects/${id}/sources/${sourceId}/file`, { query });
+    },
+    searchProjectSource(id, sourceId, query) {
+      return request("GET", `/projects/${id}/sources/${sourceId}/search`, { query });
+    },
+    projectSourceDownloadUrl(id, sourceId) {
+      return `${BASE}/projects/${id}/sources/${sourceId}/download`;
+    },
+
     // --- Project Upload Tasks (test execution) --------------------------- //
     listProjectTasks(id, limit) {
       return request("GET", `/projects/${id}/tasks`,

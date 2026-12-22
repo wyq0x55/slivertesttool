@@ -8,10 +8,18 @@ contract: ``--dry-run`` sends nothing, ``--confirm`` is required otherwise.
 from __future__ import annotations
 
 import copy
+import datetime as _dt
+import fnmatch
+import hashlib
 import json
 import os
+import re
+import shutil
+import stat
+import tempfile
 import time
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .transport import CliError
 
@@ -260,6 +268,70 @@ def register(command, group):
     export.add_argument("--batch", type=_positive_int)
     export.add_argument("--output", type=Path, required=True, help="New file in an existing directory.")
     command("ut", "stats", "Show repair statistics.", "stats 1", handler=simple("ut_pipeline.repair_stats"))
+
+    group("source", "Upload, inspect, search and pull project source code and test environments.", "source list 1")
+    slist = command("source", "list", "List uploaded source/test-env snapshots for a project.",
+                    "list 1 --kind test_env --active", handler=source_list)
+    slist.add_argument("--kind", choices=SOURCE_KINDS, help="Filter by snapshot kind.")
+    slist.add_argument("--active", action="store_true", help="Only return active snapshots per kind.")
+    sshow = command("source", "show", "Show metadata and file summary for one uploaded snapshot.",
+                    "show 1 10", handler=source_show)
+    sshow.add_argument("source_id", type=_positive_int, help="Numeric source snapshot ID.")
+    supload = command("source", "upload", "Upload a .zip archive or local directory for product_src, test_env, specifications or workspace.",
+                      "upload 1 --kind test_env --dir ./test_env --version v1 --confirm", write=True, handler=source_upload)
+    supload.add_argument("--kind", choices=SOURCE_KINDS, required=True, help="Snapshot category.")
+    supload_src = supload.add_mutually_exclusive_group(required=True)
+    supload_src.add_argument("--zip", dest="zip_file", type=Path, help="Existing .zip archive to upload.")
+    supload_src.add_argument("--dir", dest="dir_path", type=Path, help="Local directory to pack as a .zip and upload.")
+    supload.add_argument("--name", default="", help="Display name (default: archive or folder name).")
+    supload.add_argument("--version", default="", help="Version label (e.g. v1.2).")
+    supload.add_argument("--note", default="", help="Version note or changelog.")
+    supload.add_argument("--parent", type=_positive_int, help="Optional parent revision ID.")
+    supload.add_argument("--no-activate", action="store_true", help="Store without making this revision active.")
+    supload.add_argument("--include-git", action="store_true", help="With --dir, include .git directories (excluded by default).")
+    supload.add_argument("--exclude", action="append", default=[], help="With --dir, glob pattern to exclude; repeat as needed.")
+    supdate = command("source", "update", "Update name, version or note on an existing snapshot.",
+                      "update 1 10 --version v1.1 --note fixed --confirm", write=True, handler=source_update)
+    supdate.add_argument("source_id", type=_positive_int)
+    supdate.add_argument("--name", default=None)
+    supdate.add_argument("--version", default=None)
+    supdate.add_argument("--note", default=None)
+    sact = command("source", "activate", "Make one uploaded snapshot revision active for its kind.",
+                   "activate 1 10 --confirm", write=True, handler=source_activate)
+    sact.add_argument("source_id", type=_positive_int)
+    sdel = command("source", "delete", "Delete an uploaded snapshot revision and its stored files.",
+                   "delete 1 10 --confirm", write=True, handler=source_delete)
+    sdel.add_argument("source_id", type=_positive_int)
+    stree = command("source", "tree", "Browse directory entries inside an uploaded snapshot.",
+                    "tree 1 10 --path src", handler=source_tree)
+    stree.add_argument("source_id", type=_positive_int)
+    stree.add_argument("--path", default="", help="Relative directory path inside the snapshot.")
+    sread = command("source", "read", "Read a bounded text line range from a file inside a snapshot.",
+                    "read 1 10 --path src/main.c --start-line 1 --end-line 120", handler=source_read)
+    sread.add_argument("source_id", type=_positive_int)
+    sread.add_argument("--path", required=True, help="Relative file path inside the snapshot.")
+    sread.add_argument("--start-line", type=_positive_int, default=1)
+    sread.add_argument("--end-line", type=_positive_int, default=None)
+    ssearch = command("source", "search", "Search filenames or text lines inside an uploaded snapshot.",
+                      "search 1 10 --q SILS_ --glob '*.c'", handler=source_search)
+    ssearch.add_argument("source_id", type=_positive_int)
+    ssearch.add_argument("--q", required=True, help="Search text.")
+    ssearch.add_argument("--mode", choices=("content", "name"), default="content")
+    ssearch.add_argument("--glob", default="", help="Optional path/filename glob filter.")
+    ssearch.add_argument("--limit", type=_positive_int, default=100)
+    sdl = command("source", "download", "Download the stored .zip archive for one snapshot.",
+                  "download 1 10 --output source.zip", handler=source_download)
+    sdl.add_argument("source_id", type=_positive_int)
+    sdl.add_argument("--output", type=Path, required=True, help="New .zip file in an existing directory.")
+    spull = command("source", "pull", "Download, verify SHA-256 and unpack project source/test-env bundles into a local workspace.",
+                    "pull 1 --dest ./sils_ws", handler=source_pull)
+    spull.add_argument("--dest", type=Path, required=True, help="Destination workspace directory.")
+    spull_sel = spull.add_mutually_exclusive_group()
+    spull_sel.add_argument("--kind", choices=SOURCE_KINDS, action="append", default=[],
+                           help="Only pull active bundle(s) for these kinds; repeat as needed.")
+    spull_sel.add_argument("--source-id", type=_positive_int, action="append", default=[],
+                           help="Pull specific source snapshot ID(s) into their respective <kind>/ subdir.")
+    spull.add_argument("--force", action="store_true", help="Replace existing destination <kind>/ directories.")
 
 
 # --------------------------------------------------------------------------- #
@@ -1120,3 +1192,371 @@ def ut_export(args):
     _new_output(args.output)
     query = [("batch_id", str(args.batch))] if args.batch is not None else []
     return _call(_client(args), "ut_pipeline.export_approved", _params(args), query=query, output=args.output)
+
+
+# --------------------------------------------------------------------------- #
+# Project source code and test environments
+# --------------------------------------------------------------------------- #
+SOURCE_KINDS = ("product_src", "test_env", "specifications", "workspace")
+_BAD_ARCHIVE_PART = re.compile(r'[<>:"|?*\x00-\x1f]')
+
+
+def _source_glob_match(rel_posix: str, pattern: str) -> bool:
+    pat = (pattern or "").replace("\\", "/").strip().lower()
+    if not pat:
+        return False
+    if "/" in pat:
+        return fnmatch.fnmatchcase(rel_posix.lower(), pat)
+    return (
+        fnmatch.fnmatchcase(PurePosixPath(rel_posix).name.lower(), pat)
+        or fnmatch.fnmatchcase(rel_posix.lower(), pat)
+        or any(fnmatch.fnmatchcase(part.lower(), pat) for part in PurePosixPath(rel_posix).parts)
+    )
+
+
+def _safe_member_rel(raw: str) -> Path | None:
+    normalized = (raw or "").replace("\\", "/").strip()
+    if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+        raise CliError("UNSAFE_ARCHIVE", f"Archive contains an absolute path: {raw}", 7)
+    parts: list[str] = []
+    for part in normalized.split("/"):
+        if part in ("", "."):
+            continue
+        if (
+            part == ".."
+            or _BAD_ARCHIVE_PART.search(part)
+            or part.endswith((" ", "."))
+            or PureWindowsPath(part).is_reserved()
+        ):
+            raise CliError("UNSAFE_ARCHIVE", f"Archive contains an unsafe member path: {raw}", 7)
+        parts.append(part)
+    if not parts:
+        return None
+    return Path(*parts)
+
+
+def _pack_source_dir(directory: Path, archive_path: Path, *, include_git: bool, excludes: list[str]) -> int:
+    if directory.is_symlink() or not directory.is_dir():
+        raise CliError("INPUT_DIR", "--dir must point to an existing non-symlink directory.", 2)
+    root = directory.resolve()
+    files_to_pack: list[tuple[Path, str]] = []
+    for current_root, dirs, filenames in os.walk(root, followlinks=False):
+        kept_dirs: list[str] = []
+        for dname in sorted(dirs):
+            if not include_git and dname == ".git":
+                continue
+            dpath = Path(current_root) / dname
+            if dpath.is_symlink():
+                try:
+                    resolved = dpath.resolve(strict=True)
+                    resolved.relative_to(root)
+                except (OSError, ValueError) as exc:
+                    raise CliError("UNSAFE_PATH", f"Directory contains an unsafe symlink: {dpath}", 2) from exc
+                continue
+            rel_dir = dpath.relative_to(root).as_posix()
+            if any(_source_glob_match(rel_dir, pat) for pat in excludes):
+                continue
+            kept_dirs.append(dname)
+        dirs[:] = kept_dirs
+        for fname in sorted(filenames):
+            fpath = Path(current_root) / fname
+            if fpath.is_symlink():
+                try:
+                    resolved = fpath.resolve(strict=True)
+                    resolved.relative_to(root)
+                except (OSError, ValueError) as exc:
+                    raise CliError("UNSAFE_PATH", f"Directory contains an unsafe symlink: {fpath}", 2) from exc
+                continue
+            rel = fpath.relative_to(root).as_posix()
+            if any(_source_glob_match(rel, pat) for pat in excludes):
+                continue
+            files_to_pack.append((fpath, rel))
+    if not files_to_pack:
+        raise CliError("EMPTY_UPLOAD", "No files remain to upload after filtering.", 2)
+    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for fpath, rel in files_to_pack:
+            archive.write(fpath, arcname=rel)
+    return len(files_to_pack)
+
+
+def _unpack_verified_zip(archive_path: Path, dest_dir: Path) -> int:
+    dest_root = dest_dir.resolve()
+    count = 0
+    seen: set[str] = set()
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        for info in archive.infolist():
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise CliError("UNSAFE_ARCHIVE", f"Archive contains a symlink: {info.filename}", 7)
+            rel = _safe_member_rel(info.orig_filename)
+            if rel is None:
+                continue
+            target = (dest_root / rel).resolve()
+            try:
+                target.relative_to(dest_root)
+            except ValueError as exc:
+                raise CliError("UNSAFE_ARCHIVE", f"Archive escapes destination: {info.filename}", 7) from exc
+            if info.filename.endswith(("/", "\\")):
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            key = rel.as_posix().casefold()
+            if key in seen:
+                raise CliError("UNSAFE_ARCHIVE", f"Archive contains duplicate path: {info.filename}", 7)
+            seen.add(key)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(info, "r") as src, target.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            count += 1
+    return count
+
+
+def source_list(args):
+    query = []
+    if args.kind:
+        query.append(("kind", args.kind))
+    if args.active:
+        query.append(("active_only", "1"))
+    return _call(_client(args), "sources.list_project_sources", _params(args), query=query)
+
+
+def source_show(args):
+    return _call(_client(args), "sources.get_project_source", _params(args, source_id=args.source_id))
+
+
+def source_upload(args):
+    if args.zip_file is not None:
+        _input_file(args.zip_file)
+        if args.zip_file.suffix.lower() != ".zip":
+            raise CliError("INPUT_FILE", "--zip must point to a .zip archive.", 2)
+    else:
+        if args.dir_path.is_symlink() or not args.dir_path.is_dir():
+            raise CliError("INPUT_DIR", "--dir must point to an existing non-symlink directory.", 2)
+
+    form = [
+        ("kind", args.kind),
+        ("name", args.name),
+        ("version", args.version),
+        ("note", args.note),
+        ("activate", "0" if args.no_activate else "1"),
+    ]
+    if args.parent is not None:
+        form.append(("parent_id", str(args.parent)))
+    if args.dir_path is not None:
+        form.append(("folder_name", args.dir_path.name))
+
+    gated = _gate(
+        args,
+        [("sources.upload_project_source", _params(args), None, None)],
+        form_fields=[key for key, _ in form],
+        file_fields=["archive"],
+        upload_source=str(args.zip_file or args.dir_path),
+    )
+    if gated:
+        return gated
+
+    client = _client(args)
+    if args.zip_file is not None:
+        return _call(
+            client,
+            "sources.upload_project_source",
+            _params(args),
+            form=form,
+            files=[("archive", args.zip_file)],
+        )
+
+    with tempfile.TemporaryDirectory(prefix="silver-src-pack-") as tmp:
+        packed = Path(tmp) / ((args.dir_path.name or args.kind) + ".zip")
+        _pack_source_dir(
+            args.dir_path,
+            packed,
+            include_git=bool(args.include_git),
+            excludes=list(args.exclude or []),
+        )
+        return _call(
+            client,
+            "sources.upload_project_source",
+            _params(args),
+            form=form,
+            files=[("archive", packed)],
+        )
+
+
+def source_update(args):
+    body = {}
+    if args.name is not None:
+        body["name"] = args.name
+    if args.version is not None:
+        body["version"] = args.version
+    if args.note is not None:
+        body["note"] = args.note
+    if not body:
+        raise CliError("ARGUMENT_ERROR", "Pass at least one of --name, --version or --note.", 2)
+    params = _params(args, source_id=args.source_id)
+    gated = _gate(args, [("sources.update_project_source", params, None, body)])
+    if gated:
+        return gated
+    return _call(_client(args), "sources.update_project_source", params, body=body)
+
+
+def source_activate(args):
+    params = _params(args, source_id=args.source_id)
+    gated = _gate(args, [("sources.activate_project_source", params, None, None)])
+    if gated:
+        return gated
+    return _call(_client(args), "sources.activate_project_source", params)
+
+
+def source_delete(args):
+    params = _params(args, source_id=args.source_id)
+    gated = _gate(args, [("sources.delete_project_source", params, None, None)])
+    if gated:
+        return gated
+    return _call(_client(args), "sources.delete_project_source", params)
+
+
+def source_tree(args):
+    query = [("path", args.path)] if args.path else []
+    return _call(
+        _client(args),
+        "sources.browse_project_source_tree",
+        _params(args, source_id=args.source_id),
+        query=query,
+    )
+
+
+def source_read(args):
+    if args.end_line is not None and args.end_line < args.start_line:
+        raise CliError("ARGUMENT_ERROR", "--end-line must be >= --start-line.", 2)
+    query = [("path", args.path), ("start_line", str(args.start_line))]
+    if args.end_line is not None:
+        query.append(("end_line", str(args.end_line)))
+    return _call(
+        _client(args),
+        "sources.read_project_source_file",
+        _params(args, source_id=args.source_id),
+        query=query,
+    )
+
+
+def source_search(args):
+    query = [("q", args.q), ("mode", args.mode), ("limit", str(args.limit))]
+    if args.glob:
+        query.append(("glob", args.glob))
+    return _call(
+        _client(args),
+        "sources.search_project_source",
+        _params(args, source_id=args.source_id),
+        query=query,
+    )
+
+
+def source_download(args):
+    _new_output(args.output)
+    return _call(
+        _client(args),
+        "sources.download_project_source",
+        _params(args, source_id=args.source_id),
+        output=args.output,
+    )
+
+
+def source_pull(args):
+    from .runner import _ok
+
+    dest = args.dest
+    if dest.exists() and (dest.is_symlink() or not dest.is_dir()):
+        raise CliError("OUTPUT_PATH", "--dest must be a directory path (not an existing file or symlink).", 2)
+
+    client = _client(args)
+    selected: list[dict] = []
+    if args.source_id:
+        for sid in dict.fromkeys(args.source_id):
+            src = _call(client, "sources.get_project_source", _params(args, source_id=sid))["data"]["source"]
+            selected.append(src)
+    else:
+        listing = _call(client, "sources.list_project_sources", _params(args), query=[("active_only", "1")])["data"]
+        by_kind = listing.get("active_by_kind") or {}
+        requested_kinds = list(dict.fromkeys(args.kind)) if args.kind else [
+            kind for kind in SOURCE_KINDS if by_kind.get(kind) is not None
+        ]
+        for kind in requested_kinds:
+            src = by_kind.get(kind)
+            if src is None:
+                raise CliError("NOT_FOUND", f"No active source bundle exists for kind '{kind}'.", 2, status=404)
+            selected.append(src)
+
+    kinds_seen: set[str] = set()
+    for src in selected:
+        if src["kind"] in kinds_seen:
+            raise CliError("CONFLICT", f"Cannot pull multiple revisions of the same kind '{src['kind']}'.", 2)
+        kinds_seen.add(src["kind"])
+
+    dest.mkdir(parents=True, exist_ok=True)
+    dest_root = dest.resolve()
+
+    for src in selected:
+        target = dest_root / src["kind"]
+        if target.is_symlink():
+            raise CliError("OUTPUT_PATH", f"Refusing symlink destination directory: {target}", 2)
+        if target.exists() and any(target.iterdir()) and not args.force:
+            raise CliError(
+                "DEST_NOT_EMPTY",
+                f"Destination '{target}' already contains files; pass --force to replace.",
+                2,
+            )
+
+    pulled: list[dict] = []
+    with tempfile.TemporaryDirectory(prefix="silver-src-pull-") as tmp:
+        tmp_dir = Path(tmp)
+        for src in selected:
+            archive_file = tmp_dir / f"{src['kind']}_{src['id']}.zip"
+            dl = _call(
+                client,
+                "sources.download_project_source",
+                _params(args, source_id=src["id"]),
+                output=archive_file,
+            )["data"]
+            expected_sha = src.get("archive_sha256")
+            if expected_sha and dl.get("sha256") != expected_sha:
+                raise CliError(
+                    "CHECKSUM_MISMATCH",
+                    f"Downloaded archive checksum mismatch for source #{src['id']} ({src['kind']}).",
+                    7,
+                    details={"expected": expected_sha, "actual": dl.get("sha256")},
+                )
+            staged_extract = tmp_dir / f"extract_{src['kind']}_{src['id']}"
+            staged_extract.mkdir(parents=True, exist_ok=True)
+            unpacked_count = _unpack_verified_zip(archive_file, staged_extract)
+
+            target = dest_root / src["kind"]
+            if target.exists():
+                shutil.rmtree(target)
+            shutil.move(str(staged_extract), str(target))
+
+            pulled.append({
+                "id": src["id"],
+                "kind": src["kind"],
+                "revision": src["revision"],
+                "name": src["name"],
+                "version": src["version"],
+                "editable": bool(src.get("editable")),
+                "archive_sha256": expected_sha or dl.get("sha256"),
+                "file_count": unpacked_count,
+                "subdir": src["kind"],
+            })
+
+    manifest_file = dest_root / ".silver-workspace.json"
+    workspace_doc = {
+        "schema": 1,
+        "project_id": selected[0]["project_id"] if selected else (args.pid if isinstance(args.pid, int) else None),
+        "project_ref": args.pid,
+        "pulled_at": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sources": pulled,
+    }
+    manifest_file.write_text(json.dumps(workspace_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return _ok({
+        "project_ref": args.pid,
+        "dest": str(dest_root),
+        "manifest_path": str(manifest_file),
+        "pulled": pulled,
+    })

@@ -2680,6 +2680,194 @@
    "form_fields": [],
    "method": "POST",
    "mutating": true,
+   "name": "sources.activate_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>/activate",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "Set one source revision as the active revision for its category."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "sources.browse_project_source_tree",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>/tree",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [
+    "path"
+   ],
+   "response_kind": "json",
+   "summary": "List directory entries inside one uploaded source snapshot."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "DELETE",
+   "mutating": true,
+   "name": "sources.delete_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "Delete an uploaded source revision and its stored files."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "sources.download_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>/download",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "download",
+   "summary": "Download the stored .zip archive for one source revision."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "sources.get_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "Return metadata and file summary for one uploaded source snapshot."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "sources.list_project_sources",
+   "path": "/api/v1/projects/<int:project_id>/sources",
+   "path_params": {
+    "project_id": "int"
+   },
+   "query_params": [
+    "active_only",
+    "kind"
+   ],
+   "response_kind": "json",
+   "summary": "List uploaded source-code and test-environment snapshots for a project."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "sources.read_project_source_file",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>/file",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [
+    "end_line",
+    "path",
+    "start_line"
+   ],
+   "response_kind": "json",
+   "summary": "Read a bounded line range from one file inside a source snapshot."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "GET",
+   "mutating": false,
+   "name": "sources.search_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>/search",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [
+    "glob",
+    "limit",
+    "mode",
+    "q"
+   ],
+   "response_kind": "json",
+   "summary": "Search filenames or bounded text content inside one source snapshot."
+  },
+  {
+   "body_fields": [
+    "name",
+    "note",
+    "version"
+   ],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "PATCH",
+   "mutating": true,
+   "name": "sources.update_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/<int:source_id>",
+   "path_params": {
+    "project_id": "int",
+    "source_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "Update display name, version tag, or release note of a source revision."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [
+    "archive",
+    "files"
+   ],
+   "form_fields": [
+    "activate",
+    "folder_name",
+    "kind",
+    "name",
+    "note",
+    "parent_id",
+    "paths",
+    "version"
+   ],
+   "method": "POST",
+   "mutating": true,
+   "name": "sources.upload_project_source",
+   "path": "/api/v1/projects/<int:project_id>/sources/upload",
+   "path_params": {
+    "project_id": "int"
+   },
+   "query_params": [],
+   "response_kind": "json",
+   "summary": "Upload a source-code or test-environment .zip archive or folder."
+  },
+  {
+   "body_fields": [],
+   "file_fields": [],
+   "form_fields": [],
+   "method": "POST",
+   "mutating": true,
    "name": "tasks.cancel_project_task",
    "path": "/api/v1/projects/<int:project_id>/tasks/<task_key>/cancel",
    "path_params": {
