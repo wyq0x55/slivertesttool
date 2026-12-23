@@ -32,6 +32,7 @@
 import type { UniverDeps } from "./adapter";
 import { toCellData, cellReadToText } from "./adapter";
 import { CellTooltip } from "./cell_tooltip";
+import { createConstResolver, type ConstResolver } from "./const_resolver";
 
 export interface StepDoc {
   input_signals: any[];
@@ -134,6 +135,9 @@ export class UniverStepsView {
   // Lib reference map (lib_func lowercased -> definition) for the サブルーチン
   // hover tooltip (feature C). Populated by setRefData() from the host.
   private _libMap: Map<string, { func: string; name: string; arg: string; note: string }> | null = null;
+  // Constant-expression resolver for signal / args hover tooltips. Stays null
+  // until setRefData() runs, so UT TestCsv mode never gets false math tooltips.
+  private _constResolver: ConstResolver | null = null;
 
   constructor(deps: UniverDeps, host: HTMLElement) {
     this.deps = Object.assign({}, deps);
@@ -362,7 +366,7 @@ export class UniverStepsView {
           try { return this.fWorkbook ? this.fWorkbook.getActiveSheet() : null; }
           catch (_e) { return null; }
         },
-        lookupRef: (row: number, col: number) => this._lookupLib(row, col),
+        lookupRef: (row: number, col: number) => this._lookupRef(row, col),
         identifiers: {
           IRenderManagerService: this.deps.IRenderManagerService,
           SheetSkeletonManagerService: this.deps.SheetSkeletonManagerService,
@@ -373,11 +377,17 @@ export class UniverStepsView {
     } catch (_e) { this.cellTooltip = null; }
   }
 
-  // Feature C: receive the current project's Lib rows so hovering a サブルーチン
-  // cell whose text matches a lib_func reveals that function's definition. Called
-  // by steps_editor.js after it loads the reference data. const is ignored here
-  // (lib is always used in the サブルーチン column per the workflow).
+  // Receive the current project's Lib + Const rows: hovering a サブルーチン cell
+  // whose text matches a lib_func reveals that function's definition, and an
+  // args/signal cell whose text is a constant expression reveals the resolved
+  // value. Called by steps_editor.js after it loads the reference data.
   setRefData(data: any): void {
+    if (data == null) {
+      this._libMap = null;
+      this._constResolver = null;
+      try { this.cellTooltip?.invalidate?.(); } catch (_e) { /* best-effort */ }
+      return;
+    }
     const lib = (data && data.lib) || [];
     const m = new Map<string, { func: string; name: string; arg: string; note: string }>();
     for (const row of lib) {
@@ -391,6 +401,10 @@ export class UniverStepsView {
       });
     }
     this._libMap = m;
+    this._constResolver = typeof createConstResolver === "function"
+      ? createConstResolver(Array.isArray(data.const) ? data.const : [])
+      : null;
+    try { this.cellTooltip?.invalidate?.(); } catch (_e) { /* best-effort */ }
   }
 
   // Serialise the current selection to TSV so the host can drive Ctrl+C itself.
@@ -446,6 +460,50 @@ export class UniverStepsView {
       if (def.note) lines.push(def.note);
       return lines.join("\n");
     } catch (_e) { return null; }
+  }
+
+  // Rich-text-aware read of one cell's plain text (same getValue(true) →
+  // toPlainText path the hover bubble uses), so multi-line args parse cleanly.
+  private _readCellText(sheet: any, row: number, col: number): string {
+    let v: any = null;
+    try {
+      const rng = sheet.getRange(row, col);
+      try { v = rng.getValue(true); } catch (_e) { v = null; }
+      if (v == null) v = rng.getValue();
+    } catch (_e) { v = null; }
+    if (v != null && typeof v.toPlainText === "function") {
+      return String(v.toPlainText()).replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n$/, "");
+    }
+    return typeof cellReadToText === "function" ? cellReadToText(v) : s(v);
+  }
+
+  // Hover lookup for the 手順 sheet: サブルーチン → Lib definition, 引数 → const
+  // expression with { asArgs: true }, signal columns → const expression. Non-手順
+  // sheets (入力値 / 期待値), header rows and comment rows return null.
+  private _lookupRef(row: number, col: number): string | null {
+    if (row < 1) return null;
+    if (this.commentRows && this.commentRows.includes(row)) return null;
+    const active = this.fWorkbook && this.fWorkbook.getActiveSheet
+      ? this.fWorkbook.getActiveSheet() : null;
+    if (!active || typeof active.getSheetName !== "function"
+        || active.getSheetName() !== SHEET_STEP) {
+      return null;
+    }
+    const subCol = this.layout.left.findIndex((c) => c[0] === "subroutine");
+    if (subCol >= 0 && col === subCol) return this._lookupLib(row, col);
+    if (!this._constResolver) return null;
+    const argsCol = this.layout.left.findIndex((c) => c[0] === "args");
+    if (argsCol >= 0 && col === argsCol) {
+      const raw = this._readCellText(active, row, col);
+      return this._constResolver.formatTooltip(raw, { asArgs: true });
+    }
+    const sigStart = this.layout.left.length;
+    const sigEnd = sigStart + this.ni + this.ne;
+    if (col >= sigStart && col < sigEnd) {
+      const raw = this._readCellText(active, row, col);
+      return this._constResolver.formatTooltip(raw);
+    }
+    return null;
   }
 
   // Style a written region like a table WITHOUT using a Univer "table" object:
@@ -694,6 +752,7 @@ export class UniverStepsView {
       // Projection writes and formatting must finish before locking this one.
       this._setEditable(true);
       this._setDoc(doc, opts);
+      try { this.cellTooltip?.invalidate?.(); } catch (_e) { /* best-effort */ }
       this.structureChanged = false;
       this._bindStructureGuard();
     } finally {

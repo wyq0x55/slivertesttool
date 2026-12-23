@@ -76,6 +76,28 @@
   // Cache of each sheet's full row list (all テスト区分), keyed by sheet id. The
   // test sheet is then paginated by category into the grid; const/lib show flat.
   const sheetItems = {};
+  let constResolver = (window.LMConstDisplay && typeof window.LMConstDisplay.createConstResolver === "function")
+    ? window.LMConstDisplay.createConstResolver([]) : null;
+  function updateConstResolver(items) {
+    const rows = items || [];
+    sheetItems.const = rows;
+    constResolver = (window.LMConstDisplay && typeof window.LMConstDisplay.createConstResolver === "function")
+      ? window.LMConstDisplay.createConstResolver(rows) : null;
+    if (grid && typeof grid.setConstRows === "function") grid.setConstRows(rows);
+    else if (grid && typeof grid.refreshTooltips === "function") grid.refreshTooltips();
+  }
+  function patchCachedRow(sheet, updated) {
+    if (!updated || updated.id == null) return;
+    const rows = sheetItems[sheet];
+    if (!Array.isArray(rows)) return;
+    const target = rows.find((row) => row && row.id === updated.id);
+    if (target) Object.assign(target, updated);
+  }
+  function formatCellTooltip(raw, _item, field) {
+    if (!constResolver || !field || field.data_type === "steps") return null;
+    const requireConst = !(currentSheet === "const" && field.field_key === "const_value");
+    return constResolver.formatTooltip(raw, { requireConst });
+  }
   const isUniver = () => grid && grid.engine === "univer";
   // Native multi-sheet rendering needs the rebuilt Univer bundle (adapter.ts
   // exposes setSheetFields / setSheetData). Older bundles only have the generic
@@ -296,6 +318,7 @@
       if (sheet !== currentSheet || refreshUnsafe()) return;
       lastSig = sig;
       sheetItems[sheet] = items;
+      if (sheet === "const") updateConstResolver(items);
       renderView();
       toast("表格已同步他人的最新修改", true);
     } catch (_e) { /* polling is silent: never surface transient errors */ }
@@ -333,11 +356,17 @@
   async function saveCell(item, changes) {
     if (collabActive()) {
       // CRDT merge — no version check, no soft conflict. Returns the merged row.
-      return collab.setCell(currentSheet, item, changes);
+      const merged = await collab.setCell(currentSheet, item, changes);
+      Object.assign(item, merged);
+      if (currentSheet === "const") updateConstResolver(collab.getItems("const"));
+      return merged;
     }
     savingCount++;
     try {
       const data = await LMApi.patchItem(pid, item.id, item.version, changes);
+      Object.assign(item, data.item);
+      patchCachedRow(currentSheet, data.item);
+      if (currentSheet === "const") updateConstResolver(sheetItems.const || []);
       return data.item;
     } finally {
       savingCount--;
@@ -370,8 +399,16 @@
     const items = await fetchAllItems(sheet);
     if (sheet !== currentSheet || _tornDown) return;
     sheetItems[sheet] = items;
+    if (sheet === "const") updateConstResolver(items);
     lastSig = dataSignature(items, items.length);
     renderView();
+  }
+
+  async function loadConstRows() {
+    try {
+      if (collabReady) await collabReady;
+      updateConstResolver(await fetchAllItems("const"));
+    } catch (_e) { /* tooltips stay empty if the const pool is unavailable */ }
   }
 
   // Pager navigates テスト区分 pages (not fixed-size pages): each button jumps to
@@ -769,6 +806,7 @@
       if (sheetLoad !== load || _tornDown) return;
       sheetFields[sheet] = data.fields;
       sheetItems[sheet] = items;
+      if (sheet === "const") updateConstResolver(items);
     } catch (ex) {
       if (sheetLoad !== load || _tornDown) return;
       if (!Object.hasOwn(sheetItems, sheet)) throw ex;
@@ -2268,6 +2306,7 @@
   let remoteRetryTimer = null;
   function syncFromCollab(sheet) {
     if (!collabActive()) return;
+    if (!sheet || sheet === "const") updateConstResolver(collab.getItems("const"));
     if (sheet && sheet !== currentSheet) return;   // other tab: it reloads on switch
     if (refreshUnsafe()) {
       if (remoteRetryTimer) return;
@@ -2276,11 +2315,13 @@
         if (refreshUnsafe()) return;                // still busy → keep waiting
         clearInterval(remoteRetryTimer); remoteRetryTimer = null;
         sheetItems[currentSheet] = collab.getItems(currentSheet);
+        if (currentSheet === "const") updateConstResolver(sheetItems[currentSheet]);
         renderView(true);
       }, 600);
       return;
     }
     sheetItems[currentSheet] = collab.getItems(currentSheet);
+    if (currentSheet === "const") updateConstResolver(sheetItems[currentSheet]);
     renderView(true);              // incremental cell-level apply
   }
 
@@ -2383,6 +2424,7 @@
         applySheetContext(key).catch((ex) => toast(ex.message, false));
       },
       onSave: saveCell,
+      cellTooltip: (raw, item, field) => formatCellTooltip(raw, item, field),
       onSelectionChange: updateSelectionUI,
       onInsert: (item, where, count) => insertRowAt(item, where, count),
       onBulkDuplicate: (ids) => bulkDuplicate(ids),
@@ -2488,6 +2530,11 @@
               collab.insertRow(key, { values: insertVals });
             } else {
               await LMApi.addPoolEntry(pid, key, values, scopedBookId);
+            }
+            if (key === "const") {
+              try {
+                updateConstResolver(collabActive() ? collab.getItems("const") : await fetchAllItems("const"));
+              } catch (_e) { /* tooltip refresh is best-effort */ }
             }
             return true;
           },
@@ -2610,6 +2657,7 @@
       if (!hasNativeSheets()) buildFallbackTabs();
       document.getElementById("lm-grid-engine").textContent =
         isUniver() ? "· Univer 引擎" : "· 内置表格";
+      await loadConstRows();
       await applySheetContext(currentSheet);
       if (_tornDown) return;
       // Pause polling when the tab is hidden; resume (and sync at once) on return.

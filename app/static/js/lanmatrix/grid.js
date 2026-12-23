@@ -20,7 +20,7 @@
 
   class FallbackGrid {
     /* opts: { host, fields, onSave(item, changes)->Promise, onComment(item, fieldKey),
-     *         onSteps(item), onDelete(item),
+     *         onSteps(item), onDelete(item), cellTooltip(raw, item, field)->string|null,
      *         onSelectionChange(ids), onInsert(item, "above"|"below"),
      *         onBulkDelete(ids), onBulkDuplicate(ids), onMove(ids, "up"|"down") } */
     constructor(opts) {
@@ -35,6 +35,7 @@
       this.onBulkDelete = opts.onBulkDelete || null;
       this.onBulkDuplicate = opts.onBulkDuplicate || null;
       this.onMove = opts.onMove || null;
+      this.cellTooltip = opts.cellTooltip || null;
       this.items = [];
       this.selected = new Set();
       this._lastClickedId = null;
@@ -326,7 +327,7 @@
     _cellHtml(it, f) {
       const raw = it[f.field_key];
       const cls = f.is_readonly ? "lm-cell lm-ro" : "lm-cell";
-      const title = esc(f.help_text || "");
+      const title = esc(this._cellTitle(raw, it, f));
       const key = esc(f.field_key);
       const dt = f.data_type;
       const base = `class="${cls}" data-key="${key}" data-type="${esc(dt)}" title="${title}"`;
@@ -384,6 +385,35 @@
       // Default: free-text editing (text, multiline, integer, decimal, hex, url, user).
       let disp = Array.isArray(raw) ? raw.join("; ") : raw;
       return `<td ${base} contenteditable="plaintext-only">${esc(disp)}</td>`;
+    }
+
+    _cellTitle(raw, item, field) {
+      let tip = null;
+      if (typeof this.cellTooltip === "function") {
+        try { tip = this.cellTooltip(raw, item, field); }
+        catch (_e) { tip = null; }
+      }
+      return [field && field.help_text ? field.help_text : "", tip || ""].filter(Boolean).join("\n");
+    }
+
+    // Refresh cell titles after the constant pool changes without touching cell
+    // text, selection or focus. Cells flagged with a save/materialize error keep
+    // their error title.
+    refreshTooltips() {
+      if (!this.host) return;
+      const fieldByKey = {};
+      this._visibleFields().forEach((f) => { fieldByKey[f.field_key] = f; });
+      this.host.querySelectorAll("tbody tr[data-id]").forEach((tr) => {
+        const id = Number(tr.dataset.id);
+        const item = this.items.find((x) => x.id === id);
+        if (!item) return;
+        tr.querySelectorAll("td.lm-cell[data-key]").forEach((td) => {
+          if (td.classList.contains("lm-cell-collab-error") || td.classList.contains("lm-cell-error")) return;
+          const field = fieldByKey[td.dataset.key];
+          if (!field) return;
+          td.title = this._cellTitle(item[field.field_key], item, field);
+        });
+      });
     }
 
     _bind() {
@@ -585,6 +615,8 @@
         td.classList.add("lm-saved");
         setTimeout(() => td.classList.remove("lm-saved"), 800);
         tr.dataset.version = updated.version;
+        const cached = this.items.find((x) => x.id === id);
+        if (cached) Object.assign(cached, updated);
         this._reflect(td, ctl, updated[key]);
       } catch (ex) {
         td.classList.remove("lm-saving");
@@ -592,6 +624,11 @@
         td.title = ex.message || "保存失败";
         if (ex.code === "VERSION_CONFLICT" && ex.details && ex.details.server_data) {
           tr.dataset.version = ex.details.server_version;
+          const cached = this.items.find((x) => x.id === id);
+          if (cached) {
+            cached.version = ex.details.server_version;
+            Object.assign(cached, ex.details.server_data);
+          }
           this._reflect(td, ctl, ex.details.server_data[key]);
           global.LMToast && global.LMToast("该行已被他人修改，已刷新为最新值", false);
         }
@@ -601,6 +638,10 @@
     // Push the canonical stored value back into the cell's editor.
     _reflect(td, ctl, stored) {
       const dt = td.dataset.type;
+      const tr = td.closest("tr[data-id]");
+      const item = tr && this.items.find((x) => x.id === Number(tr.dataset.id));
+      const field = this._visibleFields().find((f) => f.field_key === td.dataset.key);
+      td.title = this._cellTitle(stored, item, field);
       if (ctl && ctl.multiple) {
         const cur = Array.isArray(stored)
           ? stored.map(String)

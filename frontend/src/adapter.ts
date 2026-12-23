@@ -28,6 +28,7 @@ import { SetRangeValuesMutation } from "@univerjs/sheets";
 import { CollabOverlay } from "./collab_overlay";
 import type { OverlaySelection } from "./collab_overlay";
 import { CellTooltip } from "./cell_tooltip";
+import { createConstResolver, type ConstResolver } from "./const_resolver";
 
 // ---------------------------------------------------------------------------
 // Multi-line cell support.
@@ -257,6 +258,7 @@ export class UniverGridAdapter {
   private univer: any = null;          // raw Univer instance (for __getInjector)
   private overlay: CollabOverlay | null = null; // remote-selection border overlay
   private cellTooltip: CellTooltip | null = null; // truncated-cell full-text bubble
+  private constResolver: ConstResolver | null = null; // hover-tooltip const expression resolver
   private fWorkbook: any = null;
   private fShortcut: any = null;
   private hasValidation = false;
@@ -939,6 +941,7 @@ export class UniverGridAdapter {
     if (!ctx) return;
     ctx.items = items || [];
     if (colors) ctx.rowFmt = colors;
+    if (key === "const") this.setConstRows(ctx.items);
     const present = new Set(ctx.items.map((i) => i.id));
     ctx.selected.forEach((id) => { if (!present.has(id)) ctx.selected.delete(id); });
     this._withApplying(() => {
@@ -946,6 +949,15 @@ export class UniverGridAdapter {
       if (ctx === this.active) this._applyFreeze(ctx);
     });
     if (ctx === this.active) this._emitSelection();
+  }
+
+  // Rebuild the const-expression resolver used by hover tooltips from the const
+  // sheet's rows, then invalidate any cached hover so it re-reads the new values.
+  setConstRows(rows: any[]): void {
+    this.constResolver = typeof createConstResolver === "function"
+      ? createConstResolver(Array.isArray(rows) ? rows : [])
+      : null;
+    try { this.cellTooltip?.invalidate?.(); } catch (_e) { /* best-effort */ }
   }
 
   // True only while a real cell-editor session is open (a peer's remote apply
@@ -1007,6 +1019,7 @@ export class UniverGridAdapter {
         },
         getFSheet: () => (this.active ? this.active.fSheet : null),
         isSuppressed: () => this.editing,
+        lookupRef: (row: number, col: number) => this._lookupConstTooltip(row, col),
         identifiers: {
           IRenderManagerService: this.deps.IRenderManagerService,
           SheetSkeletonManagerService: this.deps.SheetSkeletonManagerService,
@@ -1015,6 +1028,21 @@ export class UniverGridAdapter {
       });
       this.cellTooltip.init();
     } catch (_e) { this.cellTooltip = null; }
+  }
+
+  // Hover tooltip for const expressions on a non-steps field: a const sheet's
+  // const_value column evaluates any expression (incl. pure math/hex), while every
+  // other cell requires a real constant reference so dates/plain numbers stay quiet.
+  private _lookupConstTooltip(row: number, col: number): string | null {
+    if (!this.constResolver || !this.active) return null;
+    const ctx = this.active;
+    const field = this._colToField(ctx, col);
+    const item = this._rowToItem(ctx, row);
+    if (!field || !item || this._isStepsField(field)) return null;
+    const raw = item[field.field_key];
+    if (typeof raw !== "string") return null;
+    const requireConst = !(ctx.key === "const" && field.field_key === "const_value");
+    return this.constResolver.formatTooltip(raw, { requireConst });
   }
 
   // Remote peers' selections for the Univer engine (design §6.1). Univer is
@@ -1218,6 +1246,7 @@ export class UniverGridAdapter {
         }
       }
       if (this._writeCells(ctx, cells)) ctx.items = next;
+      if (key === "const") this.setConstRows(ctx.items);
     });
     // Row-id sequence is unchanged, so the current selection ids stay valid and
     // there is no need to re-emit selection or re-freeze.
@@ -1234,6 +1263,7 @@ export class UniverGridAdapter {
       this.active = ctx;
       this._applyFreeze(ctx);
       this._emitSelection();
+      try { this.cellTooltip?.invalidate?.(); } catch (_e) { /* best-effort */ }
     } finally {
       this.switchingActive = false;
     }
@@ -1703,6 +1733,7 @@ export class UniverGridAdapter {
     this.lastStepsKey = null;
     this._applyFreeze(ctx);
     this._emitSelection();
+    try { this.cellTooltip?.invalidate?.(); } catch (_e) { /* best-effort */ }
     try { (this.opts.onSheetChange || (() => {}))(ctx.key); }
     catch (e) { console.warn("[LMUniver] onSheetChange failed:", e); }
   }
@@ -2081,6 +2112,7 @@ export class UniverGridAdapter {
     } finally {
       this.syncing = false;
     }
+    if ((saved > 0 || conflicts > 0) && ctx.key === "const") this.setConstRows(ctx.items);
     this._reportSync(groups.size, saved, conflicts, failures);
   }
 

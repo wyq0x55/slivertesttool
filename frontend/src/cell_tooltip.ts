@@ -133,6 +133,13 @@ export class CellTooltip {
     try { this.bubble.remove(); } catch (_e) { /* noop */ }
   }
 
+  /** Drop the cached hover target and hide the bubble so the next hover re-reads. */
+  invalidate(): void {
+    this.curKey = null;
+    if (this.showTimer) { window.clearTimeout(this.showTimer); this.showTimer = 0; }
+    this.hide();
+  }
+
   // ---------------------------------------------------------------- internals --
 
   private onWheel(): void {

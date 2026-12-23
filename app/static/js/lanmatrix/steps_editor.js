@@ -168,6 +168,7 @@
       this.refToggleBtn = dialog.querySelector("#lm-steps-ref-toggle");
       this.loadRef = null;
       this._refLoaded = false;
+      this._constResolver = null;
       // Unified Reference Panel: a collapsible, width-draggable right-side dock
       // that hosts the 参考 lookup and the JSON editor as two tabs. Default
       // collapsed; opened via the header 📚参考 / {}JSON buttons or its own tabs.
@@ -490,12 +491,33 @@
         .then((data) => {
           data = data || {};
           this._refData = data;  // a Univer view mounted later still needs it
+          this._constResolver = (global.LMConstDisplay && typeof global.LMConstDisplay.createConstResolver === "function")
+            ? global.LMConstDisplay.createConstResolver(Array.isArray(data.const) ? data.const : [])
+            : null;
           if (this.refPanel) this.refPanel.setData(data);
           if (this.view && typeof this.view.setRefData === "function") {
             try { this.view.setRefData(data); } catch (_e) { /* best-effort */ }
           }
+          if (!this.view) this._refreshBuiltinTooltips();
         })
         .catch(() => { this._refLoaded = false; });
+    }
+
+    _stepCellTooltip(value, opts) {
+      if (!this._constResolver) return "";
+      try { return this._constResolver.formatTooltip(value, opts) || ""; }
+      catch (_e) { return ""; }
+    }
+
+    _refreshBuiltinTooltips() {
+      if (!this.host) return;
+      this.host.querySelectorAll(".lm-st-cell").forEach((el) => {
+        if (el.dataset.arr === "inputs" || el.dataset.arr === "expecteds") {
+          el.title = this._stepCellTooltip(el.value);
+        } else if (el.dataset.f === "args") {
+          el.title = this._stepCellTooltip(el.value, { asArgs: true });
+        }
+      });
     }
 
     // Lazily mount the Univer steps view into the dialog body. Falls back to the
@@ -889,6 +911,10 @@
       // panel is already visible, refresh it now, otherwise it loads on toggle.
       this._refLoaded = false;
       this._refData = null;
+      this._constResolver = null;
+      if (!this.loadRef && this.view && typeof this.view.setRefData === "function") {
+        try { this.view.setRefData(null); } catch (_e) { /* best-effort */ }
+      }
       // The Reference Panel always starts collapsed for a newly opened item.
       this._resetPanel();
       this.testId = (opts && opts.testId != null) ? String(opts.testId).trim() : "";
@@ -1118,8 +1144,10 @@
       const inNames = this.doc.input_signals.map((s) => s[0] || "入力");
       const exNames = this.doc.expected_signals.map((s) => s[0] || "期待");
       const ro = readOnly ? " readonly" : "";
-      const field = (s, i, f, cls) =>
-        `<td><input class="lm-input lm-st-cell${cls || ""}" data-i="${i}" data-f="${f}" value="${esc(s[f])}"${ro}></td>`;
+      const field = (s, i, f, cls) => {
+        const tip = f === "args" ? this._stepCellTooltip(s[f], { asArgs: true }) : "";
+        return `<td><input class="lm-input lm-st-cell${cls || ""}" data-i="${i}" data-f="${f}" value="${esc(s[f])}"${tip ? ` title="${esc(tip)}"` : ""}${ro}></td>`;
+      };
       const head =
         layout.left.map((c) => `<th scope="col"${c[0] === "no" ? ' class="lm-st-no"' : ""}>${esc(c[1])}</th>`).join("") +
         inNames.map((n) => `<th scope="col" class="lm-st-sig-in" title="入力信号">${esc(n)}</th>`).join("") +
@@ -1132,10 +1160,14 @@
             `<tr class="lm-st-comment"><td colspan="${inNames.length + exNames.length + (readOnly ? 0 : 1)}">` +
             `<input class="lm-input lm-st-cell" data-i="${i}" data-f="${esc(layout.commentField)}" ` +
             `data-comment-line="${index}" value="${esc(line)}"${ro}></td></tr>`).join("") : "";
-        const inCells = s.inputs.map((v, j) =>
-          `<td${layout.commentField ? ' class="lm-st-sig-in"' : ""}><input class="lm-input lm-st-cell" data-i="${i}" data-arr="inputs" data-j="${j}" value="${esc(v)}"${ro}></td>`).join("");
-        const exCells = s.expecteds.map((v, j) =>
-          `<td${layout.commentField ? ' class="lm-st-sig-ex"' : ""}><input class="lm-input lm-st-cell" data-i="${i}" data-arr="expecteds" data-j="${j}" value="${esc(v)}"${ro}></td>`).join("");
+        const inCells = s.inputs.map((v, j) => {
+          const tip = this._stepCellTooltip(v);
+          return `<td${layout.commentField ? ' class="lm-st-sig-in"' : ""}><input class="lm-input lm-st-cell" data-i="${i}" data-arr="inputs" data-j="${j}" value="${esc(v)}"${tip ? ` title="${esc(tip)}"` : ""}${ro}></td>`;
+        }).join("");
+        const exCells = s.expecteds.map((v, j) => {
+          const tip = this._stepCellTooltip(v);
+          return `<td${layout.commentField ? ' class="lm-st-sig-ex"' : ""}><input class="lm-input lm-st-cell" data-i="${i}" data-arr="expecteds" data-j="${j}" value="${esc(v)}"${tip ? ` title="${esc(tip)}"` : ""}${ro}></td>`;
+        }).join("");
         return commentRows + `<tr>
           ${layout.left.map((c) => field(s, i, c[0], c[0] === "no" ? " lm-st-no" : "")).join("")}
           ${inCells}${exCells}
@@ -1209,6 +1241,11 @@
             step[el.dataset.f] = lines.join("\n");
           }
           else step[el.dataset.f] = el.value;
+          if (el.dataset.arr === "inputs" || el.dataset.arr === "expecteds") {
+            el.title = self._stepCellTooltip(el.value);
+          } else if (el.dataset.f === "args") {
+            el.title = self._stepCellTooltip(el.value, { asArgs: true });
+          }
         });
       });
       this.host.querySelectorAll(".lm-st-del").forEach((el) => {

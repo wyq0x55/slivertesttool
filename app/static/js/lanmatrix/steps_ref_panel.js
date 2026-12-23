@@ -73,19 +73,44 @@
     };
   }
 
-  function constEntry(row) {
+  function constEntry(row, resolver) {
     const name = s(row.const_name).trim();
     const jname = s(row.const_jname).trim();
     if (!name && !jname) return null;
     const copy = jname ? (jname + "(" + name + ")") : name;
+    const rawVal = s(row.const_value).trim();
+    let resolvedValue = null;
+    if (resolver) {
+      if (name && typeof resolver.resolveConstantText === "function") {
+        resolvedValue = resolver.resolveConstantText(name);
+      } else if (rawVal && typeof resolver.resolve === "function") {
+        const r = resolver.resolve(rawVal);
+        resolvedValue = r ? r.valueText : null;
+      }
+    }
+    let sub;
+    if (name && jname) {
+      if (resolvedValue != null && rawVal && resolvedValue !== rawVal) {
+        sub = name + " · " + rawVal + " = " + resolvedValue;
+      } else if (resolvedValue != null) {
+        sub = name + " = " + resolvedValue;
+      } else {
+        sub = name;
+      }
+    } else if (resolvedValue != null && rawVal && resolvedValue !== rawVal) {
+      sub = rawVal + " = " + resolvedValue;
+    } else {
+      sub = rawVal;
+    }
     return {
       copy: copy,
       title: jname || name,
-      sub: name && jname ? name : s(row.const_value).trim(),
+      sub: sub,
       note: s(row.const_note).trim(),
-      value: s(row.const_value).trim(),
+      value: rawVal,
+      resolvedValue: resolvedValue,
       hay: (name + " " + jname + " " + s(row.const_value) + " " +
-        s(row.const_note)).toLowerCase(),
+        s(row.const_note) + " " + (resolvedValue || "")).toLowerCase(),
     };
   }
 
@@ -297,8 +322,12 @@
   LMStepsRefPanel.prototype.setData = function (raw) {
     // Stable, case-insensitive sort by title for predictable scanning.
     const byTitle = function (a, b) { return a.title.localeCompare(b.title); };
+    const constResolver = (global.LMConstDisplay && typeof global.LMConstDisplay.createConstResolver === "function")
+      ? global.LMConstDisplay.createConstResolver((raw && raw.const) || [])
+      : null;
     const lib = ((raw && raw.lib) || []).map(libEntry).filter(Boolean).toSorted(byTitle);
-    const con = ((raw && raw.const) || []).map(constEntry).filter(Boolean).toSorted(byTitle);
+    const con = ((raw && raw.const) || []).map((row) => constEntry(row, constResolver))
+      .filter(Boolean).toSorted(byTitle);
     const io = ((raw && raw.io) || []).map(ioEntry).filter(Boolean).toSorted(byTitle);
     this.data = { lib: lib, const: con, io: io };
     this._renderList();
@@ -330,7 +359,8 @@
     const items = list.map(function (e, i) {
       const itemEl = makeEl("div", "lm-ref-item");
       itemEl.setAttribute("data-idx", String(i));
-      itemEl.title = "点击复制：" + e.copy;
+      itemEl.title = "点击复制：" + e.copy +
+        (e.resolvedValue != null ? "\n真实值: " + e.resolvedValue : "");
 
       const titleEl = makeEl("div", "lm-ref-title", e.title);
       titleEl.appendChild(makeEl("span", "lm-ref-copy", "复制"));

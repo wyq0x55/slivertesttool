@@ -35,6 +35,31 @@ function buildSecondaryLanmatrixEntries(): Plugin {
           },
         },
       });
+      await build({
+        configFile: false,
+        esbuild: {
+          legalComments: "none",
+          drop: ["debugger"],
+        },
+        build: {
+          outDir,
+          emptyOutDir: false,
+          cssCodeSplit: false,
+          target: "es2020",
+          minify: false,
+          lib: {
+            entry: resolve(__dirname, "src/lanmatrix/const_display.ts"),
+            name: "LMConstDisplayBundle",
+            formats: ["iife"],
+            fileName: () => "const_display.js",
+          },
+          rollupOptions: {
+            output: {
+              inlineDynamicImports: true,
+            },
+          },
+        },
+      });
     },
   };
 }
