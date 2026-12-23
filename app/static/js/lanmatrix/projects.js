@@ -1,5 +1,5 @@
 /* Projects list: card grid with skeleton / empty / error states,
-   client-side search + status filter, create blank, import-as-new. */
+   client-side search + status/type filters, create blank, import-as-new. */
 (function () {
   "use strict";
   const gridEl  = document.getElementById("lm-project-rows");
@@ -10,12 +10,21 @@
   const dialog  = document.getElementById("lm-new-dialog");
   const searchEl = document.getElementById("lm-proj-search");
   const segEl   = document.getElementById("lm-proj-seg");
+  const typeSegEl = document.getElementById("lm-proj-type-seg");
 
   let all = [];
-  let filter = { q: "", s: "all" };
+  let filter = { q: "", s: "all", t: "all" };
 
   const STATUS_ZH = LMPill.PROJECT_ZH;
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const TYPE_ZH = { silver: "Silver", unit_test: "单元测试", silver_books: "Silver 多式样书" };
+  const TYPE_CLASS = { silver: "ptype-silver", unit_test: "ptype-ut", silver_books: "ptype-books" };
+
+  // Empty and unknown project types render and filter as classic Silver
+  // projects, so filters and card badges never disagree.
+  function normType(value) {
+    return value === "unit_test" || value === "silver_books" ? value : "silver";
+  }
 
   function el(tag, props, children) {
     const node = document.createElement(tag);
@@ -120,8 +129,8 @@
   }
 
   function cardEl(p) {
-    const isUt = p.project_type === "unit_test";
-    const isBooks = p.project_type === "silver_books";
+    const ptype = normType(p.project_type);
+    const isUt = ptype === "unit_test";
     const st = String(p.status || "draft");
     const stZh = STATUS_ZH[p.status] || st;
     const hasDesc = (p.description || "").trim().length > 0;
@@ -131,11 +140,10 @@
     const mainAria = isUt ? `打开 ${nameStr} 实施一览` : `打开 ${nameStr} 在线编辑`;
     // Every card names its type, so the two kinds read as peers in one list
     // rather than one of them looking like an exception.
-    const typeTag = isUt
-      ? el("span", { className: "ptype ptype-ut", text: "单元测试" })
-      : isBooks
-      ? el("span", { className: "ptype ptype-books", text: "Silver 多式样书" })
-      : el("span", { className: "ptype ptype-silver", text: "Silver" });
+    const typeTag = el("span", {
+      className: `ptype ${TYPE_CLASS[ptype]}`,
+      text: TYPE_ZH[ptype],
+    });
 
     let middleZone;
     if (isUt) {
@@ -242,6 +250,7 @@
     const q = filter.q.trim().toLowerCase();
     const list = all.filter((p) => {
       if (filter.s !== "all" && (p.status || "draft") !== filter.s) return false;
+      if (filter.t !== "all" && normType(p.project_type) !== filter.t) return false;
       if (!q) return true;
       return (p.code || "").toLowerCase().includes(q) ||
              (p.name || "").toLowerCase().includes(q);
@@ -305,17 +314,22 @@
 
   /* --- filters --- */
   if (searchEl) searchEl.addEventListener("input", () => { filter.q = searchEl.value; render(); });
-  if (segEl) segEl.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-s]");
-    if (!b) return;
-    segEl.querySelectorAll("button").forEach((x) => {
-      const selected = x === b;
-      x.classList.toggle("on", selected);
-      x.setAttribute("aria-pressed", String(selected));
+  function bindSeg(node, attr, key) {
+    if (!node) return;
+    node.addEventListener("click", (e) => {
+      const b = e.target.closest(`button[data-${attr}]`);
+      if (!b) return;
+      node.querySelectorAll("button").forEach((x) => {
+        const selected = x === b;
+        x.classList.toggle("on", selected);
+        x.setAttribute("aria-pressed", String(selected));
+      });
+      filter[key] = b.getAttribute(`data-${attr}`);
+      render();
     });
-    filter.s = b.getAttribute("data-s");
-    render();
-  });
+  }
+  bindSeg(segEl, "s", "s");
+  bindSeg(typeSegEl, "t", "t");
 
   /* --- new project dialog --- */
   function openNew() { document.getElementById("lm-np-error").textContent = ""; dialog.showModal(); }
